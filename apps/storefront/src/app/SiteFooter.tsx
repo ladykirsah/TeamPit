@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { STORE_HOME, isStoreHome } from "@/lib/storeHome";
 
 /**
  * Full-bleed site footer, rendered as a sibling of <main> in the root layout so its dark background
@@ -11,7 +12,7 @@ import { usePathname } from "next/navigation";
  */
 export function SiteFooter() {
   const pathname = usePathname();
-  if (pathname !== "/") return null;
+  if (!isStoreHome(pathname)) return null;
 
   return (
     <footer
@@ -51,7 +52,7 @@ export function SiteFooter() {
           (จดทะเบียนนิติบุคคลในประเทศไทย)
         </p>
         <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
-          <Link href="/">หน้าแรก</Link>
+          <Link href={STORE_HOME}>หน้าแรก</Link>
           <Link href="/products">สินค้า</Link>
           <Link href="/cart">ตะกร้า</Link>
           <Link href="/orders">ติดตามคำสั่งซื้อ</Link>

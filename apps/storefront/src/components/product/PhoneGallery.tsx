@@ -7,6 +7,7 @@ import { cartCount, useCart } from "@/lib/cart";
 import { imgUrl } from "@/lib/img";
 import { productShareTitle, shareOrCopy } from "@/lib/share";
 import { Icon } from "@/components/Icon";
+import { STORE_HOME } from "@/lib/storeHome";
 
 /** A product shows at most 10 photos (the computer gallery's rule). */
 const MAX_IMAGES = 10;
@@ -29,7 +30,7 @@ export function PhoneGallery({ keys, name }: { keys: string[]; name: string }) {
     const el = trackRef.current;
     if (el) setIdx(Math.round(el.scrollLeft / el.clientWidth));
   };
-  const back = () => (window.history.length > 1 ? router.back() : router.push("/"));
+  const back = () => (window.history.length > 1 ? router.back() : router.push(STORE_HOME));
   const say = (msg: string) => {
     setToast(msg);
     if (timer.current) clearTimeout(timer.current);

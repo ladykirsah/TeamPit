@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { cartCount, useCart } from "@/lib/cart";
 import { productShareTitle, shareOrCopy } from "@/lib/share";
 import { Icon } from "@/components/Icon";
+import { STORE_HOME, isLinkPage, isStoreHome } from "@/lib/storeHome";
 
 /**
  * Shared inner-page header (owner-approved "Design 1"): a brand-orange sticky nav — back arrow
@@ -99,7 +100,7 @@ export function InnerHeader() {
       startLen.current !== null &&
       history.length > startLen.current;
     if (navigated || grew || pathname !== entryPath.current) router.back();
-    else router.push("/");
+    else router.push(STORE_HOME);
   };
 
   // Share lives only on a product detail page ("/products/<id>", not the "/products" list) — it sends
@@ -123,8 +124,14 @@ export function InnerHeader() {
     // "shared" / "cancelled" → the OS share sheet already handled it; no toast.
   };
 
-  // /my-car draws its own grey sub-page bar (board 1 · 1.7, owner's pick B).
-  if (pathname === "/" || pathname === "/cart" || pathname === "/search" || pathname === "/my-car")
+  // /my-car draws its own grey sub-page bar (board 1 · 1.7, owner's pick B); the link page has no bar at all.
+  if (
+    isLinkPage(pathname) ||
+    isStoreHome(pathname) ||
+    pathname === "/cart" ||
+    pathname === "/search" ||
+    pathname === "/my-car"
+  )
     return null;
 
   return (

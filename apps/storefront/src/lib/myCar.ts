@@ -3,6 +3,7 @@
  * choice is remembered on their own phone (localStorage — no account needed) and every product then
  * says whether it fits. Pure helpers only (no DOM, no fetch) so they are unit-tested.
  */
+import { STORE_HOME } from "./storeHome";
 
 export interface MyCar {
   brand: string;
@@ -115,7 +116,7 @@ export type TabKey = "home" | "cats" | "track" | "me";
 /** The bottom bar shows on main pages only (pages with ‹ back have none — rulebook §4). */
 export function tabForPath(path: string): TabKey | null {
   switch (path) {
-    case "/":
+    case STORE_HOME: // the link page at "/" has no bar (plan A, 1 Dec 2026)
       return "home";
     case "/categories":
       return "cats";

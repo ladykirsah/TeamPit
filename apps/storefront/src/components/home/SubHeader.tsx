@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cartCount, useCart } from "@/lib/cart";
 import { Icon } from "@/components/Icon";
+import { STORE_HOME } from "@/lib/storeHome";
 
 /** Sub-page bar (owner's pick B, 5 Nov 2026): the same grey as the page — ‹ back · title · search, cart. */
 /** `tools={false}` leaves the right side empty (board 4 · ตะกร้า, ชำระเงิน). */
 export function SubHeader({ title, tools = true }: { title: string; tools?: boolean }) {
   const router = useRouter();
   const count = cartCount(useCart());
-  const back = () => (window.history.length > 1 ? router.back() : router.push("/"));
+  const back = () => (window.history.length > 1 ? router.back() : router.push(STORE_HOME));
   return (
     <header className="sub-head">
       <button type="button" className="sub-head-btn" aria-label="กลับ" onClick={back}>

@@ -123,7 +123,7 @@ describe("fits query", () => {
 
 describe("tabForPath (bottom bar)", () => {
   it("tabForPath > given a main page > then its tab", () => {
-    expect(tabForPath("/")).toBe("home");
+    expect(tabForPath("/home")).toBe("home");
     expect(tabForPath("/categories")).toBe("cats");
     expect(tabForPath("/orders")).toBe("track");
     expect(tabForPath("/account")).toBe("me");
@@ -133,5 +133,8 @@ describe("tabForPath (bottom bar)", () => {
     expect(tabForPath("/cart")).toBeNull();
     expect(tabForPath("/account/orders")).toBeNull();
     expect(tabForPath("/my-car")).toBeNull();
+  });
+  it("tabForPath > given the link page at the root (plan A, 1 Dec 2026) > then no bar", () => {
+    expect(tabForPath("/")).toBeNull();
   });
 });

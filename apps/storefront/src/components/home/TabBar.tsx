@@ -5,9 +5,10 @@ import { usePathname } from "next/navigation";
 import { cartCount, useCart } from "@/lib/cart";
 import { tabForPath, type TabKey } from "@/lib/myCar";
 import { Icon, type IconName } from "@/components/Icon";
+import { STORE_HOME } from "@/lib/storeHome";
 
 const TABS: { key: TabKey | "cart"; href: string; icon: IconName; label: string }[] = [
-  { key: "home", href: "/", icon: "home", label: "หน้าแรก" },
+  { key: "home", href: STORE_HOME, icon: "home", label: "หน้าแรก" },
   { key: "cats", href: "/categories", icon: "grid", label: "หมวดหมู่" },
   { key: "track", href: "/orders", icon: "box", label: "ติดตาม" },
   { key: "cart", href: "/cart", icon: "cart", label: "ตะกร้า" },

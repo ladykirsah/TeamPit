@@ -32,6 +32,13 @@ describe("CORE_PAGES (public discovery)", () => {
     }
   });
 
+  it("CORE_PAGES > given plan A (1 Dec 2026) > lists the link page at the root and the store home at /home", () => {
+    const paths = CORE_PAGES.map((p) => p.path);
+    expect(paths).toContain("/");
+    expect(paths).toContain("/home");
+    expect(CORE_PAGES.find((p) => p.path === "/home")?.title).toMatch(/store/i);
+  });
+
   it("never exposes authenticated or transient routes to crawlers/agents", () => {
     for (const p of CORE_PAGES) {
       expect(p.path, p.path).not.toMatch(/^\/(account|checkout|cart)(\/|$)/);

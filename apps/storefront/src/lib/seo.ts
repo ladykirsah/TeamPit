@@ -1,4 +1,5 @@
 import { imgUrl } from "./img";
+import { STORE_HOME } from "./storeHome";
 
 /**
  * Canonical PRODUCTION origin. Canonical / OpenGraph / JSON-LD URLs always point here — never at a
@@ -172,7 +173,7 @@ export function breadcrumbJsonLd(p: SeoProduct, opts: { url: string }): Record<s
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      crumb(1, "หน้าแรก", `${SITE_ORIGIN}/`),
+      crumb(1, "หน้าแรก", `${SITE_ORIGIN}${STORE_HOME}`),
       crumb(2, "สินค้า", `${SITE_ORIGIN}/products`),
       crumb(3, p.name, opts.url),
     ],

@@ -7,6 +7,7 @@ import { SlipUpload } from "@/components/SlipUpload";
 import { Icon } from "@/components/Icon";
 import type { CheckoutSuccess } from "@/lib/checkoutApi";
 import { baht } from "@/lib/format";
+import { STORE_HOME } from "@/lib/storeHome";
 
 /**
  * Order confirmation — reads the just-placed order from sessionStorage (written by the checkout
@@ -45,7 +46,7 @@ export default function CheckoutDonePage() {
           <p className="t-h4" style={{ margin: "0 0 16px" }}>
             ไม่พบข้อมูลคำสั่งซื้อล่าสุด
           </p>
-          <Link href="/" className="btn btn-primary">
+          <Link href={STORE_HOME} className="btn btn-primary">
             กลับหน้าแรก
           </Link>
         </div>
@@ -185,7 +186,7 @@ export default function CheckoutDonePage() {
         <Link href="/account/orders" className="btn btn-block">
           ดูคำสั่งซื้อทั้งหมด
         </Link>
-        <Link href="/" className="btn btn-block">
+        <Link href={STORE_HOME} className="btn btn-block">
           กลับหน้าแรก
         </Link>
       </div>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { pushRecentSearch } from "@/lib/recentSearches";
 import { Icon } from "@/components/Icon";
+import { STORE_HOME } from "@/lib/storeHome";
 
 /**
  * The /search page's own sticky orange header (its search bar replaces the generic InnerHeader on
@@ -20,7 +21,7 @@ export function SearchLandingBar() {
 
   function goBack() {
     if (typeof window !== "undefined" && window.history.length > 1) router.back();
-    else router.push("/");
+    else router.push(STORE_HOME);
   }
 
   function submit(e: React.FormEvent<HTMLFormElement>) {

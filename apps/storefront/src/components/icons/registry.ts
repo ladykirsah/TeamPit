@@ -42,7 +42,9 @@ export type IconName =
   | "sort"
   // board 4 (14 Nov 2026): − / + on a cart line
   | "minus"
-  | "plus";
+  | "plus"
+  // link page (1 Dec 2026): ↗ on a tile that opens another site
+  | "external";
 
 export interface Glyph {
   /** inner SVG markup (stroke-only) drawn in a 0 0 24 24 viewBox */
@@ -186,6 +188,9 @@ export const ICONS: Record<IconName, Glyph> = {
   },
   plus: {
     inner: '<path d="M12 5v14M5 12h14"/>',
+  },
+  external: {
+    inner: '<path d="M7.5 16.5l9-9"/><path d="M9 7.5h7.5V15"/>',
   },
 };
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
+import { STORE_HOME } from "@/lib/storeHome";
 
 /**
  * Header auth affordance: logged-out → profile icon → /login; logged-in → the same profile icon
@@ -74,7 +75,7 @@ export function LogoutButton() {
     } catch {
       // network hiccup — still navigate home; the cookie stays and the user can retry
     }
-    router.push("/");
+    router.push(STORE_HOME);
     router.refresh();
   }
   return (

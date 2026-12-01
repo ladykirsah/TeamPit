@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { AccountNav } from "./AccountNav";
 import { CartBadge } from "./CartBadge";
 import { SearchBox } from "@/components/SearchBox";
+import { STORE_HOME, isStoreHome } from "@/lib/storeHome";
 
 /**
  * Global storefront header: brand-orange band, row 1 = wordmark + cart + profile, row 2 = the
@@ -13,7 +14,7 @@ import { SearchBox } from "@/components/SearchBox";
  */
 export function SiteHeader() {
   const pathname = usePathname();
-  if (pathname !== "/") return null;
+  if (!isStoreHome(pathname)) return null;
 
   return (
     <header
@@ -36,7 +37,7 @@ export function SiteHeader() {
           }}
         >
           <Link
-            href="/"
+            href={STORE_HOME}
             aria-label="AirPlus หน้าแรก"
             style={{
               fontSize: 22,
