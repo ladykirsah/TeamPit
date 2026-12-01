@@ -1,4 +1,4 @@
-import { CORE_PAGES } from "@/lib/discovery";
+import { AIRPLUS_ABOUT, AIRPLUS_CHANNELS, CORE_PAGES } from "@/lib/discovery";
 
 // Short operator-hint surface for AI agents (the llms.txt convention). Origin is derived from the
 // request so the file self-references whatever host serves it (staging or the future domain).
@@ -15,6 +15,12 @@ Start here:
 - ${origin}/sitemap.xml  -> XML sitemap for crawlers
 - ${origin}/skills.md    -> agent task guidance
 - ${origin}/rss.xml      -> RSS feed of new arrivals
+
+About AirPlus (in the owner's words):
+${AIRPLUS_ABOUT}
+
+Where to buy and where to get repairs:
+${AIRPLUS_CHANNELS.map((c) => `- ${c.label}: ${c.url.startsWith("/") ? origin + c.url : c.url}`).join("\n")}
 
 Human route families:
 ${CORE_PAGES.map((p) => `- ${p.title}: ${origin}${p.path}`).join("\n")}

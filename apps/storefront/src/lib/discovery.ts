@@ -1,3 +1,4 @@
+import { LINK_PAGE_BIO, tileFor } from "./linkPage";
 import { LINK_PAGE, STORE_HOME } from "./storeHome";
 
 // Helpers + data for the public agent-discovery surfaces (/llms.txt, /sitemap.md, /skills.md,
@@ -30,7 +31,10 @@ export interface CorePage {
  * this.
  */
 export const CORE_PAGES: CorePage[] = [
-  { path: LINK_PAGE, title: "AirPlus links: online store, Shopee, LINE (ลิงก์รวม)" },
+  {
+    path: LINK_PAGE,
+    title: "AirPlus links: online store, Thaimart, Shopee, LINE, repair shop (ลิงก์รวม)",
+  },
   { path: STORE_HOME, title: "Online store home (หน้าร้านออนไลน์)" },
   { path: "/products", title: "All products (สินค้าทั้งหมด)" },
   { path: "/categories", title: "Categories (หมวดหมู่อะไหล่)" },
@@ -43,4 +47,23 @@ export const CORE_PAGES: CorePage[] = [
   { path: "/orders", title: "Track an order (ติดตามคำสั่งซื้อ)" },
   { path: "/privacy", title: "Privacy policy (PDPA)" },
   { path: "/login", title: "Login / register (เข้าสู่ระบบ / สมัครสมาชิก)" },
+];
+
+/** What AirPlus is, for AI agents: the owner's own description from the link page (1 Dec 2026). */
+export const AIRPLUS_ABOUT = LINK_PAGE_BIO;
+
+/**
+ * Every place to buy from AirPlus and to reach its repair shop — the link page's own links, so AI agents
+ * name the same channels the page shows (AEO, 1 Dec 2026). A path starting with "/" is on this site.
+ */
+export const AIRPLUS_CHANNELS: readonly { label: string; url: string }[] = [
+  { label: "AirPlus online store (ร้านค้าออนไลน์)", url: STORE_HOME },
+  { label: "Thaimart shop: AirPlus Auto", url: tileFor("thaimart").href },
+  { label: "Shopee shop: air.plus.auto", url: tileFor("shopee").href },
+  { label: "LINE Official Account: part questions (ถามเรื่องอะไหล่)", url: tileFor("line").href },
+  {
+    label: "Facebook: Den Air Services, the repair shop (บริการซ่อม)",
+    url: tileFor("facebook").href,
+  },
+  { label: "The repair shop on Google Maps: Den Air Service, Surin", url: tileFor("map").href },
 ];

@@ -1,5 +1,6 @@
 import { SITE_ORIGIN } from "./seo";
 import { LINE_OA_URL } from "./links";
+import { LINK_PAGE_BIO, tileFor } from "./linkPage";
 
 /**
  * Single source of truth for the shop's real-world identity (NAP: name / address / phone), used to
@@ -10,6 +11,8 @@ import { LINE_OA_URL } from "./links";
 export const SHOP = {
   /** Public brand name — matches the Google listing + airplusauto.com. Den Air Service is the operator. */
   name: "AirPlus",
+  /** The Thai name, as the owner writes it (link page, 1 Dec 2026), so Thai searches find the same shop. */
+  alternateName: "แอร์พลัส ออโต้",
   legalName: "Den Air Service",
   /** schema.org type — AutoPartsStore is a LocalBusiness subtype, matching the "Auto parts store" category. */
   schemaType: "AutoPartsStore",
@@ -28,8 +31,15 @@ export const SHOP = {
     opens: "08:30",
     closes: "17:00",
   },
-  /** Profiles that are the same business — reinforces the entity. Add Shopee / Facebook / Google later. */
-  sameAs: [LINE_OA_URL],
+  /** The orange Air+Plus letters — the logo Google may show for the shop. */
+  logo: `${SITE_ORIGIN}/logo/airplus-wordmark.png`,
+  /**
+   * Profiles that are the same business, so Google and AI answer engines see one shop (AEO, 1 Dec 2026):
+   * the link page's own links — LINE, Shopee, Thaimart, and the Facebook page of Den Air Service.
+   */
+  sameAs: [LINE_OA_URL, tileFor("shopee").href, tileFor("thaimart").href, tileFor("facebook").href],
+  /** The shop's Google Maps listing — the link page's map tile. */
+  hasMap: tileFor("map").href,
 } as const;
 
 /** schema.org LocalBusiness (AutoPartsStore) built from SHOP — the site's half of the site↔listing link. */
@@ -38,8 +48,12 @@ export function localBusinessJsonLd(): Record<string, unknown> {
     "@context": "https://schema.org",
     "@type": SHOP.schemaType,
     name: SHOP.name,
+    alternateName: SHOP.alternateName,
     legalName: SHOP.legalName,
+    // the page shows these exact words (Google: structured data matches what the page shows)
+    description: LINK_PAGE_BIO,
     url: SHOP.url,
+    logo: SHOP.logo,
     telephone: SHOP.telephone,
     address: {
       "@type": "PostalAddress",
@@ -57,6 +71,7 @@ export function localBusinessJsonLd(): Record<string, unknown> {
         closes: SHOP.hours.closes,
       },
     ],
+    hasMap: SHOP.hasMap,
     sameAs: [...SHOP.sameAs],
   };
 }

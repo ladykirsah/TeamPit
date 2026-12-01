@@ -6,16 +6,16 @@ import { BrandMark } from "@/components/links/BrandMark";
 import { localBusinessJsonLd } from "@/lib/business";
 import {
   LINK_PAGE_BIO,
-  LINK_PAGE_META,
   LINK_SECTIONS,
   STORE_PROMISES,
   WEB_GO_LABEL,
+  linkPageMetadata,
   tileFor,
   type LinkTile,
   type LinkTileKey,
 } from "@/lib/linkPage";
 import { serializeJsonLd } from "@/lib/seo";
-import { LINK_PAGE, STORE_HOME, STORE_SEARCH } from "@/lib/storeHome";
+import { STORE_HOME, STORE_SEARCH } from "@/lib/storeHome";
 
 /**
  * airplusauto.com/ — every place to buy from AirPlus and the repair shop, in one bento page (owner's plan A,
@@ -23,11 +23,7 @@ import { LINK_PAGE, STORE_HOME, STORE_SEARCH } from "@/lib/storeHome";
  * opening this page. Words and links live in lib/linkPage.ts, the look in components/links/links.css. No store
  * data is read here, so it stays a fast, static page for people arriving from TikTok, Facebook and LINE.
  */
-export const metadata: Metadata = {
-  title: LINK_PAGE_META.title,
-  description: LINK_PAGE_META.description,
-  alternates: { canonical: LINK_PAGE },
-};
+export const metadata: Metadata = linkPageMetadata();
 
 type CardKey = Exclude<LinkTileKey, "web" | "map">;
 
@@ -81,7 +77,8 @@ export default function LinkPage() {
                 <div className="lk-pic lk-span">
                   <img src={section.banner.src} alt={section.banner.alt} width={851} height={315} />
                 </div>
-                {section.header && (
+                {/* every part has a heading Google can read: her picture heading, or its name unseen */}
+                {section.header ? (
                   <h2 className="lk-pic lk-span">
                     <img
                       src={section.header.src}
@@ -90,6 +87,8 @@ export default function LinkPage() {
                       height={315}
                     />
                   </h2>
+                ) : (
+                  <h2 className="lk-hidden">{section.label}</h2>
                 )}
                 {section.tiles.map((key) => (
                   <Tile key={key} tile={tileFor(key)} index={++index} />

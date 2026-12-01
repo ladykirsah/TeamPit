@@ -4,6 +4,8 @@ import { describe, it, expect } from "vitest";
 import {
   LINK_PAGE_BIO,
   LINK_PAGE_META,
+  LINK_PAGE_SHARE_IMAGE,
+  linkPageMetadata,
   LINK_SECTIONS,
   LINK_TILES,
   STORE_HOME_META,
@@ -115,12 +117,55 @@ describe("link page · the words under the headline", () => {
   });
 });
 
-describe("link page · what Google reads", () => {
-  it("link page > its title and description > keep the store's words, and differ from the store home's", () => {
-    expect(LINK_PAGE_META.title).toContain("อะไหล่แอร์รถยนต์");
-    expect(LINK_PAGE_META.description).toContain("Shopee");
+describe("link page · what Google reads (SEO + AEO, 1 Dec 2026)", () => {
+  it("link page > the Google title > the Thai and English name, the parts and the repair shop", () => {
+    expect(LINK_PAGE_META.title).toBe(
+      "แอร์พลัส AirPlus อะไหล่แอร์รถยนต์ของแท้ · ร้านซ่อมแอร์ Den Air สุรินทร์",
+    );
+  });
+
+  it("link page > the Google description > the owner's own words, with every place to buy", () => {
+    expect(LINK_PAGE_META.description).toBe(
+      "แอร์พลัส ออโต้ แหล่งรวมอะไหล่รถยนต์ รถเล็กและรถใหญ่ หลายเกรด หลายราคา Denso และ Cool Gear สั่งที่เว็บ Shopee หรือ Thaimart ถามทาง LINE มีหน้าร้านจริงและทีมช่าง Den Air Service สุรินทร์",
+    );
+    for (const place of ["Shopee", "Thaimart", "LINE", "Den Air Service"]) {
+      expect(LINK_PAGE_META.description, place).toContain(place);
+    }
+  });
+
+  it("link page > its title and description > differ from the store home's", () => {
     expect(STORE_HOME_META.title).toContain("AirPlus");
     expect(LINK_PAGE_META.title).not.toBe(STORE_HOME_META.title);
     expect(LINK_PAGE_META.description).not.toBe(STORE_HOME_META.description);
+  });
+
+  it("link page > the share picture > the owner's own 1200×630 picture, a real file", () => {
+    expect(LINK_PAGE_SHARE_IMAGE).toMatchObject({
+      url: "/links/share.jpg",
+      width: 1200,
+      height: 630,
+    });
+    expect(LINK_PAGE_SHARE_IMAGE.alt).toContain("AirPlus");
+    expect(existsSync(join(PUBLIC, LINK_PAGE_SHARE_IMAGE.url))).toBe(true);
+  });
+
+  it("link page > shared in LINE or Facebook > shows the big share picture, the same words and the site name", () => {
+    const meta = linkPageMetadata();
+    expect(meta.title).toBe(LINK_PAGE_META.title);
+    expect(meta.description).toBe(LINK_PAGE_META.description);
+    expect(meta.alternates?.canonical).toBe("/");
+    expect(meta.openGraph).toMatchObject({
+      title: LINK_PAGE_META.title,
+      description: LINK_PAGE_META.description,
+      siteName: "AirPlus",
+      locale: "th_TH",
+      type: "website",
+      url: "/",
+      images: [LINK_PAGE_SHARE_IMAGE],
+    });
+    expect(meta.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: [LINK_PAGE_SHARE_IMAGE.url],
+    });
   });
 });

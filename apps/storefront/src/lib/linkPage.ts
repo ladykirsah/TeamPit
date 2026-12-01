@@ -1,5 +1,6 @@
+import type { Metadata } from "next";
 import { LINE_OA_URL } from "./links";
-import { STORE_HOME } from "./storeHome";
+import { LINK_PAGE, STORE_HOME } from "./storeHome";
 
 /**
  * The words and links on airplusauto.com/, the link page (owner's plan A, 1 Dec 2026; canvas board 13 v3,
@@ -118,12 +119,47 @@ export const STORE_PROMISES: readonly string[] = [
   "จ่าย PromptPay · โอน · เก็บเงินปลายทาง",
 ];
 
-/** The link page keeps the store's words on the root, for Google. */
+/**
+ * What Google and AI answer engines read for the link page (owner, 1 Dec 2026: SEO + AEO plan, canvas
+ * board 13S). The Thai and English name, every place to buy, and the repair shop, in the owner's own words.
+ */
 export const LINK_PAGE_META = {
-  title: "AirPlus อะไหล่แอร์รถยนต์ ของแท้ — สั่งที่เว็บ, Shopee, ถามช่างทาง LINE",
+  title: "แอร์พลัส AirPlus อะไหล่แอร์รถยนต์ของแท้ · ร้านซ่อมแอร์ Den Air สุรินทร์",
   description:
-    "AirPlus อะไหล่แอร์รถยนต์ของแท้ ตู้แอร์ คอมเพรสเซอร์ แผงร้อน สั่งที่เว็บ airplusauto.com หรือ Shopee air.plus.auto ถามเรื่องอะไหล่ทาง LINE โดย Den Air Service สุรินทร์ DENSO Service Partner",
+    "แอร์พลัส ออโต้ แหล่งรวมอะไหล่รถยนต์ รถเล็กและรถใหญ่ หลายเกรด หลายราคา Denso และ Cool Gear สั่งที่เว็บ Shopee หรือ Thaimart ถามทาง LINE มีหน้าร้านจริงและทีมช่าง Den Air Service สุรินทร์",
 } as const;
+
+/** The picture LINE and Facebook show when the link is shared: the owner's own design (1 Dec 2026). */
+export const LINK_PAGE_SHARE_IMAGE = {
+  url: "/links/share.jpg",
+  width: 1200,
+  height: 630,
+  alt: "AirPlus อะไหล่แอร์รถยนต์ ของแท้ ส่งไว · airplusauto.com",
+} as const;
+
+/** The link page's whole metadata: Next replaces the layout's openGraph, so the site name and locale repeat. */
+export function linkPageMetadata(): Metadata {
+  return {
+    title: LINK_PAGE_META.title,
+    description: LINK_PAGE_META.description,
+    alternates: { canonical: LINK_PAGE },
+    openGraph: {
+      title: LINK_PAGE_META.title,
+      description: LINK_PAGE_META.description,
+      siteName: "AirPlus",
+      locale: "th_TH",
+      type: "website",
+      url: LINK_PAGE,
+      images: [LINK_PAGE_SHARE_IMAGE],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: LINK_PAGE_META.title,
+      description: LINK_PAGE_META.description,
+      images: [LINK_PAGE_SHARE_IMAGE.url],
+    },
+  };
+}
 
 export const STORE_HOME_META = {
   title: "ร้านค้าออนไลน์ AirPlus — อะไหล่แอร์รถยนต์ของแท้ ส่งไว",
