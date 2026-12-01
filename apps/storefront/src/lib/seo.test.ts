@@ -209,6 +209,7 @@ describe("breadcrumbJsonLd > then is a 3-level trail with absolute URLs", () => 
     expect(items.map((i) => i.position)).toEqual([1, 2, 3]);
     expect(items[2].name).toBe("คอมเพรสเซอร์แอร์ Toyota Vios 2014");
     expect(items[2].item).toBe(PROD_URL);
-    expect(items[0].item).toBe(`${SITE_ORIGIN}/`);
+    // หน้าแรก = the store home, which moved to /home (owner's plan A, 1 Dec 2026)
+    expect(items[0].item).toBe(`${SITE_ORIGIN}/home`);
   });
 });

@@ -1,0 +1,132 @@
+import { LINE_OA_URL } from "./links";
+import { STORE_HOME } from "./storeHome";
+
+/**
+ * The words and links on airplusauto.com/, the link page (owner's plan A, 1 Dec 2026; canvas board 13 v3,
+ * approved 1 Dec). Two parts, as in her Bento draft: ซื้ออะไหล่ (the AirPlus store, Thaimart, Shopee, LINE)
+ * and บริการซ่อม (the repair shop's Facebook page and the shop on the map).
+ *
+ * No phone number unless the owner asks. Never show what isn't ready (owner: no fake data).
+ */
+export type LinkTileKey = "web" | "thaimart" | "shopee" | "line" | "facebook" | "map";
+
+export interface LinkTile {
+  key: LinkTileKey;
+  name: string;
+  sub: string;
+  href: string;
+  /** opens another site, in a new tab */
+  external: boolean;
+}
+
+export const LINK_TILES: readonly LinkTile[] = [
+  {
+    key: "web",
+    name: "เข้าร้าน AirPlus",
+    sub: "ร้านค้าออนไลน์ · airplusauto.com",
+    href: STORE_HOME,
+    external: false,
+  },
+  {
+    // the owner's Thaimart shop; "Thaimart" is how its own logo spells it
+    key: "thaimart",
+    name: "Thaimart",
+    sub: "AirPlus Auto",
+    href: "https://thaimart.com/s/airplus-auto-i-U16c",
+    external: true,
+  },
+  {
+    key: "shopee",
+    name: "Shopee",
+    sub: "air.plus.auto",
+    href: "https://shopee.co.th/air.plus.auto",
+    external: true,
+  },
+  {
+    // product questions go to the AirPlus OA (service questions would go to Den Air's own LINE)
+    key: "line",
+    name: "LINE",
+    sub: "ถามเรื่องอะไหล่",
+    href: LINE_OA_URL,
+    external: true,
+  },
+  {
+    key: "facebook",
+    name: "Facebook",
+    sub: "Den Air Services",
+    href: "https://www.facebook.com/profile.php?id=100063697504009",
+    external: true,
+  },
+  {
+    key: "map",
+    name: "Den Air Service",
+    sub: "สุรินทร์ · นำทาง",
+    href: "https://maps.google.com/?cid=2977899125166133170",
+    external: true,
+  },
+];
+
+export function tileFor(key: LinkTileKey): LinkTile {
+  const tile = LINK_TILES.find((t) => t.key === key);
+  if (!tile) throw new Error(`no link tile "${key}"`);
+  return tile;
+}
+
+/** A picture on the page: a file under public/ and the words it shows. */
+export interface LinkPicture {
+  src: string;
+  alt: string;
+}
+
+export interface LinkSection {
+  label: string;
+  /** the owner's own banner at the top of the part */
+  banner: LinkPicture;
+  /** a picture heading for the part, when she made one */
+  header?: LinkPicture;
+  tiles: readonly LinkTileKey[];
+}
+
+export const LINK_SECTIONS: readonly LinkSection[] = [
+  {
+    label: "ซื้ออะไหล่",
+    banner: { src: "/links/ready-everyday.jpg", alt: "พร้อมส่ง everyday" },
+    tiles: ["web", "thaimart", "shopee", "line"],
+  },
+  {
+    label: "บริการซ่อม",
+    banner: {
+      src: "/links/ask-our-team.png",
+      alt: "สอบถาม หรือ ปรึกษา ทีมช่างมากประสบการณ์ของเราได้เลย",
+    },
+    header: { src: "/links/repair.png", alt: "บริการซ่อม" },
+    tiles: ["facebook", "map"],
+  },
+];
+
+/** The words under the headline: the owner's own (1 Dec 2026). */
+export const LINK_PAGE_BIO =
+  "แอร์พลัส ออโต้ แหล่งรวมอะไหล่รถยนต์ ทั้งรถเล็กและรถใหญ่ มีหลายเกรด หลายราคา ทั้งแบรนด์ทั่วไป Denso และ Cool Gear มีหน้าร้านจริง พร้อมทีมช่างให้คำปรึกษา";
+
+/** The orange button on the store's big tile (owner, 1 Dec 2026: a labelled button, no long button). */
+export const WEB_GO_LABEL = "เข้าร้าน";
+
+/** The store's own promises (its home trust strip), shown on the big tile — not new claims. */
+export const STORE_PROMISES: readonly string[] = [
+  "ของแท้ 100%",
+  "แพ็คส่งภายใน 1–2 วันทำการ",
+  "จ่าย PromptPay · โอน · เก็บเงินปลายทาง",
+];
+
+/** The link page keeps the store's words on the root, for Google. */
+export const LINK_PAGE_META = {
+  title: "AirPlus อะไหล่แอร์รถยนต์ ของแท้ — สั่งที่เว็บ, Shopee, ถามช่างทาง LINE",
+  description:
+    "AirPlus อะไหล่แอร์รถยนต์ของแท้ ตู้แอร์ คอมเพรสเซอร์ แผงร้อน สั่งที่เว็บ airplusauto.com หรือ Shopee air.plus.auto ถามเรื่องอะไหล่ทาง LINE โดย Den Air Service สุรินทร์ DENSO Service Partner",
+} as const;
+
+export const STORE_HOME_META = {
+  title: "ร้านค้าออนไลน์ AirPlus — อะไหล่แอร์รถยนต์ของแท้ ส่งไว",
+  description:
+    "เลือกซื้ออะไหล่แอร์รถยนต์ ตู้แอร์ คอมเพรสเซอร์ แผงร้อน ค้นหาตามรุ่นรถ จ่ายผ่าน PromptPay โอนธนาคาร หรือเก็บเงินปลายทาง โดย Den Air Service",
+} as const;

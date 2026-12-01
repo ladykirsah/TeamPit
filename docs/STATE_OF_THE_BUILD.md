@@ -99,7 +99,9 @@ layer; change it test-first. Now also consumed by `apps/storefront` (coupons, ca
 
 **Storefront (apps/storefront — LIVE in production at `airplusauto.com`):** the customer-facing **AirPlus**
 car-parts store — its own Cloudflare Worker (Next.js 15 / OpenNext) that shares the back office's D1 +
-KV and cross-binds the `StockLedger` DO. **Home v2** landing (shortcut bar, collections, a timed
+KV and cross-binds the `StockLedger` DO. Since 1 Dec 2026 **`/` is the link page** (bento: the store, Thaimart,
+Shopee, LINE, the repair shop's Facebook and map — `app/page.tsx`, `lib/linkPage.ts`) and the store home lives at
+**`/home`**. **Home v2** landing (shortcut bar, collections, a timed
 flash-sale hero, best-sellers, shop-by-brand, categories, promo banners, recently-viewed) plus a
 dedicated **`/search`** landing (recent-search chips, car-logo tiles, case-driven suggestions). Catalog
 + fitment search, a bottom-sheet product filter, four `ctx`-marked browse contexts on `/products`

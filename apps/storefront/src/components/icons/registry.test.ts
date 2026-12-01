@@ -34,10 +34,12 @@ const EXPECTED: IconName[] = [
   // board 4 (14 Nov 2026): − / + on a cart line
   "minus",
   "plus",
+  // link page (1 Dec 2026): ↗ on a tile that opens another site
+  "external",
 ];
 
 describe("icon registry", () => {
-  it("exposes exactly the 28 chosen interface icons", () => {
+  it("exposes exactly the 29 chosen interface icons", () => {
     expect([...ICON_NAMES].sort()).toEqual([...EXPECTED].sort());
   });
 

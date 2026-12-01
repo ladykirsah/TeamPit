@@ -1,3 +1,5 @@
+import { LINK_PAGE, STORE_HOME } from "./storeHome";
+
 // Helpers + data for the public agent-discovery surfaces (/llms.txt, /sitemap.md, /skills.md,
 // /rss.xml, /sitemap.xml). These files describe AirPlus to AI agents and crawlers. Product names
 // come from user/admin data, so anything placed inside XML must be escaped.
@@ -28,7 +30,8 @@ export interface CorePage {
  * this.
  */
 export const CORE_PAGES: CorePage[] = [
-  { path: "/", title: "Home (หน้าแรก)" },
+  { path: LINK_PAGE, title: "AirPlus links: online store, Shopee, LINE (ลิงก์รวม)" },
+  { path: STORE_HOME, title: "Online store home (หน้าร้านออนไลน์)" },
   { path: "/products", title: "All products (สินค้าทั้งหมด)" },
   { path: "/categories", title: "Categories (หมวดหมู่อะไหล่)" },
   { path: "/brands", title: "Car brands (ยี่ห้อรถ)" },

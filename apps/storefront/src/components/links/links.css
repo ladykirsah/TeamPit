@@ -1,0 +1,756 @@
+/*
+ * airplusauto.com/ — AirPlus's link page: every place to buy, one bento grid (owner's plan A, 1 Dec 2026).
+ * The store home moved to /home; the parcel-label QR still opens this root.
+ *
+ * Version 2 = the owner's own Bento draft (1 Dec 2026): two parts, ซื้ออะไหล่ (AirPlus's places to buy) and
+ * บริการซ่อม (Den Air Service's repair shop: Facebook and the map), each under her banner and header picture,
+ * with the AirPlus frame from version 1 ("i really like it how you design the red frame").
+ * Version 3 (owner's picks, 1 Dec 2026): her banner colours instead of AirPlus red — orange #eb5031 (also the
+ * real logo's colour) and dark grey #222222; a grey page; the dark frame with one orange เข้าร้าน button; the
+ * logo as plain orange letters; LINE and Thaimart swapped; giant logos running off the corner (design C — her
+ * choice after hearing that LINE's and Facebook's rules ask for whole logos); the map plate from design B.
+ * Phone first: the parts stack, two columns each, Apple text sizes and colours like every AirPlus phone page.
+ * From 720px the two parts sit side by side; from 1240px the name sits left of them.
+ *
+ * Credits: the grid, tile corners, hairline and lift come from bento (github.com/fudailzafar/bento, MIT).
+ * The soft motion (logo breathe 4.8s, logo sheen 5.4s, floating hero 6.8s, 220ms hover) follows GoGoCash's
+ * link page (about.gogocash.co/th). Tap motion: NN/g (~100 ms feedback), Material 3 (12% pressed layer),
+ * Linktree (one link at a time asks for attention). Flat colours, no glow.
+ */
+:root {
+  --lk-line: #06c755; /* LINE brand green (line.me/en/logo) */
+  --lk-facebook: #0866ff; /* Facebook brand blue (about.meta.com/brand/resources/facebook/logo) */
+  --lk-hair: rgba(0, 0, 0, 0.06);
+  --lk-orange: #eb5031; /* her banners' orange = the AirPlus logo's own colour */
+  --lk-dark: #222222; /* her banners' dark grey */
+  --lk-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --lk-press: 100ms; /* a press shows at once (NN/g: simple feedback ~100 ms) */
+}
+
+/* ── the page: full bleed, no store bars (they hide themselves on "/") ─────────────────── */
+/* one grey page on phone and computer: the store's paper grey (owner, 1 Dec) */
+body:has(.lk) {
+  background: var(--paper);
+}
+body:has(.lk) main.wrap {
+  max-width: none;
+}
+.lk {
+  margin: -16px;
+  color: var(--hm-ink);
+}
+.lk-in {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+}
+
+/* ── name ─────────────────────────────────────────────────────────────────────────────── */
+.lk-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 4px;
+}
+/* the logo is the orange Air+Plus letters alone, no box, as tall as the old box (owner, 1 Dec) */
+.lk-logo {
+  position: relative;
+  display: block;
+  width: max-content;
+  height: 48px;
+  margin-bottom: 8px;
+  animation: lk-breathe 6.4s ease-in-out infinite;
+  transform-origin: left center;
+}
+.lk-logo img {
+  display: block;
+  width: auto;
+  height: 100%;
+}
+.lk-h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.27;
+  text-wrap: balance;
+}
+/* Thai has no spaces between words: keep each phrase whole so "ของแท้" never splits */
+.lk-h1 span {
+  white-space: nowrap;
+}
+.lk-bio {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.33;
+  color: var(--hm-grey);
+  text-wrap: pretty;
+}
+
+/* ── the grid ─────────────────────────────────────────────────────────────────────────── */
+.lk-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+/* one part: two columns, a tile spans both with .lk-span */
+.lk-sec {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+  gap: 12px;
+}
+.lk-span {
+  grid-column: 1 / -1;
+}
+
+/* her banner and header pictures fill their tiles (a picture is its frame) */
+.lk-pic {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 851 / 315;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #d4d4d4;
+}
+.lk-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lk-pic::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--lk-hair);
+  pointer-events: none;
+}
+
+/* every tile: white, bento's 6% hairline, corners by size (24 square · 20 bar · 28 big) */
+.lk-t {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 1px var(--lk-hair),
+    0 2px 4px rgba(0, 0, 0, 0.04);
+  color: inherit;
+  text-decoration: none;
+  animation: lk-rise 0.5s var(--lk-ease) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms + 80ms);
+}
+/* squares and bars hold a huge logo that runs off the corner (design C) */
+.lk-sq {
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+.lk-bar {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  min-height: 84px;
+  padding: 14px 96px 14px 16px;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+/* the two lines on a tile */
+.lk-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lk-bar .lk-txt {
+  flex: 1;
+}
+.lk-name {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.29;
+}
+.lk-sub {
+  font-size: 13px;
+  line-height: 1.38;
+  color: var(--hm-grey);
+  overflow-wrap: break-word;
+}
+
+/* design C (owner's pick, 1 Dec): the name is the biggest word, the logo is huge and runs off the corner.
+   The owner chose the cut logo knowing Facebook's and LINE's rules ask for whole logos (asked 1 Dec). */
+.lk-big {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.21;
+}
+.lk-giant {
+  position: absolute;
+  box-sizing: border-box;
+  animation: lk-peek 0.6s var(--lk-ease) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms + 320ms);
+  transition:
+    translate 320ms var(--lk-ease),
+    rotate 320ms var(--lk-ease);
+}
+.lk-sq .lk-giant {
+  right: -26px;
+  bottom: -26px;
+  width: 118px;
+  height: 118px;
+}
+.lk-bar .lk-giant {
+  right: -14px;
+  top: 50%;
+  width: 100px;
+  height: 100px;
+  margin-top: -50px;
+}
+.lk-giant svg,
+.lk-giant img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.lk-giant--line {
+  border-radius: 26px;
+  background: var(--lk-line);
+  color: #fff;
+  padding: 16px;
+}
+.lk-sq .lk-giant--line {
+  border-radius: 30px;
+  padding: 18px;
+}
+.lk-giant--shopee {
+  color: var(--shopee);
+}
+.lk-giant--fb {
+  color: var(--lk-facebook);
+}
+
+/* ↗ = leaves AirPlus for another site */
+.lk-out {
+  display: flex;
+  color: var(--hm-grey);
+  transition: translate 220ms var(--lk-ease);
+}
+
+/* ── AirPlus website: the big dark tile (most profit), with the store search ─────────────── */
+/* owner, 1 Dec: dark grey frame, one orange เข้าร้าน button at the top, no long button */
+.lk-web {
+  gap: 16px;
+  padding: 16px;
+  border-radius: 28px;
+  background: var(--lk-dark);
+  box-shadow: none;
+  color: #fff;
+}
+.lk-web-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+/* the whole tile opens the store; the search sits above this cover */
+.lk-web-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+/* the small line shares the top row with the เข้าร้าน button, so the title never runs under it */
+.lk-over {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.38;
+}
+.lk-web-t {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.21;
+}
+/* the store's own promises (its home trust strip), not new claims */
+.lk-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: auto 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lk-facts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 1.33;
+}
+.lk-facts svg {
+  flex-shrink: 0;
+}
+.lk-go svg {
+  animation: lk-nudge 4s var(--lk-ease) 2s infinite;
+}
+.lk-go {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 0 10px 0 16px;
+  border-radius: 999px;
+  background: var(--lk-orange);
+  color: var(--lk-dark);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.29;
+  transition: translate 220ms var(--lk-ease);
+}
+.lk-search {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--hm-grey);
+  font-size: 15px;
+  line-height: 1.33;
+  text-decoration: none;
+}
+.lk-search span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ── the repair shop on the map: a real map picture (OpenFreeMap · © OpenStreetMap) ───────── */
+.lk-map {
+  aspect-ratio: 2 / 1;
+  padding: 0;
+  overflow: hidden;
+  background: #f8f4f0;
+}
+.lk-map > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale 420ms var(--lk-ease);
+}
+.lk-pin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  background: var(--lk-orange);
+  box-shadow:
+    0 0 0 3px #fff,
+    0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.lk-pin::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: rgba(235, 80, 49, 0.2);
+  animation: lk-pulse 2.4s ease-out infinite;
+}
+.lk-plate {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 8px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+.lk-plate img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+.lk-plate .lk-txt {
+  flex: 1;
+}
+.lk-osm {
+  position: absolute;
+  right: 12px;
+  top: 8px;
+  font-size: 11px;
+  line-height: 1.27;
+  color: rgba(0, 0, 0, 0.55);
+}
+
+/* ── foot ──────────────────────────────────────────────────────────────────────────────── */
+.lk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 4px 4px 0;
+  font-size: 13px;
+  line-height: 1.38;
+  color: var(--hm-grey);
+}
+.lk-foot a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ── touch and keyboard ──────────────────────────────────────────────────────────────────── */
+/* Everything tappable answers the finger: it shrinks a little and dims like Material 3's 12% pressed
+   layer, at once (--lk-press), then springs back when let go (owner, 1 Dec 2026). */
+a.lk-t,
+.lk-web,
+.lk-logo,
+.lk-search,
+.lk-foot a {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 220ms var(--lk-ease),
+    filter 220ms var(--lk-ease),
+    opacity 220ms var(--lk-ease),
+    box-shadow 220ms var(--lk-ease);
+}
+a.lk-t:active,
+.lk-logo:active,
+.lk-web:has(.lk-web-link:active),
+.lk-search:active {
+  transform: scale(0.97);
+  filter: brightness(0.88);
+  transition-duration: var(--lk-press);
+}
+.lk-foot a:active {
+  opacity: 0.6;
+  transition-duration: var(--lk-press);
+}
+/* the brand logo jumps a little out of its corner under the finger */
+a.lk-t:active .lk-giant {
+  translate: -4px -4px;
+  rotate: -4deg;
+  transition-duration: var(--lk-press);
+}
+a.lk-t:focus-visible,
+.lk-logo:focus-visible,
+.lk-search:focus-visible,
+.lk-foot a:focus-visible {
+  outline: 3px solid var(--hm-blue);
+  outline-offset: 3px;
+}
+.lk-web-link:focus-visible {
+  outline: none;
+}
+.lk-web-link:focus-visible::after {
+  outline: 3px solid var(--hm-blue);
+  outline-offset: 3px;
+}
+
+/* ── motion: soft and short ─────────────────────────────────────────────────────────────── */
+@keyframes lk-rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+@keyframes lk-breathe {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.04;
+  }
+}
+@keyframes lk-sheen {
+  0%,
+  35% {
+    translate: -120% 0;
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  70%,
+  100% {
+    translate: 120% 0;
+    opacity: 0;
+  }
+}
+@keyframes lk-pulse {
+  from {
+    scale: 0.4;
+    opacity: 1;
+  }
+  to {
+    scale: 1.6;
+    opacity: 0;
+  }
+}
+@keyframes lk-peek {
+  from {
+    translate: 36px 36px;
+    rotate: 10deg;
+  }
+}
+/* two small nudges, then a rest: says "this way" without shouting */
+@keyframes lk-nudge {
+  0%,
+  70%,
+  82%,
+  94%,
+  100% {
+    translate: 0 0;
+  }
+  76%,
+  88% {
+    translate: 4px 0;
+  }
+}
+@keyframes lk-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
+}
+
+/* Phones follow their own text size, like Apple's apps (owner, 14 Nov 2026). Never on a Mac: there
+   -apple-system-body is 13px. */
+@supports (font: -apple-system-body) {
+  @media (max-width: 719px) and (pointer: coarse) {
+    .lk-h1 {
+      font: -apple-system-title2;
+      line-height: 1.27;
+      font-weight: 700;
+    }
+    .lk-web-t {
+      font: -apple-system-title1;
+      line-height: 1.21;
+      font-weight: 700;
+    }
+    .lk-name,
+    .lk-go {
+      font: -apple-system-headline;
+      line-height: 1.29;
+    }
+    .lk-bio,
+    .lk-facts li,
+    .lk-search {
+      font: -apple-system-subheadline;
+      line-height: 1.33;
+    }
+    .lk-sub,
+    .lk-foot {
+      font: -apple-system-footnote;
+      line-height: 1.38;
+    }
+    .lk-big {
+      font: -apple-system-title1;
+      line-height: 1.21;
+      font-weight: 700;
+    }
+    .lk-osm {
+      font: -apple-system-caption2;
+      line-height: 1.27;
+    }
+    .lk-over {
+      font: -apple-system-footnote;
+      line-height: 1.38;
+      font-weight: 600;
+    }
+  }
+}
+
+/* ── computers and tablets: four columns ────────────────────────────────────────────────── */
+@media (min-width: 720px) {
+  .lk-in {
+    --cell: calc((min(100vw, 752px + 64px) - 64px - 48px) / 4);
+    max-width: calc(752px + 64px);
+    margin: 0 auto;
+    gap: 32px;
+    padding: 48px 32px;
+  }
+  .lk-head {
+    gap: 10px;
+    padding: 0;
+  }
+  .lk-logo {
+    height: 64px;
+    animation-duration: 4.8s;
+    /* the light sweep runs across the letters only, never the grey around them */
+    -webkit-mask: url("/logo/airplus-wordmark.png") left center / contain no-repeat;
+    mask: url("/logo/airplus-wordmark.png") left center / contain no-repeat;
+  }
+  .lk-logo:focus-visible {
+    -webkit-mask: none;
+    mask: none;
+  }
+  .lk-h1 {
+    font-size: 34px;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+  }
+  .lk-bio {
+    max-width: 34em;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  /* the two parts side by side, each two tiles wide, as in her draft */
+  .lk-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: 16px;
+  }
+  .lk-sec {
+    gap: 16px;
+  }
+  .lk-sub {
+    font-size: 14px;
+  }
+  .lk-web {
+    padding: 20px;
+  }
+  .lk-web-t {
+    font-size: 34px;
+  }
+  .lk-search {
+    min-height: 48px;
+    padding: 0 16px;
+  }
+  .lk-go {
+    top: 20px;
+    right: 20px;
+  }
+  .lk-foot {
+    padding: 0;
+  }
+  /* GoGoCash's light sweep across the logo — big screens only, it reads as glare on a phone */
+  .lk-logo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 36%,
+      rgba(255, 255, 255, 0.45) 50%,
+      transparent 64%
+    );
+    animation: lk-sheen 5.4s ease-in-out 0.8s infinite;
+    pointer-events: none;
+  }
+  .lk-web {
+    animation:
+      lk-rise 0.5s var(--lk-ease) backwards,
+      lk-float 6.8s ease-in-out 1.2s infinite;
+  }
+
+  /* fine pointers lift what they point at; leaving reverses the same path */
+  @media (hover: hover) and (pointer: fine) {
+    a.lk-t:hover,
+    .lk-web:hover {
+      transform: translateY(-3px);
+      box-shadow:
+        inset 0 0 0 1px var(--lk-hair),
+        0 12px 24px -14px rgba(26, 26, 26, 0.35);
+    }
+    a.lk-t:hover .lk-out {
+      translate: 2px -2px;
+    }
+    /* the brand logo peeks further out of its corner, the map leans in, the search box lights up */
+    a.lk-t:hover .lk-giant {
+      translate: -6px -6px;
+      rotate: -6deg;
+    }
+    a.lk-map:hover > img {
+      scale: 1.04;
+    }
+    .lk-search:hover {
+      box-shadow: 0 0 0 3px rgba(235, 80, 49, 0.45);
+    }
+    .lk-web:hover .lk-go {
+      translate: 3px 0;
+    }
+    a.lk-t:hover:active,
+    .lk-web:has(.lk-web-link:active):hover {
+      transform: scale(0.97);
+    }
+  }
+
+  /* wide screens: the name on the left, the grid on the right (bento) */
+  /* the name beside the tiles only from 1240px: below that the 326px logo and the four tiles don't fit side
+     by side, and the page would scroll sideways (seen at 1024) */
+  @media (min-width: 1240px) {
+    .lk-in {
+      /* tiles grow a little on big screens: 176 up to 1408px wide, 200 from 1600 */
+      --cell: clamp(176px, 12.5vw, 200px);
+      display: grid;
+      grid-template-columns: minmax(326px, 1fr) calc(var(--cell) * 4 + 48px);
+      grid-template-areas:
+        "head grid"
+        "foot grid";
+      grid-template-rows: 1fr 1fr;
+      align-content: center;
+      column-gap: clamp(40px, 4vw, 80px);
+      row-gap: 24px;
+      max-width: 1320px;
+      min-height: 100dvh;
+      padding: 56px clamp(32px, 4vw, 64px);
+    }
+    .lk-head {
+      grid-area: head;
+      align-self: end;
+    }
+    .lk-grid {
+      grid-area: grid;
+      align-self: center;
+    }
+    .lk-foot {
+      grid-area: foot;
+      align-self: start;
+    }
+    .lk-h1 {
+      font-size: 36px;
+      line-height: 1.2;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lk *,
+  .lk *::before,
+  .lk *::after,
+  .lk-logo,
+  .lk-t {
+    animation: none !important;
+    transition: none !important;
+  }
+}

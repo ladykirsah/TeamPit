@@ -4,6 +4,7 @@ import Link from "next/link";
 import { cartCount, useCart } from "@/lib/cart";
 import { LINE_OA_URL } from "@/lib/links";
 import { Icon } from "@/components/Icon";
+import { STORE_HOME } from "@/lib/storeHome";
 
 /**
  * Phone home header (board 1, owner's pick A, 5 Nov 2026): the real white AirPlus logo, chat (LINE) +
@@ -15,7 +16,7 @@ export function PhoneHeader() {
   return (
     <header className="hm-head">
       <div className="hm-head-row">
-        <Link href="/" aria-label="AirPlus หน้าแรก" className="hm-head-logo">
+        <Link href={STORE_HOME} aria-label="AirPlus หน้าแรก" className="hm-head-logo">
           <img src="/logo/airplus-logo-white.png" alt="AirPlus" height={34} />
         </Link>
         <div className="hm-head-tools">

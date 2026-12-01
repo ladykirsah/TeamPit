@@ -3,9 +3,9 @@ type: convention
 title: Designing for the owner — every rule they have set
 description: The one rulebook for drawing and building any back-office (TeamPit) page. Every line is a correction or a choice the owner made, from the admin days (Jul–Aug 2026) through the Expo redesign and Orders (Oct 2026). Read it before the first drawing of a page and again before calling a build ready.
 tags: [conventions, expo, design-canvas, owner, mobile, layout, design-system]
-timestamp: 2026-11-21
+timestamp: 2026-12-01
 status: convention
-sources: [owner chat + canvas messages 25–31 Oct 2026, สินค้า build (PR #183), เพิ่มสินค้า build (PR #184), ออกบาร์โค้ด build (PR #185), ประวัติซื้อขาย build (1 Nov), ภาพรวม AirPlus build (1 Nov), สินค้านายหน้า build (1 Nov), แบนเนอร์ build (1 Nov), คูปอง rules + card C and แฟลชเซล builds (1 Nov), ข้อมูลร้าน design + build (2 Nov), พนักงาน design + build (2 Nov), การเงิน design v295–v300 + build (2–3 Nov), ตั้งค่าบริการ ฿0 fix + build (3 Nov), ตั้งค่าอะไหล่ design v303–v311 + build (3 Nov), รุ่นรถที่ใช้ได้ design v313–v320 + build (3 Nov), เงื่อนไข → เกี่ยวกับสินค้าประเภทนี้ design (to v325) + build (3 Nov), เข้าใช้งาน design v327–v328 + build (3 Nov), publishing the app at admin.airplusauto.com (4 Nov), ☰ menu C + โปรไฟล์ของฉัน design v333–v335 + build (4 Nov), owner account lock design v337 + build (4 Nov), หน้าหลัก design v331 + build (4 Nov), real product names on every board v344 + bill line rules v345–v352 + order item row C v349 + ออกบาร์โค้ด names v353 + ประวัติซื้อขาย code line v354 + every leftover page v355 + their build, หน้าหลัก rows B with photo + the มีเวอร์ชันใหม่ bar (4 Nov), computer version build + review of the computer drawings (5 Nov), หน้าสินค้า A–C → A1–A3 → A2 + its form v363–v366 + build (5 Nov), money with satang (5 Nov), ค่าคอม Shopee design v368–v369 + build (5 Nov), Shopee fees from real orders + แฟลชเซล profit fix (5 Nov), Orders design rounds v106–v124, memory feedback notes (apple-ui-lessons, red-reserved-for-active-only, dont-add-colour-to-repeat-words, owner-selected-elements-scope, owner-picked-design-keeps-all-functions, search-match-equals-result, product-photo-vs-category-picture, tab-bar-main-pages-only, artifact-cleanup-after-build), apps/mobile/src/lib/frame.ts, apps/mobile/src/lib/orderPage.ts, ‹ back / ยกเลิก strip fix on พนักงาน + ข้อมูลร้าน + รุ่นรถ (5 Nov), button labels on ออเดอร์ + พนักงาน pay + การชำระเงิน (5 Nov), AirPlus board 1 design rounds (logo, fade A, pictures, ขายดี A, no codes, card order, bar C, sub-page bar B) + its phone build (5 Nov), AirPlus board 2 ค้นหา · หมวดหมู่ build (5 Nov), ตัวเลือกสินค้า + กลุ่มสินค้า + barcode label design and preview (7 Nov), phone website fills the screen (7 Nov), sizes everywhere picks + build (8–12 Nov), AirPlus board 3 + 3b rounds and build, the Apple measurement + board 3A + the Apple-text build (14 Nov), the Apple-look redraw reversed + boards 4–12 text only + board 4 ตะกร้า · ชำระเงิน build + red behind the clock (14 Nov), THE ONE PLAN + detour rules + LINE test placed last, ไม่พบหน้านี้ (plan 1.2) design + build, the four rule-breakers (plan 1.3), shipped pages off the canvas, the 15 Nov bug hunt (15 Nov), 8.1 security fixes + the shop-wide PIN brake (16 Nov), 8.2 stock and money fixes + the flash-sale rule (16 Nov), the 4 priorities + plan-each-step rule, order times kept, 8.4 choice A (16 Nov), old addresses → their new page + sign-in remembers the page (plan 8.6, 16–17 Nov), ข้อมูลร้าน › ภาษี block (plan 10.2, 17 Nov), Stage 11.1–11.3: parts set B + IBM Plex Sans Thai pick, the new design guide, the font in the app, 11.4 crossed out, the mid-size, closed-page, shop-without-AirPlus fixes and the papers in IBM Plex (20 Nov), a car = plate + province (plan 13.11, 21 Nov)]
+sources: [owner chat + canvas messages 25–31 Oct 2026, สินค้า build (PR #183), เพิ่มสินค้า build (PR #184), ออกบาร์โค้ด build (PR #185), ประวัติซื้อขาย build (1 Nov), ภาพรวม AirPlus build (1 Nov), สินค้านายหน้า build (1 Nov), แบนเนอร์ build (1 Nov), คูปอง rules + card C and แฟลชเซล builds (1 Nov), ข้อมูลร้าน design + build (2 Nov), พนักงาน design + build (2 Nov), การเงิน design v295–v300 + build (2–3 Nov), ตั้งค่าบริการ ฿0 fix + build (3 Nov), ตั้งค่าอะไหล่ design v303–v311 + build (3 Nov), รุ่นรถที่ใช้ได้ design v313–v320 + build (3 Nov), เงื่อนไข → เกี่ยวกับสินค้าประเภทนี้ design (to v325) + build (3 Nov), เข้าใช้งาน design v327–v328 + build (3 Nov), publishing the app at admin.airplusauto.com (4 Nov), ☰ menu C + โปรไฟล์ของฉัน design v333–v335 + build (4 Nov), owner account lock design v337 + build (4 Nov), หน้าหลัก design v331 + build (4 Nov), real product names on every board v344 + bill line rules v345–v352 + order item row C v349 + ออกบาร์โค้ด names v353 + ประวัติซื้อขาย code line v354 + every leftover page v355 + their build, หน้าหลัก rows B with photo + the มีเวอร์ชันใหม่ bar (4 Nov), computer version build + review of the computer drawings (5 Nov), หน้าสินค้า A–C → A1–A3 → A2 + its form v363–v366 + build (5 Nov), money with satang (5 Nov), ค่าคอม Shopee design v368–v369 + build (5 Nov), Shopee fees from real orders + แฟลชเซล profit fix (5 Nov), Orders design rounds v106–v124, memory feedback notes (apple-ui-lessons, red-reserved-for-active-only, dont-add-colour-to-repeat-words, owner-selected-elements-scope, owner-picked-design-keeps-all-functions, search-match-equals-result, product-photo-vs-category-picture, tab-bar-main-pages-only, artifact-cleanup-after-build), apps/mobile/src/lib/frame.ts, apps/mobile/src/lib/orderPage.ts, ‹ back / ยกเลิก strip fix on พนักงาน + ข้อมูลร้าน + รุ่นรถ (5 Nov), button labels on ออเดอร์ + พนักงาน pay + การชำระเงิน (5 Nov), AirPlus board 1 design rounds (logo, fade A, pictures, ขายดี A, no codes, card order, bar C, sub-page bar B) + its phone build (5 Nov), AirPlus board 2 ค้นหา · หมวดหมู่ build (5 Nov), ตัวเลือกสินค้า + กลุ่มสินค้า + barcode label design and preview (7 Nov), phone website fills the screen (7 Nov), sizes everywhere picks + build (8–12 Nov), AirPlus board 3 + 3b rounds and build, the Apple measurement + board 3A + the Apple-text build (14 Nov), the Apple-look redraw reversed + boards 4–12 text only + board 4 ตะกร้า · ชำระเงิน build + red behind the clock (14 Nov), THE ONE PLAN + detour rules + LINE test placed last, ไม่พบหน้านี้ (plan 1.2) design + build, the four rule-breakers (plan 1.3), shipped pages off the canvas, the 15 Nov bug hunt (15 Nov), 8.1 security fixes + the shop-wide PIN brake (16 Nov), 8.2 stock and money fixes + the flash-sale rule (16 Nov), the 4 priorities + plan-each-step rule, order times kept, 8.4 choice A (16 Nov), old addresses → their new page + sign-in remembers the page (plan 8.6, 16–17 Nov), ข้อมูลร้าน › ภาษี block (plan 10.2, 17 Nov), Stage 11.1–11.3: parts set B + IBM Plex Sans Thai pick, the new design guide, the font in the app, 11.4 crossed out, the mid-size, closed-page, shop-without-AirPlus fixes and the papers in IBM Plex (20 Nov), a car = plate + province (plan 13.11, 21 Nov), AirPlus link page v1–v3 rounds + build + motion (1 Dec)]
 ---
 
 # Designing for the owner — every rule they have set
@@ -191,6 +191,12 @@ again before saying a build matches.** The owner's words are quoted where they s
   and go to coupon page is enough"* (1 Nov). Lead with the option that reuses what exists; bigger
   builds are the B and C.
 
+- **Build the option they picked, as drawn. If a rule argues against it, ask before drawing.** On the
+  AirPlus link page the owner picked design C (giant logos running off the corner); I redrew them whole
+  because Facebook's and LINE's logo rules ask for whole logos, and only said so afterwards. She sent the
+  pick back: *"fix"*. Asked with both choices and the risk, she chose *"the same as what you show me as
+  ref"* (link page, 1 Dec). A rule I know is information for her, never permission to change a pick.
+
 ## 3 · The look: Apple Store UI, Shopify UX
 
 - **UI from Apple Store iOS, flows from Shopify iOS**, and the order page from the Shopee seller
@@ -236,6 +242,19 @@ again before saying a build matches.** The owner's words are quoted where they s
     Mac body is 13px. Guarded by `apps/storefront/src/lib/appleType.ts`.
   - Bars, badges and countdown boxes stay one size, as in Apple's apps.
   - **No dark mode for AirPlus:** *"no dark mode for AirPlus"*.
+- **AirPlus link page (airplusauto.com/) has its own colours: her banners' orange #EB5031 and dark grey
+  #222222**, not the store red: *"change from AirPlus red to orange and dark gray as the pic i have sent"*.
+  - Grey page #ebebeb on the phone too: *"keep page BG in desktop gray"*. Big frame dark grey: *"keep
+    black frame"*; one orange button with words, *"add label to the button … เข้าร้าน"*, and *"remove
+    the long action button"*.
+  - Logo = the orange Air+Plus letters with no box, as tall as the old box: *"make logo to be plain orange
+    text without frame and keep the animation"*. Text on orange is dark grey (white is too faint there).
+  - The rest of the store keeps the red (link page, 1 Dec).
+- **Motion on everything tappable (link page, 1 Dec: *"add motion or animation to clickable element > find
+  ref > apply"*).** A press shows at once (~100 ms, NN/g): the part shrinks to 97% and dims like Material 3's
+  12% pressed layer. On a computer, a pointed-at tile lifts and its logo peeks out. Only one link loops an
+  attention move (Linktree animates one link at a time): the เข้าร้าน arrow. "Reduce motion" on the phone
+  stops all of it, `::before` too. Guarded by `apps/storefront/src/lib/linkMotion.test.ts`.
 - **Settings rows: black name left, grey value right, the same size, › when it opens something.** We had
   grey names with black values ("การจัดส่ง | Flash Express") and the right-side value a size smaller
   (board 3A, 14 Nov). Hairlines run from where the text starts to 16 before the right edge.
@@ -848,6 +867,9 @@ again before saying a build matches.** The owner's words are quoted where they s
 - **A shared part reaches the computer too.** On AirPlus, the size sheet and the ตัวเลือก row are also on
   the computer product page, which keeps today's look. Before restyling a component, grep who else renders
   it, and check width 1024 as well as the phone (14 Nov).
+- **Check the widths between the drawn ones.** The drawing shows 390 and 1280; after the logo grew, the
+  link page scrolled sideways by 90px at 1024 (the preview pane's own width). After any size change, check
+  `scrollWidth === innerWidth` at 1024, at every layout step and just below it (link page, 1 Dec).
 - **Check AirPlus text at two text sizes.** Use `xcrun simctl ui booted content_size small` (the owner's
   setting), then `large`. Reset to large afterwards (14 Nov).
 - **Save, then reopen: the numbers read what the sheet showed.** ขายได้ 4 / งานนอก 0 moved to 3 / 1

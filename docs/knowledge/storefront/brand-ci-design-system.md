@@ -41,7 +41,7 @@ Three hero/promo banner PNGs still had the old coral ribbon baked in: `public/ba
 
 ## Section headline pattern (SectionHead — locked)
 
-Every storefront section headline uses ONE pattern (`SectionHead` in `apps/storefront/src/app/page.tsx`), no per-section color variation:
+Every storefront section headline uses ONE pattern (`SectionHead` in `apps/storefront/src/app/home/page.tsx`), no per-section color variation:
 
 - Overline `.t-overline` in `var(--brand-deep)` (#960101), format "emoji TH · EN" (e.g. 🚗 ยี่ห้อรถ · Car Fitment)
 - Title `.t-h2` in `var(--gray-dark)`
@@ -88,7 +88,7 @@ Balance model:
 
 ## References
 
-- `apps/storefront/src/app/globals.css`, `apps/storefront/src/app/layout.tsx`, `apps/storefront/src/app/page.tsx`
+- `apps/storefront/src/app/globals.css`, `apps/storefront/src/app/layout.tsx`, `apps/storefront/src/app/home/page.tsx` (store home; `/` is the link page since 1 Dec 2026)
 - `apps/storefront/src/components/icons/registry.ts`, `Icon.tsx`, `Pill.tsx`, `DiscountTag.tsx`
 - `apps/storefront/src/app/products/[id]/AddToCartBar.tsx`
 - Brand NAMING (numerology rules): [business-and-launch](business-and-launch.md)

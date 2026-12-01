@@ -10,7 +10,7 @@ sources: [airplus-storefront-built.md]
 
 # Storefront Home v2 layout conventions
 
-Layout conventions for the AirPlus storefront home page. Feature detail and branding live in [storefront](../storefront/index.md); this file records the layout/ordering conventions an agent must not break when touching `apps/storefront/src/app/page.tsx`.
+Layout conventions for the AirPlus storefront home page. Feature detail and branding live in [storefront](../storefront/index.md); this file records the layout/ordering conventions an agent must not break when touching `apps/storefront/src/app/home/page.tsx` (the store home moved to `/home` on 1 Dec 2026; `/` is now the link page, `apps/storefront/src/app/page.tsx`).
 
 ## CI history
 

@@ -6,12 +6,13 @@ import { useRouter } from "next/navigation";
 import { cartCount, useCart } from "@/lib/cart";
 import { pushRecentSearch } from "@/lib/recentSearches";
 import { Icon } from "@/components/Icon";
+import { STORE_HOME } from "@/lib/storeHome";
 
 const SEARCH_PLACEHOLDER = "ค้นหาด้วยรุ่นรถ หรือชื่ออะไหล่";
 
 function useBack(): () => void {
   const router = useRouter();
-  return () => (window.history.length > 1 ? router.back() : router.push("/"));
+  return () => (window.history.length > 1 ? router.back() : router.push(STORE_HOME));
 }
 
 function CartButton() {
