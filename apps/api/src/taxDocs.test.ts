@@ -39,6 +39,21 @@ const migrationsDir = join(
 const T0 = Date.UTC(2026, 10, 17, 3, 0);
 const at = (minutes: number) => ({ userId: "u-kae", now: T0 + minutes * 60_000 });
 
+/**
+ * refundSaleToDb stamps the refund (and its ใบลดหนี้ number) with the real clock, so hold the clock at
+ * a moment of the test month. Without it these tests broke on 1 Dec 2026: a credit note made "now" was
+ * numbered CN202612, not CN202611.
+ */
+async function atClock<T>(minutes: number, run: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(T0 + minutes * 60_000);
+  try {
+    return await run();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 const DEN_AIR: ShopTax = {
   vatOn: true,
   taxId: "1234567890121",
@@ -299,7 +314,9 @@ describe("refund > a bill with a tax invoice gets a ใบลดหนี้", (
     const { raw, db } = shop();
     paidBill(raw, "b1");
     const invoice = ok(await issueTaxInvoice(db, { saleId: "b1", buyer: FLEET }, DEN_AIR, at(5)));
-    const refund = await refundSaleToDb(db, "b1", { userId: "u-kae", reason: "ลูกค้าคืนของ" });
+    const refund = await atClock(10, () =>
+      refundSaleToDb(db, "b1", { userId: "u-kae", reason: "ลูกค้าคืนของ" }),
+    );
     expect(refund).toMatchObject({ applied: true, creditNoteNumber: "CN202611-0001" });
     const month = await listTaxDocuments(db, "2026-11");
     expect(month.documents.map((d) => [d.docNumber, d.kind, d.refersToNumber, d.reason])).toEqual([
@@ -329,7 +346,7 @@ describe("the monthly list for the accountant", () => {
     const one = ok(await issueTaxInvoice(db, { saleId: "b1", buyer: FLEET }, DEN_AIR, at(1)));
     ok(await issueTaxInvoice(db, { saleId: "b2", buyer: FLEET }, DEN_AIR, at(2)));
     ok(await issueTaxInvoice(db, { saleId: "b3", buyer: FLEET }, DEN_AIR, at(3)));
-    await refundSaleToDb(db, "b2", { userId: "u-kae", reason: null });
+    await atClock(3.5, () => refundSaleToDb(db, "b2", { userId: "u-kae", reason: null }));
     ok(await cancelTaxDocument(db, one.document.id, "ชื่อบริษัทผิด", at(4)));
 
     const month = await listTaxDocuments(db, "2026-11");
