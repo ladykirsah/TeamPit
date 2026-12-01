@@ -105,6 +105,16 @@ body:has(.lk) main.wrap {
   grid-column: 1 / -1;
 }
 
+/* a part's name for Google and screen readers, not drawn (the ซื้ออะไหล่ part has no heading picture) */
+.lk-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* her banner and header pictures fill their tiles (a picture is its frame) */
 .lk-pic {
   position: relative;

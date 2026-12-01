@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { escapeXml, CORE_PAGES } from "./discovery";
+import { escapeXml, CORE_PAGES, AIRPLUS_ABOUT, AIRPLUS_CHANNELS } from "./discovery";
+import { LINK_PAGE_BIO, tileFor } from "./linkPage";
 
 describe("escapeXml", () => {
   it("escapes the five XML special characters", () => {
@@ -43,5 +44,29 @@ describe("CORE_PAGES (public discovery)", () => {
     for (const p of CORE_PAGES) {
       expect(p.path, p.path).not.toMatch(/^\/(account|checkout|cart)(\/|$)/);
     }
+  });
+});
+
+describe("llms.txt > where AirPlus sells and fixes (AEO, 1 Dec 2026)", () => {
+  it("AI guide > the channels > the store, Thaimart, Shopee, LINE, the repair shop's Facebook and its map, with their real links", () => {
+    expect(AIRPLUS_CHANNELS.map((c) => c.url)).toEqual([
+      "/home",
+      tileFor("thaimart").href,
+      tileFor("shopee").href,
+      tileFor("line").href,
+      tileFor("facebook").href,
+      tileFor("map").href,
+    ]);
+    for (const c of AIRPLUS_CHANNELS) expect(c.label.length, c.url).toBeGreaterThan(0);
+  });
+
+  it("AI guide > what AirPlus is > the owner's own description", () => {
+    expect(AIRPLUS_ABOUT).toBe(LINK_PAGE_BIO);
+  });
+
+  it("AI guide > the link page's line > names Thaimart and the repair shop too", () => {
+    const title = CORE_PAGES.find((p) => p.path === "/")?.title ?? "";
+    expect(title).toContain("Thaimart");
+    expect(title).toMatch(/repair/i);
   });
 });
