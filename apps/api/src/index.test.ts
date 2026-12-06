@@ -11864,6 +11864,117 @@ describe("POST /products/full — channel changes are super-admin only", () => {
   });
 });
 
+// Lazada and ThaiMart next to Shopee (owner, 6 Dec 2026: "add Lazada and ThaiMart there"): an on/off
+// switch and a price each on the product, saved and read like Shopee's, with the same owner-only gate.
+describe("Lazada and ThaiMart on the product", () => {
+  const NOW = 1_800_000_000_000;
+
+  async function seed(role: string) {
+    const raw = migratedDb();
+    const db = asD1(raw);
+    raw
+      .prepare(
+        `INSERT INTO users (id,name,email,role,status,created_at)
+         VALUES ('u1','S','s@shop.test',?,'active',?)`,
+      )
+      .run(role, NOW);
+    raw
+      .prepare(
+        `INSERT INTO products (id,name,product_ref,status,created_at,weight_grams)
+         VALUES ('p1','Compressor','REF-1','active',?,0)`,
+      )
+      .run(NOW);
+    const { token } = await createStaffSession(db, "u1", NOW);
+    return { raw, env: { DB: db } as unknown as Env, token };
+  }
+  const PRICING = {
+    itemCostSatang: 50000,
+    targetPriceSatang: 90000,
+    onlinePriceSatang: 95000,
+    shopeePriceSatang: 99000,
+    lazadaPriceSatang: 98000,
+    thaimartPriceSatang: 97000,
+    b2bPriceSatang: 80000,
+    onlineCommissionBp: 0,
+    taxOnCost: false,
+  };
+  const save = (env: Env, token: string, body: Record<string, unknown>) =>
+    worker.fetch!(
+      new Request("https://x/products/full", {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Staff-Session": token },
+        body: JSON.stringify({
+          id: "p1",
+          productRef: "REF-1",
+          name: "Compressor",
+          status: "active",
+          ...body,
+        }),
+      }),
+      env,
+      ctx,
+    );
+  const read = async (env: Env, token: string) =>
+    (await (
+      await worker.fetch!(
+        new Request("https://x/products/p1", { headers: { "X-Staff-Session": token } }),
+        env,
+        ctx,
+      )
+    ).json()) as {
+      product: { lazadaListed: number; thaimartListed: number };
+      pricing: { lazadaPriceSatang: number; thaimartPriceSatang: number };
+    };
+
+  it("given the owner turning both on with prices > the product page reads them back", async () => {
+    const { env, token } = await seed("super_admin");
+    const res = await save(env, token, {
+      lazadaListed: true,
+      thaimartListed: true,
+      pricing: PRICING,
+    });
+    expect(res.status).toBe(200);
+    const got = await read(env, token);
+    expect(got.product).toMatchObject({ lazadaListed: 1, thaimartListed: 1 });
+    expect(got.pricing).toMatchObject({ lazadaPriceSatang: 98000, thaimartPriceSatang: 97000 });
+  });
+
+  it("given a save that leaves the switches out > what is stored stays", async () => {
+    const { raw, env, token } = await seed("super_admin");
+    raw.prepare(`UPDATE products SET lazada_listed=1, thaimart_listed=1 WHERE id='p1'`).run();
+    expect((await save(env, token, { name: "Renamed" })).status).toBe(200);
+    expect((await read(env, token)).product).toMatchObject({ lazadaListed: 1, thaimartListed: 1 });
+  });
+
+  for (const key of ["lazadaListed", "thaimartListed"]) {
+    it(`given an admin moving ${key} > 403; channels are the owner's`, async () => {
+      const { env, token } = await seed("admin");
+      const res = await save(env, token, { [key]: true });
+      expect(res.status).toBe(403);
+    });
+  }
+
+  for (const key of ["lazadaPriceSatang", "thaimartPriceSatang"]) {
+    it(`given an admin changing ${key} > 403; selling prices are the owner's`, async () => {
+      const { raw, env, token } = await seed("super_admin");
+      expect((await save(env, token, { pricing: PRICING })).status).toBe(200);
+      raw
+        .prepare(
+          `INSERT INTO users (id,name,email,role,status,created_at)
+           VALUES ('u2','A','a@shop.test','admin','active',?)`,
+        )
+        .run(NOW);
+      const admin = (await createStaffSession(env.DB, "u2", NOW)).token;
+      const res = await save(env, admin, { pricing: { ...PRICING, [key]: 1 } });
+      expect(res.status).toBe(403);
+      expect((await read(env, token)).pricing).toMatchObject({
+        lazadaPriceSatang: 98000,
+        thaimartPriceSatang: 97000,
+      });
+    });
+  }
+});
+
 /**
  * The practice copy's one-click sign-in.
  *
@@ -13388,6 +13499,68 @@ describe('ค่าคอม Shopee (owner, 5 Nov 2026: "on the main page is tot
     const { env } = await signedIn("super_admin");
     expect((await call(env)).status).toBe(401);
   });
+});
+
+describe('ค่าคอม Lazada and ThaiMart (owner, 6 Dec 2026: "add Lazada and ThaiMart there")', () => {
+  const NOW = 1_800_000_000_000;
+  async function signedIn(role: string) {
+    const raw = migratedDb();
+    const db = asD1(raw);
+    raw
+      .prepare(
+        `INSERT INTO users (id,name,email,role,status,created_at)
+         VALUES ('u1','Somchai','s@shop.test',?,'active',?)`,
+      )
+      .run(role, NOW);
+    const { token } = await createStaffSession(db, "u1", NOW);
+    const store = new Map<string, string>();
+    const KV = {
+      get: async (k: string) => store.get(k) ?? null,
+      put: async (k: string, v: string) => void store.set(k, v),
+    };
+    return { store, env: { DB: db, KV } as unknown as Env, token };
+  }
+  const call = (env: Env, path: string, init: RequestInit = {}, token?: string) =>
+    worker.fetch!(
+      new Request(`https://x${path}`, {
+        ...init,
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { "X-Staff-Session": token } : {}),
+        },
+      }),
+      env,
+      ctx,
+    );
+  const FEES = { commissionBp: 1000, transactionBp: 200, serviceBp: 300 };
+
+  for (const channel of ["lazada", "thaimart"]) {
+    it(`${channel} > each shop keeps its own fees, apart from Shopee's`, async () => {
+      const { env, token, store } = await signedIn("super_admin");
+      const put = await call(
+        env,
+        `/${channel}-fees`,
+        { method: "PUT", body: JSON.stringify(FEES) },
+        token,
+      );
+      expect(put.status).toBe(200);
+      expect(JSON.parse(store.get(`${channel}:fees`)!)).toEqual(FEES);
+      expect(await (await call(env, `/${channel}-fees`, {}, token)).json()).toEqual(FEES);
+      expect(store.has("shopee:fees")).toBe(false);
+    });
+
+    it(`${channel} > an admin cannot change them`, async () => {
+      const { env, token, store } = await signedIn("admin");
+      const res = await call(
+        env,
+        `/${channel}-fees`,
+        { method: "PUT", body: JSON.stringify(FEES) },
+        token,
+      );
+      expect(res.status).toBe(403);
+      expect(store.has(`${channel}:fees`)).toBe(false);
+    });
+  }
 });
 
 /**

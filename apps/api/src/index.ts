@@ -232,7 +232,7 @@ import {
   clearOwnRecoveryKey,
   setReplyHeaders,
 } from "./staffRoutes";
-import { checkShopeeFees, readShopeeFees, SHOPEE_FEES_KEY } from "./shopeeFees";
+import { checkShopeeFees, feesKey, type FeeChannel, readShopeeFees } from "./shopeeFees";
 import {
   getRepairJob,
   listRepairJobs,
@@ -442,6 +442,7 @@ async function refuseSellingPriceChange(
     .prepare(
       `SELECT pp.target_price_satang AS targetPriceSatang, pp.b2b_price_satang AS b2bPriceSatang,
               pp.online_price_satang AS onlinePriceSatang, pp.shopee_price_satang AS shopeePriceSatang,
+              pp.lazada_price_satang AS lazadaPriceSatang, pp.thaimart_price_satang AS thaimartPriceSatang,
               pp.online_commission_bp AS onlineCommissionBp
          FROM pricing_profiles pp
          JOIN product_variants v ON v.id = pp.product_variant_id
@@ -483,6 +484,7 @@ async function refuseChoicePriceChange(
     .prepare(
       `SELECT target_price_satang AS targetPriceSatang, b2b_price_satang AS b2bPriceSatang,
               online_price_satang AS onlinePriceSatang, shopee_price_satang AS shopeePriceSatang,
+              lazada_price_satang AS lazadaPriceSatang, thaimart_price_satang AS thaimartPriceSatang,
               online_commission_bp AS onlineCommissionBp
          FROM pricing_profiles WHERE product_variant_id = ? ORDER BY active_from DESC LIMIT 1`,
     )
@@ -519,11 +521,15 @@ function readChoiceInput(body: unknown): ChoiceInput | null {
   if (typeof b.value !== "string" || typeof b.code !== "string" || !p) return null;
   const n = (k: string) =>
     typeof p[k] === "number" && Number.isFinite(p[k]) ? (p[k] as number) : NaN;
+  // Lazada and ThaiMart came later (6 Dec 2026): a form from before them sends none, which is 0.
+  const later = (k: string) => (p[k] === undefined ? 0 : n(k));
   const pricing = {
     itemCostSatang: n("itemCostSatang"),
     targetPriceSatang: n("targetPriceSatang"),
     onlinePriceSatang: n("onlinePriceSatang"),
     shopeePriceSatang: n("shopeePriceSatang"),
+    lazadaPriceSatang: later("lazadaPriceSatang"),
+    thaimartPriceSatang: later("thaimartPriceSatang"),
     b2bPriceSatang: n("b2bPriceSatang"),
     onlineCommissionBp: n("onlineCommissionBp"),
     taxOnCost: p.taxOnCost === true,
@@ -548,23 +554,32 @@ function readChoiceInput(body: unknown): ChoiceInput | null {
  * every save, so an admin fixing a name must not be blocked for channels they never touched.
  * Returns a Response to send, or null to carry on.
  */
+/** The marketplaces a product is switched on for (ขายออนไลน์); Lazada and ThaiMart since 6 Dec 2026. */
+const LISTING_KEYS = ["shopeeListed", "lazadaListed", "thaimartListed"] as const;
+type ListingKey = (typeof LISTING_KEYS)[number];
+type ChannelFields = { status?: string } & Partial<Record<ListingKey, boolean>>;
+
 async function refuseChannelChange(
   db: D1Database,
   productId: string,
-  incoming: { status?: string; shopeeListed?: boolean },
+  incoming: ChannelFields,
   role: StaffRole,
 ): Promise<Response | null> {
   if (canDeleteProduct(role)) return null;
   const stored = await db
-    .prepare(`SELECT status, shopee_listed AS shopeeListed FROM products WHERE id = ?`)
+    .prepare(
+      `SELECT status, shopee_listed AS shopeeListed, lazada_listed AS lazadaListed,
+              thaimart_listed AS thaimartListed
+         FROM products WHERE id = ?`,
+    )
     .bind(productId)
-    .first<{ status: string; shopeeListed: number }>();
+    .first<{ status: string } & Record<ListingKey, number>>();
   // No stored row means this is a create, not a change — an admin may set a new product's channels.
   if (!stored) return null;
   const statusMoved = incoming.status !== undefined && incoming.status !== stored.status;
-  const listingMoved =
-    incoming.shopeeListed !== undefined &&
-    (incoming.shopeeListed ? 1 : 0) !== (stored.shopeeListed ? 1 : 0);
+  const listingMoved = LISTING_KEYS.some(
+    (k) => incoming[k] !== undefined && (incoming[k] ? 1 : 0) !== (stored[k] ? 1 : 0),
+  );
   if (!statusMoved && !listingMoved) return null;
   return json(
     {
@@ -1856,6 +1871,10 @@ export async function createProduct(
   return { productId, variantId, created: true };
 }
 
+/** A switch for the UPDATE: 1/0 when sent, NULL (IFNULL keeps the stored value) when left out. */
+const listedOrKeep = (v: boolean | undefined): number | null =>
+  v === undefined ? null : v ? 1 : 0;
+
 export interface FullProductInput {
   /** When set, update THIS product row by id (edit page — lets the Product ID itself be renamed).
    *  When absent, create-or-recover keyed on product_ref (Add page). */
@@ -1865,6 +1884,9 @@ export interface FullProductInput {
   description?: string | null;
   status: string;
   shopeeListed?: boolean;
+  /** Left out = keep what is stored (they came after Shopee's, 6 Dec 2026). */
+  lazadaListed?: boolean;
+  thaimartListed?: boolean;
   shopeeItemId?: string | null;
   category?: string | null;
   weightGrams?: number;
@@ -1956,13 +1978,15 @@ export async function saveFullProduct(
   stmts.push(
     db
       .prepare(
-        "UPDATE products SET name = ?, description = ?, status = ?, shopee_listed = ?, shopee_item_id = ?, product_ref = ?, category = ?, weight_grams = ?, width_mm = ?, length_mm = ?, height_mm = ?, brand_id = ?, type_id = ?, usage_id = ?, updated_at = ? WHERE id = ?",
+        "UPDATE products SET name = ?, description = ?, status = ?, shopee_listed = ?, lazada_listed = IFNULL(?,lazada_listed), thaimart_listed = IFNULL(?,thaimart_listed), shopee_item_id = ?, product_ref = ?, category = ?, weight_grams = ?, width_mm = ?, length_mm = ?, height_mm = ?, brand_id = ?, type_id = ?, usage_id = ?, updated_at = ? WHERE id = ?",
       )
       .bind(
         name,
         desc,
         input.status,
         input.shopeeListed ? 1 : 0,
+        listedOrKeep(input.lazadaListed),
+        listedOrKeep(input.thaimartListed),
         input.shopeeItemId?.trim() || null,
         ref,
         input.category?.trim() || null,
@@ -2001,7 +2025,7 @@ export async function saveFullProduct(
     stmts.push(
       db
         .prepare(
-          "INSERT INTO pricing_profiles (id, product_variant_id, item_cost_satang, target_price_satang, online_price_satang, shopee_price_satang, b2b_price_satang, online_commission_bp, tax_on_cost, active_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO pricing_profiles (id, product_variant_id, item_cost_satang, target_price_satang, online_price_satang, shopee_price_satang, lazada_price_satang, thaimart_price_satang, b2b_price_satang, online_commission_bp, tax_on_cost, active_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(
           crypto.randomUUID(),
@@ -2010,6 +2034,8 @@ export async function saveFullProduct(
           p.targetPriceSatang,
           p.onlinePriceSatang,
           p.shopeePriceSatang ?? 0,
+          p.lazadaPriceSatang ?? 0,
+          p.thaimartPriceSatang ?? 0,
           p.b2bPriceSatang,
           p.onlineCommissionBp,
           p.taxOnCost ? 1 : 0,
@@ -5786,6 +5812,8 @@ export interface ProductDetail {
     status: string;
     imageKey: string | null;
     shopeeListed: number;
+    lazadaListed: number;
+    thaimartListed: number;
     shopeeItemId: string | null;
     productRef: string;
     category: string | null;
@@ -5816,6 +5844,8 @@ export interface ProductDetail {
     targetPriceSatang: number; // on-site B2C price
     onlinePriceSatang: number; // AirPlus storefront price (what the shop sells at)
     shopeePriceSatang?: number; // "AC on Sales" reference price — no Shopee API, kept by hand
+    lazadaPriceSatang?: number; // Lazada price, kept by hand (6 Dec 2026)
+    thaimartPriceSatang?: number; // ThaiMart price, kept by hand (6 Dec 2026)
     b2bPriceSatang: number; // on-site B2B price
     onlineCommissionBp: number; // Shopee commission, basis points
     taxOnCost: number; // 1 = add 7% VAT to the cost base
@@ -5828,7 +5858,8 @@ export async function getProductDetail(db: D1Database, id: string): Promise<Prod
   const product = await db
     .prepare(
       `SELECT p.id, p.product_ref AS productRef, p.name, p.description, p.status, p.image_key AS imageKey,
-              p.shopee_listed AS shopeeListed, p.shopee_item_id AS shopeeItemId,
+              p.shopee_listed AS shopeeListed, p.lazada_listed AS lazadaListed,
+              p.thaimart_listed AS thaimartListed, p.shopee_item_id AS shopeeItemId,
               p.category, p.weight_grams AS weightGrams,
               p.width_mm AS widthMm, p.length_mm AS lengthMm, p.height_mm AS heightMm,
               p.brand_id AS brandId, b.name AS brandName,
@@ -5855,7 +5886,7 @@ export async function getProductDetail(db: D1Database, id: string): Promise<Prod
     pricing =
       (await db
         .prepare(
-          "SELECT item_cost_satang AS itemCostSatang, target_price_satang AS targetPriceSatang, online_price_satang AS onlinePriceSatang, shopee_price_satang AS shopeePriceSatang, b2b_price_satang AS b2bPriceSatang, online_commission_bp AS onlineCommissionBp, tax_on_cost AS taxOnCost FROM pricing_profiles WHERE product_variant_id = ? ORDER BY active_from DESC LIMIT 1",
+          "SELECT item_cost_satang AS itemCostSatang, target_price_satang AS targetPriceSatang, online_price_satang AS onlinePriceSatang, shopee_price_satang AS shopeePriceSatang, lazada_price_satang AS lazadaPriceSatang, thaimart_price_satang AS thaimartPriceSatang, b2b_price_satang AS b2bPriceSatang, online_commission_bp AS onlineCommissionBp, tax_on_cost AS taxOnCost FROM pricing_profiles WHERE product_variant_id = ? ORDER BY active_from DESC LIMIT 1",
         )
         .bind(variant.id)
         .first<NonNullable<ProductDetail["pricing"]>>()) ?? null;
@@ -5904,6 +5935,9 @@ export async function updateProduct(
     description?: string;
     status: string;
     shopeeListed?: boolean;
+    /** Left out = keep what is stored. */
+    lazadaListed?: boolean;
+    thaimartListed?: boolean;
     shopeeItemId?: string;
     productRef?: string;
     category?: string;
@@ -5920,13 +5954,15 @@ export async function updateProduct(
 ): Promise<void> {
   await db
     .prepare(
-      "UPDATE products SET name = ?, description = ?, status = ?, shopee_listed = ?, shopee_item_id = ?, product_ref = ?, category = ?, weight_grams = ?, width_mm = ?, length_mm = ?, height_mm = ?, brand_id = ?, type_id = ?, usage_id = ?, updated_at = ? WHERE id = ?",
+      "UPDATE products SET name = ?, description = ?, status = ?, shopee_listed = ?, lazada_listed = IFNULL(?,lazada_listed), thaimart_listed = IFNULL(?,thaimart_listed), shopee_item_id = ?, product_ref = ?, category = ?, weight_grams = ?, width_mm = ?, length_mm = ?, height_mm = ?, brand_id = ?, type_id = ?, usage_id = ?, updated_at = ? WHERE id = ?",
     )
     .bind(
       fields.name.trim(),
       fields.description?.trim() || null,
       fields.status,
       fields.shopeeListed ? 1 : 0,
+      listedOrKeep(fields.lazadaListed),
+      listedOrKeep(fields.thaimartListed),
       fields.shopeeItemId?.trim() || null,
       fields.productRef?.trim() || null,
       fields.category?.trim() || null,
@@ -6789,6 +6825,8 @@ export interface VariantPricing {
   targetPriceSatang: number; // on-site B2C price
   onlinePriceSatang: number; // AirPlus storefront price (what the shop sells at)
   shopeePriceSatang?: number; // "AC on Sales" reference price — no Shopee API, kept by hand
+  lazadaPriceSatang?: number; // Lazada price, kept by hand (6 Dec 2026)
+  thaimartPriceSatang?: number; // ThaiMart price, kept by hand (6 Dec 2026)
   b2bPriceSatang: number; // on-site B2B price
   onlineCommissionBp: number; // Shopee commission, basis points
   taxOnCost: boolean; // add 7% VAT to the cost base
@@ -6804,7 +6842,7 @@ export async function setVariantPricing(
     db.prepare("DELETE FROM pricing_profiles WHERE product_variant_id = ?").bind(variantId),
     db
       .prepare(
-        "INSERT INTO pricing_profiles (id, product_variant_id, item_cost_satang, target_price_satang, online_price_satang, shopee_price_satang, b2b_price_satang, online_commission_bp, tax_on_cost, active_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO pricing_profiles (id, product_variant_id, item_cost_satang, target_price_satang, online_price_satang, shopee_price_satang, lazada_price_satang, thaimart_price_satang, b2b_price_satang, online_commission_bp, tax_on_cost, active_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
       .bind(
         crypto.randomUUID(),
@@ -6813,6 +6851,8 @@ export async function setVariantPricing(
         p.targetPriceSatang,
         p.onlinePriceSatang,
         p.shopeePriceSatang ?? 0,
+        p.lazadaPriceSatang ?? 0,
+        p.thaimartPriceSatang ?? 0,
         p.b2bPriceSatang,
         p.onlineCommissionBp,
         p.taxOnCost ? 1 : 0,
@@ -8859,15 +8899,18 @@ const worker = {
     // ค่าคอม Shopee: what Shopee takes off every sale there, one set for the whole business (owner,
     // 5 Nov 2026). Anyone signed in reads it (the product page's profit uses it); only the owner
     // changes it — the old back office kept the commission with the owner's selling prices too.
-    if (url.pathname === "/shopee-fees" && request.method === "GET") {
-      return json(readShopeeFees(await retryRead(() => env.KV.get(SHOPEE_FEES_KEY))));
+    // ค่าคอม Lazada and ค่าคอม ThaiMart work the same way, each with its own set (6 Dec 2026).
+    const feesRoute = url.pathname.match(/^\/(shopee|lazada|thaimart)-fees$/);
+    const feeChannel = feesRoute?.[1] as FeeChannel | undefined;
+    if (feeChannel && request.method === "GET") {
+      return json(readShopeeFees(await retryRead(() => env.KV.get(feesKey(feeChannel)))));
     }
-    if (url.pathname === "/shopee-fees" && request.method === "PUT") {
+    if (feeChannel && request.method === "PUT") {
       const gate = await requireRole(request, env, (r) => r === "super_admin", "super_admin_only");
       if (gate instanceof Response) return gate;
       const fees = checkShopeeFees(await readJson<unknown>(request));
       if (typeof fees === "string") return json({ error: fees }, 400);
-      await env.KV.put(SHOPEE_FEES_KEY, JSON.stringify(fees));
+      await env.KV.put(feesKey(feeChannel), JSON.stringify(fees));
       return json(fees);
     }
 
@@ -9297,6 +9340,8 @@ const worker = {
         targetPriceSatang?: number;
         onlinePriceSatang?: number;
         shopeePriceSatang?: number;
+        lazadaPriceSatang?: number;
+        thaimartPriceSatang?: number;
         b2bPriceSatang?: number;
         onlineCommissionBp?: number;
         taxOnCost?: boolean;
@@ -9311,6 +9356,8 @@ const worker = {
           b2bPriceSatang: body.b2bPriceSatang ?? 0,
           onlinePriceSatang: body.onlinePriceSatang ?? 0,
           shopeePriceSatang: body.shopeePriceSatang ?? 0,
+          lazadaPriceSatang: body.lazadaPriceSatang ?? 0,
+          thaimartPriceSatang: body.thaimartPriceSatang ?? 0,
           onlineCommissionBp: body.onlineCommissionBp ?? 0,
         },
         priceActor.role,
@@ -9323,6 +9370,8 @@ const worker = {
         targetPriceSatang: body.targetPriceSatang ?? 0,
         onlinePriceSatang: body.onlinePriceSatang ?? 0,
         shopeePriceSatang: body.shopeePriceSatang ?? 0,
+        lazadaPriceSatang: body.lazadaPriceSatang ?? 0,
+        thaimartPriceSatang: body.thaimartPriceSatang ?? 0,
         b2bPriceSatang: body.b2bPriceSatang ?? 0,
         onlineCommissionBp: body.onlineCommissionBp ?? 0,
         taxOnCost: body.taxOnCost ?? false,
@@ -9341,6 +9390,8 @@ const worker = {
         description?: string;
         status?: string;
         shopeeListed?: boolean;
+        lazadaListed?: boolean;
+        thaimartListed?: boolean;
         shopeeItemId?: string;
         weightGrams?: number;
         widthMm?: number | null;
@@ -9368,7 +9419,12 @@ const worker = {
         const channelRefusal = await refuseChannelChange(
           env.DB,
           body.id,
-          { status: body.status, shopeeListed: body.shopeeListed },
+          {
+            status: body.status,
+            shopeeListed: body.shopeeListed,
+            lazadaListed: body.lazadaListed,
+            thaimartListed: body.thaimartListed,
+          },
           editor.role,
         );
         if (channelRefusal) return channelRefusal;
@@ -9381,6 +9437,8 @@ const worker = {
               b2bPriceSatang: body.pricing.b2bPriceSatang ?? 0,
               onlinePriceSatang: body.pricing.onlinePriceSatang ?? 0,
               shopeePriceSatang: body.pricing.shopeePriceSatang ?? 0,
+              lazadaPriceSatang: body.pricing.lazadaPriceSatang ?? 0,
+              thaimartPriceSatang: body.pricing.thaimartPriceSatang ?? 0,
               onlineCommissionBp: body.pricing.onlineCommissionBp ?? 0,
             },
             editor.role,
@@ -9403,6 +9461,8 @@ const worker = {
         description: body.description,
         status: body.status,
         shopeeListed: body.shopeeListed,
+        lazadaListed: body.lazadaListed,
+        thaimartListed: body.thaimartListed,
         shopeeItemId: body.shopeeItemId,
         category,
         weightGrams: body.weightGrams,
@@ -9436,6 +9496,8 @@ const worker = {
         description?: string;
         status?: string;
         shopeeListed?: boolean;
+        lazadaListed?: boolean;
+        thaimartListed?: boolean;
         shopeeItemId?: string;
         productRef?: string;
         weightGrams?: number;
@@ -9458,7 +9520,12 @@ const worker = {
       const refused = await refuseChannelChange(
         env.DB,
         productById[1]!,
-        { status: body.status, shopeeListed: body.shopeeListed },
+        {
+          status: body.status,
+          shopeeListed: body.shopeeListed,
+          lazadaListed: body.lazadaListed,
+          thaimartListed: body.thaimartListed,
+        },
         actor.role,
       );
       if (refused) return refused;
@@ -9484,6 +9551,8 @@ const worker = {
         description: body.description,
         status: body.status,
         shopeeListed,
+        lazadaListed: body.lazadaListed,
+        thaimartListed: body.thaimartListed,
         shopeeItemId: body.shopeeItemId,
         productRef: body.productRef,
         category,

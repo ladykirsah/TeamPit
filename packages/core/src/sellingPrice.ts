@@ -16,6 +16,10 @@ export interface SellingPriceFields {
   onlinePriceSatang: number;
   /** "AC on Sales" reference price — optional, kept by hand, there is no Shopee API. */
   shopeePriceSatang?: number;
+  /** The Lazada price, kept by hand like Shopee's (owner, 6 Dec 2026). */
+  lazadaPriceSatang?: number;
+  /** The ThaiMart price, kept by hand like Shopee's (owner, 6 Dec 2026). */
+  thaimartPriceSatang?: number;
   onlineCommissionBp: number;
 }
 
@@ -42,6 +46,8 @@ export function sellingPricesChanged(
     n(stored.b2bPriceSatang) !== n(incoming.b2bPriceSatang) ||
     n(stored.onlinePriceSatang) !== n(incoming.onlinePriceSatang) ||
     n(stored.shopeePriceSatang) !== n(incoming.shopeePriceSatang) ||
+    n(stored.lazadaPriceSatang) !== n(incoming.lazadaPriceSatang) ||
+    n(stored.thaimartPriceSatang) !== n(incoming.thaimartPriceSatang) ||
     n(stored.onlineCommissionBp) !== n(incoming.onlineCommissionBp)
   );
 }

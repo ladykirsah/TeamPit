@@ -16,6 +16,16 @@ export interface ShopeeFees {
 
 export type FeeKey = keyof ShopeeFees;
 
+/** The marketplaces with their own fees (owner, 6 Dec 2026: "add Lazada and ThaiMart there"). */
+export type FeeChannel = "shopee" | "lazada" | "thaimart";
+
+/** ข้อมูลร้าน's blocks in order, each shop's name as the page shows it. */
+export const FEE_CHANNELS: { key: FeeChannel; name: string }[] = [
+  { key: "shopee", name: "Shopee" },
+  { key: "lazada", name: "Lazada" },
+  { key: "thaimart", name: "ThaiMart" },
+];
+
 export const NO_FEES: ShopeeFees = { commissionBp: 0, transactionBp: 0, serviceBp: 0 };
 
 /** The sheet's rows, in the drawn order. */
@@ -56,8 +66,9 @@ export async function fetchShopeeFees(
   fetchFn: FetchFn,
   base: string,
   token: string,
+  channel: FeeChannel = "shopee",
 ): Promise<ShopeeFees> {
-  const res = await fetchFn(`${base}/shopee-fees`, { headers: session(token) });
+  const res = await fetchFn(`${base}/${channel}-fees`, { headers: session(token) });
   if (!res.ok) throw await failure(res, "Shopee fees failed to load");
   return (await res.json()) as ShopeeFees;
 }
@@ -68,8 +79,9 @@ export async function saveShopeeFees(
   base: string,
   token: string,
   fees: ShopeeFees,
+  channel: FeeChannel = "shopee",
 ): Promise<ShopeeFees> {
-  const res = await fetchFn(`${base}/shopee-fees`, {
+  const res = await fetchFn(`${base}/${channel}-fees`, {
     method: "PUT",
     headers: { ...session(token), "content-type": "application/json" },
     body: JSON.stringify(fees),

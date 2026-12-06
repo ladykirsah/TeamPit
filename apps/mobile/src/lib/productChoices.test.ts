@@ -40,6 +40,8 @@ const choice = (over: Partial<Choice> = {}): Choice => ({
     b2bPriceSatang: 2500,
     onlinePriceSatang: 3000,
     shopeePriceSatang: 3000,
+    lazadaPriceSatang: 3100,
+    thaimartPriceSatang: 3200,
     onlineCommissionBp: 0,
   },
   ...over,
@@ -242,6 +244,8 @@ describe("the choice form > แก้ไขตัวเลือก / a new size
       mechanic: "25",
       airplus: "30",
       shopee: "30",
+      lazada: "31",
+      thaimart: "32",
       sellable: 100,
       held: 2,
     });
@@ -257,6 +261,8 @@ describe("the choice form > แก้ไขตัวเลือก / a new size
       mechanic: "",
       airplus: "",
       shopee: "",
+      lazada: "",
+      thaimart: "",
       sellable: 0,
       held: 0,
     });
@@ -283,6 +289,8 @@ describe("the choice form > แก้ไขตัวเลือก / a new size
         b2bPriceSatang: 2500,
         onlinePriceSatang: 3000,
         shopeePriceSatang: 3000,
+        lazadaPriceSatang: 3100,
+        thaimartPriceSatang: 3200,
         onlineCommissionBp: 0,
       },
     });

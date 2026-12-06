@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { percentText, totalBp } from "@/lib/shopeeFees";
+import { FEE_CHANNELS, percentText, totalBp } from "@/lib/shopeeFees";
 import { cardTitle, shopBadge, shopCards, titleIn, type ShopProfile } from "@/lib/shopInfoPage";
 import { useLang, useTheme } from "../AppProviders";
 import { Retry } from "../affiliate/parts";
@@ -19,7 +19,8 @@ import { useShopInfo } from "./useShopInfo";
 /**
  * ข้อมูลร้าน (canvas v275): no tabs on top — one card per shop, its logo, name and address in the
  * app's language; a card opens that shop's own page. Under them ขายบน Shopee: ค่าคอม Shopee, the
- * total of Shopee's fees, which opens every fee (canvas v369, owner 5 Nov 2026).
+ * total of Shopee's fees, which opens every fee (canvas v369, owner 5 Nov 2026). ขายบน Lazada and
+ * ขายบน ThaiMart follow, the same block each (owner, 6 Dec 2026: "add Lazada and ThaiMart there").
  */
 export function ShopListScreen() {
   const { t, lang } = useLang();
@@ -28,7 +29,10 @@ export function ShopListScreen() {
   const shops = useShopInfo(["denair", "airplus"]);
   // On a computer the two shops sit side by side, one card each (DeskShop 1).
   const wide = useWide();
-  const shopee = useShopeeFees();
+  const shopee = useShopeeFees("shopee");
+  const lazada = useShopeeFees("lazada");
+  const thaimart = useShopeeFees("thaimart");
+  const fees = { shopee, lazada, thaimart };
   useScreenChrome(null, []);
 
   if (!shops.shops || !shops.shop) {
@@ -36,6 +40,8 @@ export function ShopListScreen() {
     const retryAll = () => {
       void shops.load();
       void shopee.load();
+      void lazada.load();
+      void thaimart.load();
     };
     return shops.failed ? (
       <Retry onPress={retryAll} />
@@ -84,13 +90,15 @@ export function ShopListScreen() {
           );
         })}
       </View>
-      <ShopeeBlock shopee={shopee} />
+      {FEE_CHANNELS.map((c) => (
+        <ShopeeBlock key={c.key} shopee={fees[c.key]} name={c.name} />
+      ))}
     </View>
   );
 }
 
-/** ขายบน Shopee · ค่าคอม Shopee: the total of Shopee's fees; a tap shows every fee. */
-function ShopeeBlock({ shopee }: { shopee: ShopeeFeesState }) {
+/** ขายบน Shopee · ค่าคอม Shopee: the total of Shopee's fees; a tap shows every fee. Lazada, ThaiMart alike. */
+function ShopeeBlock({ shopee, name }: { shopee: ShopeeFeesState; name: string }) {
   const { t } = useLang();
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
@@ -99,9 +107,9 @@ function ShopeeBlock({ shopee }: { shopee: ShopeeFeesState }) {
   }
   return (
     <View style={styles.shopee}>
-      <Block title={t({ th: "ขายบน Shopee", en: "Selling on Shopee" })}>
+      <Block title={t({ th: `ขายบน ${name}`, en: `Selling on ${name}` })}>
         <Line
-          label={t({ th: "ค่าคอม Shopee", en: "Shopee fees" })}
+          label={t({ th: `ค่าคอม ${name}`, en: `${name} fees` })}
           onPress={() => setOpen(true)}
           right={
             <View style={styles.right}>
@@ -116,6 +124,7 @@ function ShopeeBlock({ shopee }: { shopee: ShopeeFeesState }) {
       </Block>
       {open && (
         <ShopeeFeesSheet
+          name={name}
           fees={shopee.fees}
           owner={shopee.owner}
           onSave={shopee.save}

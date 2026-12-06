@@ -51,6 +51,8 @@ export function blankForm(carry?: Carry | null): ProductForm {
     mechanic: "",
     airplus: "",
     shopee: "",
+    lazada: "",
+    thaimart: "",
     sellable: 0,
     held: 0,
     fitments: carry ? carry.fitments.map((f) => ({ ...f })) : [],
@@ -63,6 +65,8 @@ export function blankForm(carry?: Carry | null): ProductForm {
     heightCm: "",
     onAirplus: true,
     onShopee: false,
+    onLazada: false,
+    onThaimart: false,
   };
 }
 
@@ -139,6 +143,8 @@ export function addBody(
     ...body,
     status: owner ? (f.onAirplus ? "active" : "paused") : "draft",
     shopeeListed: owner && f.onShopee,
+    lazadaListed: owner && f.onLazada,
+    thaimartListed: owner && f.onThaimart,
   };
 }
 
