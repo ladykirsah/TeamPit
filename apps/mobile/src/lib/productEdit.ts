@@ -21,6 +21,9 @@ export interface ProductDetail {
     status: string;
     imageKey: string | null;
     shopeeListed: number;
+    /** Lazada and ThaiMart (6 Dec 2026); a server from before them sends none. */
+    lazadaListed?: number;
+    thaimartListed?: number;
     shopeeItemId: string | null;
     weightGrams: number;
     widthMm: number | null;
@@ -59,6 +62,8 @@ export interface ProductForm {
   mechanic: string;
   airplus: string;
   shopee: string;
+  lazada: string;
+  thaimart: string;
   sellable: number;
   held: number;
   fitments: Fitment[];
@@ -72,6 +77,8 @@ export interface ProductForm {
   heightCm: string;
   onAirplus: boolean;
   onShopee: boolean;
+  onLazada: boolean;
+  onThaimart: boolean;
 }
 
 /** Who may change what (packages/core staffAuth): sell prices and the two channels are the owner's. */
@@ -89,6 +96,8 @@ export interface SaveBody {
   description: string | null;
   status: string;
   shopeeListed: boolean;
+  lazadaListed: boolean;
+  thaimartListed: boolean;
   shopeeItemId: string | null;
   weightGrams: number;
   widthMm: number | null;
@@ -104,7 +113,17 @@ export interface SaveBody {
 
 export type FormErrors = Partial<
   Record<
-    "name" | "code" | "cost" | "den" | "mechanic" | "airplus" | "shopee" | "weight" | "box",
+    | "name"
+    | "code"
+    | "cost"
+    | "den"
+    | "mechanic"
+    | "airplus"
+    | "shopee"
+    | "lazada"
+    | "thaimart"
+    | "weight"
+    | "box",
     Phrase
   >
 >;
@@ -162,6 +181,8 @@ export function formFrom(d: ProductDetail): ProductForm {
     mechanic: bahtText(p?.b2bPriceSatang ?? 0),
     airplus: bahtText(p?.onlinePriceSatang ?? 0),
     shopee: bahtText(p?.shopeePriceSatang ?? 0),
+    lazada: bahtText(p?.lazadaPriceSatang ?? 0),
+    thaimart: bahtText(p?.thaimartPriceSatang ?? 0),
     sellable: d.onHand,
     held: d.held,
     fitments: d.fitments.map((f) => ({ ...f })),
@@ -174,6 +195,8 @@ export function formFrom(d: ProductDetail): ProductForm {
     heightCm: cmText(d.product.heightMm),
     onAirplus: d.product.status === "active",
     onShopee: d.product.shopeeListed === 1,
+    onLazada: d.product.lazadaListed === 1,
+    onThaimart: d.product.thaimartListed === 1,
   };
 }
 
@@ -184,7 +207,15 @@ export function validateForm(f: ProductForm): FormErrors {
   const errors: FormErrors = {};
   if (!f.name.trim()) errors.name = { th: "ใส่ชื่อสินค้าก่อน", en: "Add the product name" };
   if (!f.code.trim()) errors.code = { th: "ใส่รหัสสินค้าก่อน", en: "Add the product code" };
-  for (const key of ["cost", "den", "mechanic", "airplus", "shopee"] as const) {
+  for (const key of [
+    "cost",
+    "den",
+    "mechanic",
+    "airplus",
+    "shopee",
+    "lazada",
+    "thaimart",
+  ] as const) {
     if (parseBaht(f[key]) == null) errors[key] = NOT_A_NUMBER;
   }
   if (Number.isNaN(kgToGrams(f.weightKg))) errors.weight = NOT_A_NUMBER;
@@ -213,6 +244,8 @@ export function saveBody(d: ProductDetail, f: ProductForm, rights: EditRights): 
     description: f.description.trim() || null,
     status: rights.channels ? nextStatus(d.product.status, f.onAirplus) : d.product.status,
     shopeeListed: rights.channels ? f.onShopee : d.product.shopeeListed === 1,
+    lazadaListed: rights.channels ? f.onLazada : d.product.lazadaListed === 1,
+    thaimartListed: rights.channels ? f.onThaimart : d.product.thaimartListed === 1,
     shopeeItemId: d.product.shopeeItemId,
     weightGrams: kgToGrams(f.weightKg),
     widthMm: cmToMm(f.widthCm),
@@ -236,6 +269,8 @@ export function saveBody(d: ProductDetail, f: ProductForm, rights: EditRights): 
       b2bPriceSatang: price(f.mechanic, stored?.b2bPriceSatang ?? 0),
       onlinePriceSatang: price(f.airplus, stored?.onlinePriceSatang ?? 0),
       shopeePriceSatang: price(f.shopee, stored?.shopeePriceSatang ?? 0),
+      lazadaPriceSatang: price(f.lazada, stored?.lazadaPriceSatang ?? 0),
+      thaimartPriceSatang: price(f.thaimart, stored?.thaimartPriceSatang ?? 0),
       // Shopee's fee moves to a settings page later (owner, 31 Oct 2026); until then it is kept.
       onlineCommissionBp: stored?.onlineCommissionBp ?? 0,
     },

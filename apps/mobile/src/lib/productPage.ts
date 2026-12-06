@@ -20,6 +20,9 @@ export interface Pricing {
   /** AirPlus. */
   onlinePriceSatang: number;
   shopeePriceSatang: number;
+  /** Lazada and ThaiMart (6 Dec 2026); a record from before them may not carry them. */
+  lazadaPriceSatang?: number;
+  thaimartPriceSatang?: number;
   /** Shopee's fee in hundredths of a percent; taken off the Shopee price only. */
   onlineCommissionBp: number;
 }
@@ -32,7 +35,7 @@ export interface PriceLine {
 }
 
 export interface PriceRow {
-  key: "cost" | "den" | "mechanic" | "airplus" | "shopee";
+  key: "cost" | "den" | "mechanic" | "airplus" | "shopee" | "lazada" | "thaimart";
   label: Phrase;
   satang: number;
   /** What ⌄ drops down; empty = no ⌄. */
@@ -52,7 +55,7 @@ export function totalCostSatang(costSatang: number, taxOnCost: boolean): number 
   return taxOnCost ? Math.round(costSatang * (1 + VAT_RATE)) : costSatang;
 }
 
-function profitLines(price: number, cost: number, feeBp: number): PriceLine[] {
+function profitLines(price: number, cost: number, feeBp: number, shop: string): PriceLine[] {
   if (price <= 0) return [];
   const fee = Math.round((price * feeBp) / 10000);
   const profit = price - cost - fee;
@@ -60,10 +63,10 @@ function profitLines(price: number, cost: number, feeBp: number): PriceLine[] {
     fee > 0
       ? [
           {
-            // The shop's total Shopee fees (ข้อมูลร้าน · ค่าคอม Shopee).
+            // That shop's total fees (ข้อมูลร้าน · ค่าคอม Shopee / Lazada / ThaiMart).
             label: {
-              th: `ค่าคอม Shopee ${percentText(feeBp)}`,
-              en: `Shopee fees ${percentText(feeBp)}`,
+              th: `ค่าคอม ${shop} ${percentText(feeBp)}`,
+              en: `${shop} fees ${percentText(feeBp)}`,
             },
             text: `– ${formatBaht(fee)}`,
             loss: false,
@@ -95,6 +98,8 @@ export function priceRows(
   pricing: Pricing | null,
   seesCost: boolean,
   shopeeFeeBp: number,
+  /** ค่าคอม Lazada and ค่าคอม ThaiMart, each shop's total (6 Dec 2026). */
+  otherFeeBp: { lazada?: number; thaimart?: number } = {},
 ): PriceRow[] {
   const p = pricing ?? {
     itemCostSatang: 0,
@@ -110,13 +115,20 @@ export function priceRows(
     key,
     label,
     satang,
-    lines: seesCost ? profitLines(satang, cost, feeBp) : [],
+    lines: seesCost ? profitLines(satang, cost, feeBp, label.en) : [],
   });
   const prices = [
     price("den", { th: "เด่นแอร์", en: "Den Air" }, p.targetPriceSatang),
     price("mechanic", { th: "ช่าง", en: "Mechanic" }, p.b2bPriceSatang),
     price("airplus", { th: "AirPlus", en: "AirPlus" }, p.onlinePriceSatang),
     price("shopee", { th: "Shopee", en: "Shopee" }, p.shopeePriceSatang, shopeeFeeBp),
+    price("lazada", { th: "Lazada", en: "Lazada" }, p.lazadaPriceSatang ?? 0, otherFeeBp.lazada),
+    price(
+      "thaimart",
+      { th: "ThaiMart", en: "ThaiMart" },
+      p.thaimartPriceSatang ?? 0,
+      otherFeeBp.thaimart,
+    ),
   ];
   if (!seesCost) return prices;
   const costLines: PriceLine[] =

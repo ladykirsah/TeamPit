@@ -18,6 +18,8 @@ const base: SellingPriceFields = {
   b2bPriceSatang: 80000,
   onlinePriceSatang: 95000,
   shopeePriceSatang: 99000,
+  lazadaPriceSatang: 98000,
+  thaimartPriceSatang: 97000,
   onlineCommissionBp: 500,
 };
 
@@ -47,5 +49,11 @@ describe("sellingPricesChanged", () => {
 
   it("given a real Shopee price against a missing one > changed", () => {
     expect(sellingPricesChanged({ ...base, shopeePriceSatang: undefined }, base)).toBe(true);
+  });
+
+  it("given a missing Lazada or ThaiMart price against 0 > unchanged (a save from before they existed)", () => {
+    const a = { ...base, lazadaPriceSatang: undefined, thaimartPriceSatang: undefined };
+    const b = { ...base, lazadaPriceSatang: 0, thaimartPriceSatang: 0 };
+    expect(sellingPricesChanged(a, b)).toBe(false);
   });
 });

@@ -15,7 +15,12 @@ export interface ShopeeFees {
   serviceBp: number;
 }
 
-export const SHOPEE_FEES_KEY = "shopee:fees";
+/**
+ * The marketplaces with their own fees (owner, 6 Dec 2026: "add Lazada and ThaiMart there"): each
+ * keeps one set of the same three fees, under `<channel>:fees`, read and saved at `/<channel>-fees`.
+ */
+export type FeeChannel = "shopee" | "lazada" | "thaimart";
+export const feesKey = (channel: FeeChannel): string => `${channel}:fees`;
 
 export const NO_FEES: ShopeeFees = { commissionBp: 0, transactionBp: 0, serviceBp: 0 };
 

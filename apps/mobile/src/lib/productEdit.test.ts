@@ -21,6 +21,8 @@ const DETAIL: ProductDetail = {
     status: "active",
     imageKey: "products/p1/a.jpg",
     shopeeListed: 1,
+    lazadaListed: 1,
+    thaimartListed: 0,
     shopeeItemId: "SHP-9",
     weightGrams: 6800,
     widthMm: 300,
@@ -43,6 +45,8 @@ const DETAIL: ProductDetail = {
     b2bPriceSatang: 310000,
     onlinePriceSatang: 369000,
     shopeePriceSatang: 400000,
+    lazadaPriceSatang: 390000,
+    thaimartPriceSatang: 0,
     onlineCommissionBp: 1200,
   },
   images: [],
@@ -78,6 +82,8 @@ describe("saveBody", () => {
       description: "ของแท้",
       status: "active",
       shopeeListed: true,
+      lazadaListed: true,
+      thaimartListed: false,
       shopeeItemId: "SHP-9",
       weightGrams: 6800,
       widthMm: 300,
@@ -94,9 +100,30 @@ describe("saveBody", () => {
         b2bPriceSatang: 310000,
         onlinePriceSatang: 369000,
         shopeePriceSatang: 400000,
+        lazadaPriceSatang: 390000,
+        thaimartPriceSatang: 0,
         onlineCommissionBp: 1200,
       },
     });
+  });
+
+  it("given the owner switching ThaiMart on with a price > then both are saved (6 Dec 2026)", () => {
+    const form = { ...formFrom(DETAIL), onThaimart: true, thaimart: "3,800", lazada: "3,950" };
+    const body = saveBody(DETAIL, form, OWNER);
+    expect(body).toMatchObject({ lazadaListed: true, thaimartListed: true });
+    expect(body.pricing).toMatchObject({ lazadaPriceSatang: 395000, thaimartPriceSatang: 380000 });
+  });
+
+  it("given an admin > then Lazada and ThaiMart stay as they were, prices too", () => {
+    const form = { ...formFrom(DETAIL), onLazada: false, onThaimart: true, lazada: "1" };
+    const body = saveBody(DETAIL, form, ADMIN);
+    expect(body).toMatchObject({ lazadaListed: true, thaimartListed: false });
+    expect(body.pricing).toMatchObject({ lazadaPriceSatang: 390000 });
+  });
+
+  it("given a Lazada or ThaiMart price that is not a number > then it says so under that box", () => {
+    expect(validateForm({ ...formFrom(DETAIL), lazada: "x" }).lazada).toBeTruthy();
+    expect(validateForm({ ...formFrom(DETAIL), thaimart: "x" }).thaimart).toBeTruthy();
   });
 
   it("given the owner's edits > then the new values, with Shopee's fee kept", () => {

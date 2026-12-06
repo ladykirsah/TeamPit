@@ -16,6 +16,8 @@ const PRICING: Pricing = {
   b2bPriceSatang: 310000,
   onlinePriceSatang: 369000,
   shopeePriceSatang: 400000,
+  lazadaPriceSatang: 390000,
+  thaimartPriceSatang: 380000,
   onlineCommissionBp: 1200,
 };
 
@@ -28,6 +30,21 @@ describe("priceRows", () => {
       ["ช่าง", 310000],
       ["AirPlus", 369000],
       ["Shopee", 400000],
+      ["Lazada", 390000],
+      ["ThaiMart", 380000],
+    ]);
+  });
+
+  it("given Lazada and ThaiMart prices > then ⌄ takes each shop's own fees off (6 Dec 2026)", () => {
+    // ฿3,900 × 10% = ฿390; ฿3,900 − ฿2,568 − ฿390 = ฿942 · 24%. ThaiMart 5% of ฿3,800 = ฿190 → ฿1,042 · 27%.
+    const rows = priceRows(PRICING, true, 1700, { lazada: 1000, thaimart: 500 });
+    expect(rows[5]!.lines).toEqual([
+      { label: { th: "ค่าคอม Lazada 10%", en: "Lazada fees 10%" }, text: "– ฿390", loss: false },
+      { label: { th: "กำไร", en: "Profit" }, text: "฿942 · 24%", loss: false },
+    ]);
+    expect(rows[6]!.lines).toEqual([
+      { label: { th: "ค่าคอม ThaiMart 5%", en: "ThaiMart fees 5%" }, text: "– ฿190", loss: false },
+      { label: { th: "กำไร", en: "Profit" }, text: "฿1,042 · 27%", loss: false },
     ]);
   });
 
@@ -81,12 +98,19 @@ describe("priceRows", () => {
 
   it("given someone who may not see cost > then no ต้นทุน row and no ⌄ on the prices", () => {
     const rows = priceRows(PRICING, false, 1700);
-    expect(rows.map((r) => r.label.th)).toEqual(["เด่นแอร์", "ช่าง", "AirPlus", "Shopee"]);
+    expect(rows.map((r) => r.label.th)).toEqual([
+      "เด่นแอร์",
+      "ช่าง",
+      "AirPlus",
+      "Shopee",
+      "Lazada",
+      "ThaiMart",
+    ]);
     expect(rows.every((r) => r.lines.length === 0)).toBe(true);
   });
 
-  it("given no prices at all > then the four prices with nothing set", () => {
-    expect(priceRows(null, false, 1700).map((r) => r.satang)).toEqual([0, 0, 0, 0]);
+  it("given no prices at all > then every price with nothing set", () => {
+    expect(priceRows(null, false, 1700).map((r) => r.satang)).toEqual([0, 0, 0, 0, 0, 0]);
   });
 });
 

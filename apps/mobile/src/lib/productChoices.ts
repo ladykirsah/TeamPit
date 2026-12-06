@@ -52,12 +52,17 @@ export interface ChoiceForm {
   mechanic: string;
   airplus: string;
   shopee: string;
+  lazada: string;
+  thaimart: string;
   sellable: number;
   held: number;
 }
 
 export type ChoiceErrors = Partial<
-  Record<"value" | "code" | "cost" | "den" | "mechanic" | "airplus" | "shopee", Phrase>
+  Record<
+    "value" | "code" | "cost" | "den" | "mechanic" | "airplus" | "shopee" | "lazada" | "thaimart",
+    Phrase
+  >
 >;
 
 /** POST /products/:id/choices and PUT /products/:id/choices/:variantId. */
@@ -197,6 +202,8 @@ export function choiceFormFrom(c: Choice | null): ChoiceForm {
     mechanic: bahtText(p?.b2bPriceSatang ?? 0),
     airplus: bahtText(p?.onlinePriceSatang ?? 0),
     shopee: bahtText(p?.shopeePriceSatang ?? 0),
+    lazada: bahtText(p?.lazadaPriceSatang ?? 0),
+    thaimart: bahtText(p?.thaimartPriceSatang ?? 0),
     sellable: c?.onHand ?? 0,
     held: c?.held ?? 0,
   };
@@ -209,7 +216,15 @@ export function validateChoiceForm(f: ChoiceForm): ChoiceErrors {
   const errors: ChoiceErrors = {};
   if (!f.value.trim()) errors.value = { th: "ยังไม่ได้ใส่ชื่อตัวเลือก", en: "No name yet" };
   if (!f.code.trim()) errors.code = { th: "ยังไม่ได้ใส่รหัสสินค้า", en: "No code yet" };
-  for (const key of ["cost", "den", "mechanic", "airplus", "shopee"] as const) {
+  for (const key of [
+    "cost",
+    "den",
+    "mechanic",
+    "airplus",
+    "shopee",
+    "lazada",
+    "thaimart",
+  ] as const) {
     if (parseBaht(f[key]) == null) errors[key] = NOT_A_NUMBER;
   }
   return errors;
@@ -228,6 +243,8 @@ export function choiceBody(f: ChoiceForm, stored: Pricing | null, canPrice: bool
       b2bPriceSatang: price(f.mechanic, stored?.b2bPriceSatang ?? 0),
       onlinePriceSatang: price(f.airplus, stored?.onlinePriceSatang ?? 0),
       shopeePriceSatang: price(f.shopee, stored?.shopeePriceSatang ?? 0),
+      lazadaPriceSatang: price(f.lazada, stored?.lazadaPriceSatang ?? 0),
+      thaimartPriceSatang: price(f.thaimart, stored?.thaimartPriceSatang ?? 0),
       onlineCommissionBp: stored?.onlineCommissionBp ?? 0,
     },
   };

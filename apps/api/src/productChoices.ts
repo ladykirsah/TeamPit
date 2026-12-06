@@ -19,6 +19,8 @@ export interface ChoicePricing {
   targetPriceSatang: number;
   onlinePriceSatang: number;
   shopeePriceSatang: number;
+  lazadaPriceSatang: number;
+  thaimartPriceSatang: number;
   b2bPriceSatang: number;
   onlineCommissionBp: number;
   taxOnCost: number;
@@ -48,6 +50,8 @@ export interface ChoicePriceInput {
   targetPriceSatang: number;
   onlinePriceSatang: number;
   shopeePriceSatang: number;
+  lazadaPriceSatang: number;
+  thaimartPriceSatang: number;
   b2bPriceSatang: number;
   onlineCommissionBp: number;
   taxOnCost: boolean;
@@ -166,6 +170,7 @@ async function pricingOf(db: D1Database, variantId: string): Promise<ChoicePrici
       .prepare(
         `SELECT item_cost_satang AS itemCostSatang, target_price_satang AS targetPriceSatang,
                 online_price_satang AS onlinePriceSatang, shopee_price_satang AS shopeePriceSatang,
+                lazada_price_satang AS lazadaPriceSatang, thaimart_price_satang AS thaimartPriceSatang,
                 b2b_price_satang AS b2bPriceSatang, online_commission_bp AS onlineCommissionBp,
                 tax_on_cost AS taxOnCost
            FROM pricing_profiles WHERE product_variant_id = ? ORDER BY active_from DESC LIMIT 1`,
@@ -300,8 +305,9 @@ function pricingStatements(db: D1Database, variantId: string, p: ChoicePriceInpu
     db
       .prepare(
         `INSERT INTO pricing_profiles (id, product_variant_id, item_cost_satang, target_price_satang,
-           online_price_satang, shopee_price_satang, b2b_price_satang, online_commission_bp, tax_on_cost, active_from)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           online_price_satang, shopee_price_satang, lazada_price_satang, thaimart_price_satang,
+           b2b_price_satang, online_commission_bp, tax_on_cost, active_from)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         crypto.randomUUID(),
@@ -310,6 +316,8 @@ function pricingStatements(db: D1Database, variantId: string, p: ChoicePriceInpu
         p.targetPriceSatang,
         p.onlinePriceSatang,
         p.shopeePriceSatang,
+        p.lazadaPriceSatang,
+        p.thaimartPriceSatang,
         p.b2bPriceSatang,
         p.onlineCommissionBp,
         p.taxOnCost ? 1 : 0,

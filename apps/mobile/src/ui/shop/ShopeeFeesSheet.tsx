@@ -21,6 +21,8 @@ import { SPACE, TYPE } from "../theme";
  * ข้อมูลร้าน's row shows. The owner types and saves; anyone else sees the same rows as plain values.
  */
 export function ShopeeFeesSheet(props: {
+  /** The shop: Shopee, Lazada or ThaiMart. */
+  name: string;
   fees: ShopeeFees;
   owner: boolean;
   onSave: (fees: ShopeeFees) => Promise<void>;
@@ -52,7 +54,10 @@ export function ShopeeFeesSheet(props: {
   };
 
   return (
-    <Sheet title={t({ th: "ค่าคอม Shopee", en: "Shopee fees" })} onClose={props.onClose}>
+    <Sheet
+      title={t({ th: `ค่าคอม ${props.name}`, en: `${props.name} fees` })}
+      onClose={props.onClose}
+    >
       <Group>
         {FEE_ROWS.map(({ key, label }) => (
           <View key={key}>
@@ -78,8 +83,8 @@ export function ShopeeFeesSheet(props: {
       </Group>
       <Note>
         {t({
-          th: "หักจากราคา Shopee ของทุกสินค้า ตอนคิดกำไร",
-          en: "Taken off every product's Shopee price for its profit",
+          th: `หักจากราคา ${props.name} ของทุกสินค้า ตอนคิดกำไร`,
+          en: `Taken off every product's ${props.name} price for its profit`,
         })}
       </Note>
       {trouble && (

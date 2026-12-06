@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   draftOf,
+  FEE_CHANNELS,
   FEE_ROWS,
   fetchShopeeFees,
   readDraft,
@@ -95,6 +96,20 @@ describe("fetchShopeeFees / saveShopeeFees", () => {
       Response.json({ error: "forbidden", reason: "super_admin_only" }, { status: 403 }),
     );
     await expect(saveShopeeFees(fetchFn, "http://api", "tok", FEES)).rejects.toThrow();
+  });
+
+  it("given Lazada or ThaiMart > then each reads and saves its own fees (6 Dec 2026)", async () => {
+    const { calls, fetchFn } = replying(() => Response.json(FEES));
+    await fetchShopeeFees(fetchFn, "http://api", "tok", "lazada");
+    await saveShopeeFees(fetchFn, "http://api", "tok", FEES, "thaimart");
+    expect(calls.map((c) => c.url)).toEqual(["http://api/lazada-fees", "http://api/thaimart-fees"]);
+  });
+});
+
+describe("FEE_CHANNELS (ข้อมูลร้าน: Shopee, then Lazada and ThaiMart)", () => {
+  it("names each shop as the page shows it", () => {
+    expect(FEE_CHANNELS.map((c) => c.name)).toEqual(["Shopee", "Lazada", "ThaiMart"]);
+    expect(FEE_CHANNELS.map((c) => c.key)).toEqual(["shopee", "lazada", "thaimart"]);
   });
 });
 

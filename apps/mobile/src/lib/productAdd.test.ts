@@ -56,6 +56,8 @@ const FILLED: ProductForm = {
   mechanic: "3,100",
   airplus: "3,690",
   shopee: "4,000",
+  lazada: "3,900",
+  thaimart: "3,800",
   sellable: 4,
   held: 1,
   fitments: [VIGO, FORTUNER],
@@ -77,6 +79,8 @@ describe("blankForm", () => {
       mechanic: "",
       airplus: "",
       shopee: "",
+      lazada: "",
+      thaimart: "",
       sellable: 0,
       held: 0,
       fitments: [],
@@ -89,6 +93,8 @@ describe("blankForm", () => {
       heightCm: "",
       onAirplus: true,
       onShopee: false,
+      onLazada: false,
+      onThaimart: false,
     });
   });
 
@@ -131,6 +137,8 @@ describe("addBody", () => {
       description: null,
       status: "draft",
       shopeeListed: false,
+      lazadaListed: false,
+      thaimartListed: false,
       shopeeItemId: null,
       weightGrams: 6800,
       widthMm: null,
@@ -147,6 +155,8 @@ describe("addBody", () => {
         b2bPriceSatang: 310000,
         onlinePriceSatang: 369000,
         shopeePriceSatang: 400000,
+        lazadaPriceSatang: 390000,
+        thaimartPriceSatang: 380000,
         onlineCommissionBp: 0,
       },
     });
@@ -161,13 +171,19 @@ describe("addBody", () => {
     expect([body.status, body.shopeeListed]).toEqual(["active", true]);
   });
 
+  it("given the owner saves with Lazada and ThaiMart on > then both as switched (6 Dec 2026)", () => {
+    const body = addBody({ ...FILLED, onLazada: true, onThaimart: true }, OWNER, "p9", true);
+    expect([body.lazadaListed, body.thaimartListed]).toEqual([true, true]);
+    expect(addBody({ ...FILLED, onLazada: true }, OWNER, "p9", false).lazadaListed).toBe(false);
+  });
+
   it("given the owner saves with AirPlus off > then it is kept off sale, not left a draft", () => {
     expect(addBody({ ...FILLED, onAirplus: false }, OWNER, "p9", true).status).toBe("paused");
   });
 
   it("given an admin saves > then it waits off sale for the owner, sell prices not set", () => {
-    const body = addBody({ ...FILLED, onShopee: true }, ADMIN, "p9", true);
-    expect([body.status, body.shopeeListed]).toEqual(["draft", false]);
+    const body = addBody({ ...FILLED, onShopee: true, onLazada: true }, ADMIN, "p9", true);
+    expect([body.status, body.shopeeListed, body.lazadaListed]).toEqual(["draft", false, false]);
     expect(body.pricing).toMatchObject({
       itemCostSatang: 240000,
       targetPriceSatang: 0,

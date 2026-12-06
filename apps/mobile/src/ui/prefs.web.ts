@@ -1,12 +1,12 @@
-import { movePrefs } from "@/lib/prefNames";
+import { PREF, movePrefs } from "@/lib/prefNames";
 
 /**
- * The web build of prefs.ts. Language and theme go in localStorage, like the web back office's theme.
+ * The web build of prefs.ts. Language, theme and the session token go in localStorage.
  *
- * THE SESSION TOKEN DOES NOT. Anything in localStorage can be read by any script that ever runs on
- * the page, so on the web the token lives in memory only and a reload asks to sign in again. When the
- * web build is hosted for real it gets the web back office's arrangement instead: a small relay on
- * its own origin holding the token in an httpOnly cookie.
+ * The token used to live in memory only, so every page refresh signed the owner out (owner,
+ * 6 Dec 2026: "make the login stay longer"). Kept in localStorage it survives refreshes and closing
+ * the browser; the API still checks it on every launch, renews it for 2 days on use, and signing out
+ * removes it. Accepted risk: a script running on the page could read it.
  */
 export async function readPref(key: string): Promise<string | null> {
   try {
@@ -33,8 +33,5 @@ export const migratePrefs = () =>
     remove: async (k) => window.localStorage.removeItem(k),
   });
 
-let memoryToken: string | null = null;
-export const readToken = async () => memoryToken;
-export const writeToken = async (token: string | null) => {
-  memoryToken = token;
-};
+export const readToken = () => readPref(PREF.staff);
+export const writeToken = (token: string | null) => writePref(PREF.staff, token);

@@ -34,9 +34,11 @@ export function PriceLines({ page, pricing }: { page: ProductPage; pricing?: Pri
   const shown = pricing === undefined ? d.pricing : pricing;
   return (
     <>
-      {priceRows(shown, page.rights.seesCost, page.shopeeFeeBp).map((row, i, all) => (
-        <PriceItem key={row.key} row={row} last={i === all.length - 1} />
-      ))}
+      {priceRows(shown, page.rights.seesCost, page.shopeeFeeBp, page.otherFeeBp).map(
+        (row, i, all) => (
+          <PriceItem key={row.key} row={row} last={i === all.length - 1} />
+        ),
+      )}
     </>
   );
 }
@@ -177,13 +179,15 @@ export function DetailLines({ page }: { page: ProductPage }) {
   );
 }
 
-/** AirPlus and Shopee, as switches that only show (they change on แก้ไข). */
+/** AirPlus, Shopee, Lazada and ThaiMart, as switches that only show (they change on แก้ไข). */
 export function OnlineLines({ page }: { page: ProductPage }) {
   const p = page.detail!.product;
   return (
     <>
       <SwitchRow label="AirPlus" value={p.status === "active"} />
-      <SwitchRow label="Shopee" value={p.shopeeListed === 1} last />
+      <SwitchRow label="Shopee" value={p.shopeeListed === 1} />
+      <SwitchRow label="Lazada" value={p.lazadaListed === 1} />
+      <SwitchRow label="ThaiMart" value={p.thaimartListed === 1} last />
     </>
   );
 }

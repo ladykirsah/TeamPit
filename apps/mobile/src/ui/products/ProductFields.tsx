@@ -23,14 +23,25 @@ import type { ProductFormState } from "./useProductEdit";
 export type Mode = "edit" | "add";
 
 type PriceStockKey =
-  "cost" | "vat" | "den" | "mechanic" | "airplus" | "shopee" | "sellable" | "held";
+  | "cost"
+  | "vat"
+  | "den"
+  | "mechanic"
+  | "airplus"
+  | "shopee"
+  | "lazada"
+  | "thaimart"
+  | "sellable"
+  | "held";
 
 /** What the price list and the stock steppers need: แก้ไขสินค้า and a choice's form both give it. */
 export interface PriceStockState {
   form: Pick<ProductForm, PriceStockKey> | null;
   set: (next: Partial<Pick<ProductForm, PriceStockKey>>) => void;
   rights: { prices: boolean };
-  errors: Partial<Record<"cost" | "den" | "mechanic" | "airplus" | "shopee", Phrase>>;
+  errors: Partial<
+    Record<"cost" | "den" | "mechanic" | "airplus" | "shopee" | "lazada" | "thaimart", Phrase>
+  >;
 }
 
 const DASH: Phrase = { th: "—", en: "—" };
@@ -211,7 +222,7 @@ export function StockSteppers({ edit }: { edit: PriceStockState }) {
   );
 }
 
-/** AirPlus and Shopee: the owner's switches; others see them as they are. */
+/** AirPlus, Shopee, Lazada and ThaiMart: the owner's switches; others see them as they are. */
 export function OnlineSwitches({ edit }: { edit: ProductFormState }) {
   const f = edit.form!;
   return (
@@ -225,6 +236,16 @@ export function OnlineSwitches({ edit }: { edit: ProductFormState }) {
         label="Shopee"
         value={f.onShopee}
         onChange={edit.rights.channels ? (onShopee) => edit.set({ onShopee }) : undefined}
+      />
+      <SwitchRow
+        label="Lazada"
+        value={f.onLazada}
+        onChange={edit.rights.channels ? (onLazada) => edit.set({ onLazada }) : undefined}
+      />
+      <SwitchRow
+        label="ThaiMart"
+        value={f.onThaimart}
+        onChange={edit.rights.channels ? (onThaimart) => edit.set({ onThaimart }) : undefined}
         last
       />
     </>
@@ -325,6 +346,8 @@ export const PRICES = [
   { key: "mechanic", label: { th: "ช่าง", en: "Mechanic" } },
   { key: "airplus", label: { th: "AirPlus", en: "AirPlus" } },
   { key: "shopee", label: { th: "Shopee", en: "Shopee" } },
+  { key: "lazada", label: { th: "Lazada", en: "Lazada" } },
+  { key: "thaimart", label: { th: "ThaiMart", en: "ThaiMart" } },
 ] as const;
 
 /** Cost first (with the VAT switch and the total), then the four prices. */

@@ -33,7 +33,8 @@ import { logActivity } from "./staffActivityLog";
 /** Header the admin app forwards the raw session token in. The cookie itself lives on the admin origin. */
 export const STAFF_SESSION_HEADER = "X-Staff-Session";
 
-export const STAFF_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** Owner, 6 Dec 2026: "last for 2 days in enough". Renewed while in use (see below). */
+export const STAFF_SESSION_TTL_MS = 2 * 24 * 60 * 60 * 1000;
 /** Only touch the row when a session is at least this stale — one write per day, not per request. */
 export const SESSION_ROLL_AFTER_MS = 24 * 60 * 60 * 1000;
 
