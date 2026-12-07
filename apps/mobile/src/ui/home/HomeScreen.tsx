@@ -177,6 +177,26 @@ function Tile(props: {
 }) {
   const { theme } = useTheme();
   const idle = props.count == null || props.count === 0;
+  if (props.inCard)
+    // Computer card: the GGC guide's small summary frame (white, hairline, icon + label over number).
+    return (
+      <Pressable
+        onPress={props.onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${props.label} ${props.count ?? "—"}`}
+        style={[styles.frame, { backgroundColor: theme.surface, borderColor: theme.border }]}
+      >
+        <View style={[styles.frameDot, { backgroundColor: idle ? theme.textFaint : props.colour }]}>
+          <LineIcon d={props.icon} color="#FFFFFF" size={14} strokeWidth={2.4} />
+        </View>
+        <View style={styles.frameText}>
+          <Text style={[TYPE.subhead, { color: theme.textMuted }]} numberOfLines={1}>
+            {props.label}
+          </Text>
+          <Text style={[styles.frameCount, { color: theme.text }]}>{props.count ?? "—"}</Text>
+        </View>
+      </Pressable>
+    );
   return (
     <Pressable
       onPress={props.onPress}
@@ -351,6 +371,30 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   tileInCard: { borderRadius: 14 },
+  frame: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: SPACE.m,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: SPACE.m,
+    paddingHorizontal: SPACE.l,
+  },
+  frameDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  frameText: { flex: 1, minWidth: 0, gap: 2 },
+  frameCount: {
+    ...APP_FONT_STYLE,
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
   tileTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
   dot: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   count: { ...APP_FONT_STYLE, fontSize: 28, lineHeight: 31, fontVariant: ["tabular-nums"] },

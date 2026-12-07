@@ -212,6 +212,6 @@ const styles = StyleSheet.create({
   stock: { flexDirection: "row", alignItems: "center", gap: 6 },
   openArea: { alignSelf: "stretch", justifyContent: "center", minHeight: 44 },
   buttons: { flexDirection: "row", gap: 6, justifyContent: "flex-end" },
-  button: { height: 30, paddingHorizontal: SPACE.m, borderRadius: 15, justifyContent: "center" },
+  button: { height: 32, paddingHorizontal: SPACE.m, borderRadius: 15, justifyContent: "center" },
   buttonText: { fontWeight: "600" },
 });

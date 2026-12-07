@@ -88,6 +88,13 @@ export const DARK: Theme = {
   lineB: "#B4B4B4",
 };
 
+/**
+ * A computer-size window when the page opened (web only): desktop sizes from the GGC guide
+ * (owner, 7 Dec 2026). A phone keeps every size it had.
+ */
+export const DESK =
+  typeof document !== "undefined" && typeof window !== "undefined" && window.innerWidth > 741;
+
 /** The guide's type scale, in the app font (appFont.ts). At most four of these on one screen. */
 export const TYPE = {
   largeTitle: {
@@ -97,19 +104,24 @@ export const TYPE = {
     fontWeight: "700",
     letterSpacing: -0.4,
   },
-  title1: { fontFamily: APP_FONT, fontSize: 28, lineHeight: 35, fontWeight: "700" },
-  title2: { fontFamily: APP_FONT, fontSize: 22, lineHeight: 29, fontWeight: "700" },
-  headline: { fontFamily: APP_FONT, fontSize: 17, lineHeight: 24, fontWeight: "600" },
-  body: { fontFamily: APP_FONT, fontSize: 17, lineHeight: 24 },
-  subhead: { fontFamily: APP_FONT, fontSize: 15, lineHeight: 21 },
-  footnote: { fontFamily: APP_FONT, fontSize: 13, lineHeight: 19 },
+  title1: { fontFamily: APP_FONT, fontSize: 28, lineHeight: DESK ? 36 : 35, fontWeight: "700" },
+  title2: {
+    fontFamily: APP_FONT,
+    fontSize: DESK ? 20 : 22,
+    lineHeight: DESK ? 28 : 29,
+    fontWeight: "700",
+  },
+  headline: { fontFamily: APP_FONT, fontSize: DESK ? 16 : 17, lineHeight: 24, fontWeight: "600" },
+  body: { fontFamily: APP_FONT, fontSize: DESK ? 14 : 17, lineHeight: DESK ? 20 : 24 },
+  subhead: { fontFamily: APP_FONT, fontSize: DESK ? 14 : 15, lineHeight: DESK ? 20 : 21 },
+  footnote: { fontFamily: APP_FONT, fontSize: DESK ? 12 : 13, lineHeight: DESK ? 16 : 19 },
   caption: { fontFamily: APP_FONT, fontSize: 11, lineHeight: 14, fontWeight: "600" },
 } as const;
 
 /** The only gaps the guide allows: 8 within a group, 28 between groups, 16 at the screen edge. */
 export const SPACE = { xs: 4, s: 8, m: 12, l: 16, xl: 20, xxl: 28, xxxl: 40 } as const;
 
-export const RADIUS = { card: 20, sheet: 38, field: 12, thumb: 12 } as const;
+export const RADIUS = { card: DESK ? 12 : 20, sheet: 38, field: 12, thumb: 12 } as const;
 
 /** Sidebar 232px + content floor 510px = 742: below it the phone layout takes over, as on the web. */
 export const PHONE_MAX_WIDTH = 741;

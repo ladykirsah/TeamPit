@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
   field: {
     flex: 1,
     maxWidth: 480,
-    height: 40,
+    height: 36,
     borderRadius: 20,
     borderWidth: 1,
     flexDirection: "row",
@@ -155,8 +155,8 @@ const styles = StyleSheet.create({
   },
   input: { ...TYPE.subhead, flex: 1, minWidth: 0, outlineStyle: "none" } as never,
   close: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     borderRadius: 20,
     borderWidth: 1,
     alignItems: "center",

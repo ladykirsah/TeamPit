@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text } from "react-native";
 import { useTheme } from "./AppProviders";
 import { LineIcon } from "./LineIcon";
-import { TYPE } from "./theme";
+import { DESK, TYPE } from "./theme";
 
 interface BigButtonProps {
   label: string;
@@ -44,13 +44,13 @@ export function BigButton({ label, onPress, kind = "red", icon }: BigButtonProps
 
 const styles = StyleSheet.create({
   button: {
-    height: 50,
+    height: DESK ? 36 : 50,
     borderRadius: 25,
     flexDirection: "row",
     gap: 6,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 20,
+    paddingHorizontal: DESK ? 16 : 20,
   },
-  label: { ...TYPE.headline },
+  label: DESK ? { ...TYPE.subhead, fontWeight: "600" } : TYPE.headline,
 });

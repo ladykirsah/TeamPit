@@ -20,7 +20,7 @@ import { Divider, DOWN } from "./parts";
  * The name and code sit as label-over-box; every other field is a row, name left and box right (A2).
  */
 
-const BOX_HEIGHT = 40;
+const BOX_HEIGHT = 36;
 /** A typed box at a row's end (A2): wide enough for "1,450 บาท". */
 const LINE_BOX = 150;
 /** A pick box at a row's end. */
@@ -280,9 +280,9 @@ const styles = StyleSheet.create({
   sideInput: { textAlign: "center" },
   error: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
   line: {
-    minHeight: 56,
+    minHeight: 44,
     paddingHorizontal: SPACE.l,
-    paddingVertical: 8,
+    paddingVertical: 4,
     flexDirection: "row",
     alignItems: "center",
     gap: SPACE.m,
