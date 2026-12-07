@@ -5,6 +5,7 @@ import { editedLine, galleryKeys } from "@/lib/productPage";
 import { useLang, useTheme } from "../AppProviders";
 import { CodeCopy } from "../CodeCopy";
 import { DeskCard } from "../desk/DeskCard";
+import { DescriptionView } from "./DescriptionLink";
 import { SPACE, TYPE } from "../theme";
 import {
   CarLines,
@@ -67,9 +68,7 @@ export function ProductDesk({ page, onDelete }: { page: ProductPage; onDelete: (
               </View>
             </Section>
             <Section title={t({ th: "รายละเอียด", en: "Description" })}>
-              <Text style={[TYPE.body, styles.text, { color: theme.text }]}>
-                {p.description?.trim() || "—"}
-              </Text>
+              <DescriptionView product={p} textStyle={styles.text} />
             </Section>
           </View>
         </View>
@@ -102,11 +101,28 @@ export function ProductDesk({ page, onDelete }: { page: ProductPage; onDelete: (
 }
 
 /** A bold name over its rows inside the top card (ใช้ได้กับรถ, รายละเอียด). */
-export function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({
+  title,
+  right,
+  children,
+}: {
+  title: string;
+  /** On the title's line, at its right (รายละเอียด's ลิงก์อัตโนมัติ, owner 7 Dec 2026). */
+  right?: ReactNode;
+  children: ReactNode;
+}) {
   const { theme } = useTheme();
+  const head = <Text style={[TYPE.subhead, styles.section, { color: theme.text }]}>{title}</Text>;
   return (
     <View>
-      <Text style={[TYPE.subhead, styles.section, { color: theme.text }]}>{title}</Text>
+      {right ? (
+        <View style={styles.sectionRow}>
+          {head}
+          {right}
+        </View>
+      ) : (
+        head
+      )}
       {children}
     </View>
   );
@@ -180,6 +196,7 @@ const styles = StyleSheet.create({
   name: { ...APP_FONT_STYLE, fontSize: 20, lineHeight: 28, fontWeight: "600", letterSpacing: -0.2 },
   rule: { height: 1 },
   section: { fontWeight: "600", paddingTop: 4 },
+  sectionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   // The rows' words line up with the bold name above them.
   rows: { marginLeft: -SPACE.l },
   text: { paddingTop: SPACE.s },

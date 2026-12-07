@@ -74,6 +74,7 @@ import worker, {
   recalculateCustomerCredit,
   getOrderDetail,
   getProductDetail,
+  saveFullProduct,
   applyHoldToDb,
   setVariantPricing,
   setVariantBarcode,
@@ -11159,6 +11160,37 @@ describe("GET /products — every state the catalog has", () => {
     expect(body.products.find((p) => p.id === "p-draft")!.typeNameTh).toBeNull();
     const detail = await getProductDetail((env as { DB: D1Database }).DB, "p-live");
     expect(detail!.product.typeNameTh).toBe("ตู้แอร์");
+  });
+
+  // รายละเอียดสินค้า linked to its type (owner, 7 Dec 2026): the detail page also gets the text typed
+  // under ตั้งค่าอะไหล่ › เกี่ยวกับสินค้าประเภทนี้ › คำอธิบาย, the same one AirPlus adds under it.
+  it("gives the detail its type's คำอธิบาย", async () => {
+    const { env, raw } = seeded();
+    raw
+      .prepare(
+        `UPDATE product_types SET description = 'ทดสอบแรงดันทุกชิ้น' WHERE id = 'pt-evaporator'`,
+      )
+      .run();
+    raw.prepare(`UPDATE products SET type_id = 'pt-evaporator' WHERE id = 'p-live'`).run();
+    const db = (env as { DB: D1Database }).DB;
+    expect((await getProductDetail(db, "p-live"))!.product.typeDescription).toBe(
+      "ทดสอบแรงดันทุกชิ้น",
+    );
+    expect((await getProductDetail(db, "p-draft"))!.product.typeDescription).toBeNull();
+  });
+
+  it("keeps ลิงก์อัตโนมัติ on by default, and a save can turn it off and on", async () => {
+    const { env } = seeded();
+    const db = (env as { DB: D1Database }).DB;
+    const linked = async () => (await getProductDetail(db, "p-live"))!.product.descriptionLinked;
+    expect(await linked()).toBe(1);
+    const base = { id: "p-live", productRef: "LIVE-1", name: "Live", status: "active" };
+    await saveFullProduct(db, { ...base, descriptionLinked: false });
+    expect(await linked()).toBe(0);
+    await saveFullProduct(db, base);
+    expect(await linked()).toBe(0);
+    await saveFullProduct(db, { ...base, descriptionLinked: true });
+    expect(await linked()).toBe(1);
   });
 });
 

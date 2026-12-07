@@ -95,6 +95,7 @@ describe("blankForm", () => {
       onShopee: false,
       onLazada: false,
       onThaimart: false,
+      descLinked: true,
     });
   });
 
@@ -135,6 +136,7 @@ describe("addBody", () => {
       barcode: "DN-447220",
       name: "คอมเพรสเซอร์ Toyota Vigo",
       description: null,
+      descriptionLinked: true,
       status: "draft",
       shopeeListed: false,
       lazadaListed: false,

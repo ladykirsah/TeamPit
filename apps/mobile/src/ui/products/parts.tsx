@@ -374,12 +374,22 @@ export function SwitchRow(props: {
 }
 
 /** The 22-bold heading above a group on these pages. */
-export function Heading({ text }: { text: string }) {
+export function Heading({ text, right }: { text: string; right?: ReactNode }) {
   const { theme } = useTheme();
-  return (
-    <Text style={[TYPE.title2, styles.heading, { color: theme.text }]} accessibilityRole="header">
+  const title = (
+    <Text
+      style={[TYPE.title2, right ? null : styles.heading, { color: theme.text }]}
+      accessibilityRole="header"
+    >
       {text}
     </Text>
+  );
+  if (!right) return title;
+  return (
+    <View style={[styles.heading, styles.headingRow]}>
+      {title}
+      {right}
+    </View>
   );
 }
 
@@ -440,5 +450,6 @@ const styles = StyleSheet.create({
   input: { textAlign: "right", minWidth: 60, paddingVertical: 0, outlineStyle: "none" } as never,
   fixed: { textAlign: "right", fontVariant: ["tabular-nums"] },
   heading: { marginTop: SPACE.xxl, marginBottom: SPACE.m, marginHorizontal: 2 },
+  headingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   small: { fontWeight: "600", marginHorizontal: SPACE.xs, marginTop: SPACE.xs },
 });

@@ -665,7 +665,10 @@ export async function getProduct(db: D1Database, productId: string): Promise<Pro
   const [meta, images, fitments, choices] = await Promise.all([
     db
       .prepare(
-        `SELECT p.description AS description, pt.description AS categoryDescription, pt.terms AS categoryTerms,
+        `SELECT p.description AS description,
+                -- ลิงก์อัตโนมัติ off (TeamPit product page, 7 Dec 2026): the product's own text only.
+                CASE WHEN p.description_linked = 0 THEN NULL ELSE pt.description END AS categoryDescription,
+                pt.terms AS categoryTerms,
                 pt.name_th AS typeNameTh,
                 p.weight_grams AS weightGrams, COALESCE(tp.price_includes_vat, 1) AS priceIncludesVat
          FROM products p LEFT JOIN tax_profiles tp ON tp.id = p.tax_profile_id

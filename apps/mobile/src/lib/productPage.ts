@@ -178,6 +178,41 @@ export function editedLine(updatedAt: number | null): Phrase | null {
   return { th: `แก้ไขล่าสุด ${d.th}`, en: `Last edited ${d.en}` };
 }
 
+/**
+ * รายละเอียดสินค้า (owner, 7 Dec 2026: "auto link, manual edit"): the product's own text (แก้เอง) and,
+ * while ลิงก์อัตโนมัติ is on, its type's คำอธิบาย from ตั้งค่าอะไหล่ › เกี่ยวกับสินค้าประเภทนี้ under it,
+ * as AirPlus shows them. The type's text is named by its type; either part may be missing.
+ */
+export function descriptionParts(
+  own: string | null | undefined,
+  typeText: string | null | undefined,
+  typeName: string | null | undefined,
+  linked = true,
+): { own: string | null; fromType: string | null; typeLabel: Phrase | null } {
+  const mine = own?.trim() || null;
+  const fromType = (linked && typeText?.trim()) || null;
+  const name = typeName?.trim() ?? "";
+  return {
+    own: mine,
+    fromType,
+    typeLabel: fromType
+      ? {
+          th: `ลิงก์อัตโนมัติ · จากประเภท ${name}`.trim(),
+          en: `Auto link · from the type ${name}`.trim(),
+        }
+      : null,
+  };
+}
+
+/** The selected type's คำอธิบาย on the form (its picker's list carries it); none → null. */
+export function typeTextOf(
+  types: readonly { name: string; description?: string | null }[] | undefined,
+  typeName: string | null,
+): string | null {
+  if (!typeName) return null;
+  return types?.find((t) => t.name === typeName)?.description?.trim() || null;
+}
+
 /** The photos in their order; a product from before the gallery has only its cover. */
 export function galleryKeys(cover: string | null, images: readonly GalleryImage[]): string[] {
   if (images.length > 0)
