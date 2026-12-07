@@ -24,7 +24,7 @@ export function BigButton({ label, onPress, kind = "red", icon }: BigButtonProps
     if (kind === "dark") return theme.graphite;
     return pressed ? theme.border : theme.hover;
   };
-  const ink = light ? theme.onPrimary : theme.text;
+  const ink = kind === "dark" ? "#FFFFFF" : light ? theme.onPrimary : theme.text;
   return (
     <Pressable
       onPress={onPress}

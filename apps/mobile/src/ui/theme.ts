@@ -1,31 +1,31 @@
 import { APP_FONT } from "./appFont";
 
 /**
- * The approved design guide's tokens (owner approved, 2026-10-26): Apple-style greys and the shop's
- * Racing Red. Red is for the one main button, links, the selected tab, switches and the ✓ confirm
+ * The approved design guide's tokens (owner approved, 2026-10-26): TeamPit charcoal and greys
+ * with orange #FF6A0C (owner, 7 Dec 2026, from the TeamPit Design Guide). Orange is for the one main button, links, the selected tab, switches and the ✓ confirm
  * circle — nowhere else. Status is a coloured icon with plain words beside it, never coloured words.
  */
 export const LIGHT = {
-  bg: "#F2F2F7",
+  bg: "#F5F5F5",
   surface: "#FFFFFF",
-  border: "#E5E5EA",
-  hover: "#E9E9EE",
-  text: "#000000",
-  textMuted: "#8A8A8E",
-  textFaint: "#C7C7CC",
-  primary: "#D7191F",
-  primaryPressed: "#A30F14",
-  primarySoft: "#FDECEC",
-  button: "#D7191F",
+  border: "#E5E5E5",
+  hover: "#FFDCC2",
+  text: "#2B2B2B",
+  textMuted: "#6B6B6B",
+  textFaint: "#B4B4B4",
+  primary: "#FF6A0C",
+  primaryPressed: "#E55A00",
+  primarySoft: "#FFDCC2",
+  button: "#FF6A0C",
   danger: "#B3121A",
   dangerSoft: "#FDECEC",
   dangerBorder: "#F2B8B5",
-  codeBg: "#E9E9EE",
+  codeBg: "#F5F5F5",
   onPrimary: "#FFFFFF",
-  graphite: "#2C3036",
+  graphite: "#2B2B2B",
   /** The computer sidebar and its lit page (computer guide C · Mercury, 4 Nov 2026). */
-  sidebar: "#F7F7F9",
-  sideOn: "#EBEBEF",
+  sidebar: "#FAFAFA",
+  sideOn: "#FFDCC2",
   /** The computer's page colour, and the line round its white cards (0 = none, on a phone). */
   deskPage: "#FFFFFF",
   cardLine: 0,
@@ -36,11 +36,11 @@ export const LIGHT = {
   segOn: "#FFFFFF",
   scrim: "rgba(0,0,0,0.32)",
   success: "#18712F",
-  waiting: "#9A5B00",
+  waiting: "#A67C00",
   toShip: "#0A5FC2",
   /** ภาพรวม AirPlus graph: the first and second picked line (canvas v233). */
-  lineA: "#0A5FC2",
-  lineB: "#C25E00",
+  lineA: "#FF6A0C",
+  lineB: "#2B2B2B",
 };
 
 export type Theme = typeof LIGHT;
@@ -54,25 +54,25 @@ export function forScreen(theme: Theme, wide: boolean): Theme {
 }
 
 export const DARK: Theme = {
-  bg: "#000000",
-  surface: "#1C1C1E",
-  border: "#38383A",
-  hover: "#2C2C2E",
+  bg: "#0A0A0A",
+  surface: "#171717",
+  border: "#2E2E2E",
+  hover: "#3A2210",
   text: "#FFFFFF",
-  textMuted: "#98989F",
+  textMuted: "#A1A1A1",
   textFaint: "#5A5A5F",
-  primary: "#FF5A4E",
-  primaryPressed: "#D7191F",
-  primarySoft: "#3A1716",
-  button: "#D7191F",
+  primary: "#FF6A0C",
+  primaryPressed: "#E55A00",
+  primarySoft: "#3A2210",
+  button: "#FF6A0C",
   danger: "#FF6961",
   dangerSoft: "#3A1716",
   dangerBorder: "#6E2B28",
-  codeBg: "#2C2C2E",
+  codeBg: "#262626",
   onPrimary: "#FFFFFF",
   graphite: "#2C3036",
-  sidebar: "#161618",
-  sideOn: "#2C2C2E",
+  sidebar: "#171717",
+  sideOn: "#3A2210",
   deskPage: "#000000",
   cardLine: 0,
   glass: "rgba(44,44,46,0.82)",
@@ -84,8 +84,8 @@ export const DARK: Theme = {
   success: "#32D74B",
   waiting: "#FFB340",
   toShip: "#64A8FF",
-  lineA: "#64A8FF",
-  lineB: "#FF9F43",
+  lineA: "#FF6A0C",
+  lineB: "#B4B4B4",
 };
 
 /** The guide's type scale, in the app font (appFont.ts). At most four of these on one screen. */

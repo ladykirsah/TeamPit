@@ -201,7 +201,12 @@ export default function SignIn() {
     tab === "pin" ? (
       <>
         {/* In the computer's white card the boxes take the page grey, so they still show. */}
-        <PinBoxes value={pin} onChange={typed(setPin)} fill={wide ? theme.bg : theme.surface} />
+        <PinBoxes
+          value={pin}
+          onChange={typed(setPin)}
+          onSubmit={signIn}
+          fill={wide ? theme.bg : theme.surface}
+        />
         {(pinLine || serverLine) && (
           <Text
             accessibilityRole="alert"
@@ -313,7 +318,13 @@ export default function SignIn() {
  * digits, so the phone's number pad, paste and one-time-code autofill all just work. The next box to
  * fill is ringed while the pad is up.
  */
-function PinBoxes(props: { value: string; onChange: (v: string) => void; fill: string }) {
+function PinBoxes(props: {
+  value: string;
+  onChange: (v: string) => void;
+  /** Enter on a keyboard signs in, like the button. */
+  onSubmit: () => void;
+  fill: string;
+}) {
   const { theme } = useTheme();
   const { t } = useLang();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -344,6 +355,8 @@ function PinBoxes(props: { value: string; onChange: (v: string) => void; fill: s
         keyboardType="number-pad"
         textContentType="oneTimeCode"
         maxLength={6}
+        returnKeyType="go"
+        onSubmitEditing={props.onSubmit}
         autoFocus
         accessibilityLabel={t({ th: "รหัส 6 หลัก", en: "PIN" })}
         style={styles.pinInput}

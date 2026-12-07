@@ -294,7 +294,7 @@ function MoneyTick() {
         />
         <Circle cx={10.3} cy={11} r={2.4} stroke={theme.success} strokeWidth={1.4} />
         <Circle cx={18} cy={17} r={5} fill={theme.success} stroke={theme.bg} strokeWidth={1.2} />
-        <Path d="M15.8 17.1l1.5 1.5 2.9-2.9" stroke={theme.onPrimary} strokeWidth={1.5} />
+        <Path d="M15.8 17.1l1.5 1.5 2.9-2.9" stroke="#FFFFFF" strokeWidth={1.5} />
       </Svg>
     </View>
   );

@@ -270,6 +270,13 @@ again before saying a build matches.** The owner's words are quoted where they s
   - I built the product page with 8 text sizes. Their screenshot had 3.
   - I also called the 11 bar labels too small, but that is Apple's own bar size.
   - Measure their screenshot against text of known sizes drawn on the simulator, and Mobbin's originals (AirPlus, 14 Nov).
+- **TeamPit is black and orange, in the Apple font (owner, 7 Dec 2026).** *"go with white label for default
+  orange button"*, *"Apple font everywhere ... Thai on choice 3 and English on choice 6"*, and the faded
+  orange was *"too light and almost invisible"*. So: orange #FF6A0C with white words on the main button,
+  charcoal #2B2B2B text, light orange #FFDCC2 for soft buttons and the open menu item. Font: SF Pro
+  (English) + Thonburi (Thai), through the "TeamPit Thai" `local()` font face in
+  `apps/mobile/public/index.html`. This replaces IBM Plex Sans Thai (11.3) for TeamPit; the PIN boxes
+  sign in on Enter.
 - **Colours: Palette A Racing Red.** The owner rejected odd success/warning/problem colours.
 - **Colour lives in icons and dots.** Status = a small coloured dot or icon + plain black or grey
   words. Never colour the words.
