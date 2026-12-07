@@ -16,7 +16,7 @@ interface DeskCardProps {
 }
 
 /** A white card with a thin line (computer guide C · Mercury): a title row, then its body. */
-export function DeskCard({ title, action, pad = 20, flex, children }: DeskCardProps) {
+export function DeskCard({ title, action, pad = 16, flex, children }: DeskCardProps) {
   const { theme } = useTheme();
   return (
     <View
@@ -42,7 +42,7 @@ export function DeskCard({ title, action, pad = 20, flex, children }: DeskCardPr
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 16, borderWidth: 1 },
+  card: { borderRadius: 12, borderWidth: 1 },
   head: { flexDirection: "row", alignItems: "center", gap: SPACE.s, marginBottom: SPACE.m },
   headInset: { paddingHorizontal: SPACE.l, paddingTop: SPACE.m },
   title: { flex: 1 },

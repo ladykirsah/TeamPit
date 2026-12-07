@@ -536,7 +536,7 @@ const styles = (c: Theme) =>
       borderTopColor: c.border,
     },
     staffRole: { ...TYPE.footnote, fontSize: 12, color: c.textMuted },
-    content: { paddingHorizontal: 40, paddingTop: 28, paddingBottom: 40 },
+    content: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 40 },
     page: { width: "100%", alignSelf: "center" },
     wideHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: SPACE.l },
     phoneContent: { paddingHorizontal: SPACE.l },
@@ -594,7 +594,7 @@ const styles = (c: Theme) =>
       borderTopColor: c.border,
       backgroundColor: c.surface,
     },
-    wideBarButton: { minWidth: 180 },
+    wideBarButton: { minWidth: 120 },
     wideTitle: {
       ...APP_FONT_STYLE,
       flex: 1,

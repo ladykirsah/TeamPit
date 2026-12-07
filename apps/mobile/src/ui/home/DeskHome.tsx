@@ -362,8 +362,8 @@ const styles = StyleSheet.create({
   stat: { flex: 1, minWidth: 0, gap: 2 },
   big: {
     ...APP_FONT_STYLE,
-    fontSize: 26,
-    lineHeight: 32,
+    fontSize: 20,
+    lineHeight: 28,
     fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },

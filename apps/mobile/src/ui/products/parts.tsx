@@ -16,7 +16,7 @@ import { useLang, useTheme } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
 import { ICON } from "../orders/icons";
 import { FieldError } from "../pos/fields";
-import { RADIUS, SPACE, TYPE } from "../theme";
+import { DESK, RADIUS, SPACE, TYPE } from "../theme";
 import { APP_FONT_STYLE } from "@/ui/appFont";
 
 /** The pieces สินค้า's screens share (canvas v194), each drawn as the approved pages draw it. */
@@ -392,7 +392,7 @@ export function SmallHeading({ text }: { text: string }) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   search: {
-    height: 40,
+    height: DESK ? 36 : 40,
     borderRadius: RADIUS.field,
     flexDirection: "row",
     alignItems: "center",
@@ -400,7 +400,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.m - 2,
   },
   searchInput: { flex: 1, minWidth: 0, paddingVertical: 0, outlineStyle: "none" } as never,
-  tool: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  tool: {
+    width: DESK ? 36 : 40,
+    height: DESK ? 36 : 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   tabsWrap: { marginTop: SPACE.l, marginHorizontal: -SPACE.l, overflow: "hidden" },
   tabs: { flexDirection: "row", gap: SPACE.l + 2, paddingHorizontal: SPACE.l },
   tab: { paddingTop: 6, paddingBottom: 10, borderBottomWidth: 2, borderBottomColor: "transparent" },
@@ -421,7 +427,7 @@ const styles = StyleSheet.create({
   stepValue: { minWidth: 28, textAlign: "center", fontVariant: ["tabular-nums"] },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: SPACE.l },
   line: {
-    minHeight: 52,
+    minHeight: DESK ? 44 : 52,
     paddingHorizontal: SPACE.l,
     flexDirection: "row",
     alignItems: "center",

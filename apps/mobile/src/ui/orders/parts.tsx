@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
-import { RADIUS, SPACE, TYPE, type Theme } from "../theme";
+import { DESK, RADIUS, SPACE, TYPE, type Theme } from "../theme";
 import { ICON } from "./icons";
 
 /** A white rounded group of rows (Apple's grouped list); `spaced` when it follows another one. */
@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
 const rowStyles = (c: Theme) =>
   StyleSheet.create({
     row: {
-      minHeight: 52,
+      minHeight: DESK ? 44 : 52,
       marginLeft: SPACE.l,
       paddingVertical: 10,
       paddingRight: SPACE.l,
