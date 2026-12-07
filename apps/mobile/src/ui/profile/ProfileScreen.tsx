@@ -187,9 +187,7 @@ function WideHero(props: {
       ]}
     >
       <View style={[styles.wideAvatar, { backgroundColor: theme.graphite }]}>
-        <Text style={[styles.wideAvatarText, { color: theme.onPrimary }]}>
-          {initials(props.badge)}
-        </Text>
+        <Text style={[styles.wideAvatarText, { color: "#FFFFFF" }]}>{initials(props.badge)}</Text>
       </View>
       <View style={styles.heroWords}>
         <Text style={[TYPE.title2, styles.heroName, { color: theme.text }]}>{props.name}</Text>

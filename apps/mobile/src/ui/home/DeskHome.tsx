@@ -316,7 +316,7 @@ function ShopeeTable(props: {
                 : { borderWidth: 1.5, borderColor: theme.textFaint },
             ]}
           >
-            {on && <LineIcon d={ICON.check} color="#FFFFFF" size={14} strokeWidth={3} />}
+            {on && <LineIcon d={ICON.check} color={theme.onPrimary} size={14} strokeWidth={3} />}
           </Pressable>
         );
       },

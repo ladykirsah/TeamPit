@@ -119,7 +119,7 @@ const PAPER = "#FFFFFF";
 const INK = "#141414";
 const SOFT = "#8A8A8E";
 const RULE = "#E5E5EA";
-const BRAND = "#D7191F";
+const BRAND = "#FF6A0C";
 
 /** One parcel label as it prints: sender, receiver, what is in the box, cash to collect, LINE QR. */
 function ShippingLabelView({ label, ref }: { label: ShippingLabel; ref: Ref<LabelNode> }) {

@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { appFontLoaded } from "./appFont";
+import { APP_FONT, appFontLoaded } from "./appFont";
 
-// Owner, 20 Nov 2026 (plan 11.1): "B + IBM Plex" — every word in TeamPit is in IBM Plex Sans Thai,
-// the same on every phone and computer; the TeamPit name stays in Space Grotesk. Plan 11.6 (owner,
+// Owner, 7 Dec 2026: "Apple font everywhere" — every word in TeamPit is in SF Pro (English) and
+// Thonburi (Thai), the TeamPit name too. Plan 11.6 (owner,
 // 20 Nov, "papers A"): the printed papers (bill and quote, barcode labels, parcel label) too.
 
 const SRC = join(__dirname, "..");
@@ -81,21 +81,23 @@ describe("app font", () => {
     expect(stylesWithoutFont(code)).toEqual([]);
   });
 
-  it("the web page > given the three weights the guide uses > then it loads each from a shipped file", () => {
+  it("the web page > given the three weights the guide uses > then Thai comes from Apple's Thonburi", () => {
     const html = readFileSync(join(SRC, "../public/index.html"), "utf8");
     for (const weight of [400, 600, 700]) {
       const face = [...html.matchAll(/@font-face\s*{[^}]*}/g)]
         .map((m) => m[0])
         .find(
-          (f) =>
-            /font-family:\s*"IBM Plex Sans Thai"/.test(f) && f.includes(`font-weight: ${weight}`),
+          (f) => /font-family:\s*"TeamPit Thai"/.test(f) && f.includes(`font-weight: ${weight}`),
         );
       expect(face, `@font-face for ${weight}`).toBeDefined();
-      const file = /url\("\/(fonts\/[^"]+\.ttf)"\)/.exec(face!)?.[1];
-      expect(file, `file for ${weight}`).toBeDefined();
-      expect(readFileSync(join(SRC, "../public", file!)).length).toBeGreaterThan(50_000);
-      expect(face).toMatch(/font-display:\s*swap/);
+      expect(face).toMatch(/src:\s*local\("Thonburi/);
+      expect(face).toMatch(/unicode-range:\s*U\+0E00-0E7F/);
     }
+  });
+
+  it("the app font > given English letters > then they fall through to Apple's SF Pro", () => {
+    expect(APP_FONT.split(",")[0]).toBe('"TeamPit Thai"');
+    expect(APP_FONT).toContain("-apple-system");
   });
 
   it("the TeamPit name > given its own font > then no style after it in its list puts another back", () => {
@@ -129,9 +131,9 @@ describe("app font", () => {
     vi.stubGlobal("document", { fonts: { load } });
     await appFontLoaded();
     expect(load.mock.calls.map((c) => c[0])).toEqual([
-      '400 16px "IBM Plex Sans Thai"',
-      '600 16px "IBM Plex Sans Thai"',
-      '700 16px "IBM Plex Sans Thai"',
+      '400 16px "TeamPit Thai"',
+      '600 16px "TeamPit Thai"',
+      '700 16px "TeamPit Thai"',
     ]);
   });
 });
