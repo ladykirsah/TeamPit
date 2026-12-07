@@ -19,6 +19,8 @@ export interface Attribute {
   nameEn: string | null;
   /** Part names only: the car system they belong to. */
   usageId?: string | null;
+  /** Part names only: คำอธิบาย from ตั้งค่าอะไหล่ › เกี่ยวกับสินค้าประเภทนี้ (7 Dec 2026). */
+  description?: string | null;
 }
 
 export interface Attributes {

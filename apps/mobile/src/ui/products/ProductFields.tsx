@@ -14,6 +14,7 @@ import { Group } from "../orders/parts";
 import { ChoiceRow, FieldError } from "../pos/fields";
 import { RADIUS, SPACE, TYPE } from "../theme";
 import { CarAddSheet } from "./CarAddSheet";
+import { AutoLinkSwitch, LinkedTypeNote } from "./DescriptionLink";
 import { AddRow, Divider, Heading, InputRow, Line, Stepper, SwitchRow } from "./parts";
 import { PartSheet } from "./PartSheets";
 import { PhotoStrip } from "./PhotoStrip";
@@ -161,7 +162,10 @@ export function ProductFields({
       )}
       <Cars edit={edit} />
       <PartDetails edit={edit} mode={mode} />
-      <Heading text={t({ th: "รายละเอียด", en: "Description" })} />
+      <Heading
+        text={t({ th: "รายละเอียด", en: "Description" })}
+        right={<AutoLinkSwitch edit={edit} />}
+      />
       <View
         style={[
           styles.textCard,
@@ -182,6 +186,7 @@ export function ProductFields({
           style={[TYPE.body, styles.textInput, { color: theme.text }]}
         />
       </View>
+      <LinkedTypeNote edit={edit} />
       <Heading text={t({ th: "ขายออนไลน์", en: "Sold online" })} />
       <Group>
         <OnlineSwitches edit={edit} />

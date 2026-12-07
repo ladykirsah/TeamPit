@@ -22,6 +22,7 @@ import { useScreenChrome } from "../ScreenChrome";
 import { RADIUS, SPACE, TYPE } from "../theme";
 import { ChoicesSection, GroupSection } from "./ChoiceSections";
 import { DeleteSheet } from "./DeleteSheet";
+import { DescriptionView } from "./DescriptionLink";
 import { Heading } from "./parts";
 import { ProductDesk } from "./ProductDesk";
 import {
@@ -163,7 +164,7 @@ export function ProductScreen() {
           },
         ]}
       >
-        <Text style={[TYPE.body, { color: theme.text }]}>{p.description?.trim() || "—"}</Text>
+        <DescriptionView product={p} />
       </View>
 
       <Heading text={t({ th: "ขายออนไลน์", en: "Sold online" })} />

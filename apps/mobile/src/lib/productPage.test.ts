@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   boxText,
+  descriptionParts,
+  typeTextOf,
   editedLine,
   galleryKeys,
   leadAndRest,
@@ -169,5 +171,57 @@ describe("leadAndRest (the computer's photos: the first big, the others small)",
 
   it("given no photos > there is no big photo (that square becomes เพิ่มรูป)", () => {
     expect(leadAndRest([])).toEqual({ lead: null, rest: [] });
+  });
+});
+
+describe("descriptionParts", () => {
+  it("given own text and its type's text > then both, the type's named", () => {
+    expect(descriptionParts(" ของแท้ ", " ทดสอบแรงดัน ", "แผงแอร์ คอยล์ร้อน")).toEqual({
+      own: "ของแท้",
+      fromType: "ทดสอบแรงดัน",
+      typeLabel: {
+        th: "ลิงก์อัตโนมัติ · จากประเภท แผงแอร์ คอยล์ร้อน",
+        en: "Auto link · from the type แผงแอร์ คอยล์ร้อน",
+      },
+    });
+  });
+  it("given only the type's text > then no own text, no dash", () => {
+    expect(descriptionParts(null, "ทดสอบแรงดัน", "Condenser").own).toBeNull();
+  });
+  it("given a type without text > then only the own text", () => {
+    expect(descriptionParts("ของแท้", "  ", "Condenser")).toEqual({
+      own: "ของแท้",
+      fromType: null,
+      typeLabel: null,
+    });
+  });
+  it("given ลิงก์อัตโนมัติ off > then only the own text, even when the type has text", () => {
+    expect(descriptionParts("ของแท้", "ทดสอบแรงดัน", "Condenser", false)).toEqual({
+      own: "ของแท้",
+      fromType: null,
+      typeLabel: null,
+    });
+  });
+  it("given neither > then nothing", () => {
+    expect(descriptionParts("", undefined, null)).toEqual({
+      own: null,
+      fromType: null,
+      typeLabel: null,
+    });
+  });
+});
+
+describe("typeTextOf", () => {
+  const TYPES = [
+    { name: "Condenser", description: " ทดสอบแรงดัน " },
+    { name: "Dryer", description: null },
+  ];
+  it("given the picked type > then its text, trimmed", () => {
+    expect(typeTextOf(TYPES, "Condenser")).toBe("ทดสอบแรงดัน");
+  });
+  it("given a type without text, no type, or no list > then null", () => {
+    expect(typeTextOf(TYPES, "Dryer")).toBeNull();
+    expect(typeTextOf(TYPES, null)).toBeNull();
+    expect(typeTextOf(undefined, "Condenser")).toBeNull();
   });
 });

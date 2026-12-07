@@ -1882,6 +1882,8 @@ export interface FullProductInput {
   productRef: string;
   name: string;
   description?: string | null;
+  /** ลิงก์อัตโนมัติ (7 Dec 2026): carry the type's คำอธิบาย under the product's own; absent = keep. */
+  descriptionLinked?: boolean;
   status: string;
   shopeeListed?: boolean;
   /** Left out = keep what is stored (they came after Shopee's, 6 Dec 2026). */
@@ -1978,11 +1980,12 @@ export async function saveFullProduct(
   stmts.push(
     db
       .prepare(
-        "UPDATE products SET name = ?, description = ?, status = ?, shopee_listed = ?, lazada_listed = IFNULL(?,lazada_listed), thaimart_listed = IFNULL(?,thaimart_listed), shopee_item_id = ?, product_ref = ?, category = ?, weight_grams = ?, width_mm = ?, length_mm = ?, height_mm = ?, brand_id = ?, type_id = ?, usage_id = ?, updated_at = ? WHERE id = ?",
+        "UPDATE products SET name = ?, description = ?, description_linked = IFNULL(?,description_linked), status = ?, shopee_listed = ?, lazada_listed = IFNULL(?,lazada_listed), thaimart_listed = IFNULL(?,thaimart_listed), shopee_item_id = ?, product_ref = ?, category = ?, weight_grams = ?, width_mm = ?, length_mm = ?, height_mm = ?, brand_id = ?, type_id = ?, usage_id = ?, updated_at = ? WHERE id = ?",
       )
       .bind(
         name,
         desc,
+        input.descriptionLinked == null ? null : input.descriptionLinked ? 1 : 0,
         input.status,
         input.shopeeListed ? 1 : 0,
         listedOrKeep(input.lazadaListed),
@@ -5828,6 +5831,10 @@ export interface ProductDetail {
     typeName: string | null;
     /** The type's Thai name: a bill line reads "[type] [brand]" in Thai (owner, 4 Nov 2026). */
     typeNameTh: string | null;
+    /** The type's คำอธิบาย (ตั้งค่าอะไหล่ › เกี่ยวกับสินค้าประเภทนี้): shown under รายละเอียด (7 Dec 2026). */
+    typeDescription: string | null;
+    /** 1 = ลิงก์อัตโนมัติ: AirPlus adds typeDescription under the product's own text; 0 = own text only. */
+    descriptionLinked: number;
     usageId: string | null;
     usageName: string | null;
     updatedAt: number | null;
@@ -5864,6 +5871,7 @@ export async function getProductDetail(db: D1Database, id: string): Promise<Prod
               p.width_mm AS widthMm, p.length_mm AS lengthMm, p.height_mm AS heightMm,
               p.brand_id AS brandId, b.name AS brandName,
               p.type_id AS typeId, t.name AS typeName, t.name_th AS typeNameTh,
+              t.description AS typeDescription, p.description_linked AS descriptionLinked,
               p.usage_id AS usageId, u.name AS usageName,
               p.updated_at AS updatedAt
        FROM products p
@@ -6041,7 +6049,8 @@ export async function listAttributes(db: D1Database): Promise<{
   const qType = () =>
     db
       .prepare(
-        `SELECT id, name, name_th AS nameTh, name_en AS nameEn, image_key AS imageKey, usage_id AS usageId
+        `SELECT id, name, name_th AS nameTh, name_en AS nameEn, image_key AS imageKey, usage_id AS usageId,
+                description
            FROM product_types ORDER BY sort_order, name`,
       )
       .all<AttrOption>();
@@ -9388,6 +9397,7 @@ const worker = {
         productRef?: string;
         name?: string;
         description?: string;
+        descriptionLinked?: boolean;
         status?: string;
         shopeeListed?: boolean;
         lazadaListed?: boolean;
@@ -9459,6 +9469,7 @@ const worker = {
         productRef: body.productRef,
         name: body.name,
         description: body.description,
+        descriptionLinked: body.descriptionLinked,
         status: body.status,
         shopeeListed: body.shopeeListed,
         lazadaListed: body.lazadaListed,

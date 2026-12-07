@@ -80,6 +80,7 @@ describe("saveBody", () => {
       barcode: "DN-447220",
       name: "คอมเพรสเซอร์ DENSO 10S11C",
       description: "ของแท้",
+      descriptionLinked: true,
       status: "active",
       shopeeListed: true,
       lazadaListed: true,

@@ -67,6 +67,7 @@ export function blankForm(carry?: Carry | null): ProductForm {
     onShopee: false,
     onLazada: false,
     onThaimart: false,
+    descLinked: true,
   };
 }
 

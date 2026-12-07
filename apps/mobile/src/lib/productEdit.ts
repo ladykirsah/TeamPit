@@ -31,6 +31,11 @@ export interface ProductDetail {
     heightMm: number | null;
     brandName: string | null;
     typeName: string | null;
+    /** The type's Thai name, and its คำอธิบาย from ตั้งค่าอะไหล่ (7 Dec 2026); older servers send none. */
+    typeNameTh?: string | null;
+    typeDescription?: string | null;
+    /** 1 = ลิงก์อัตโนมัติ (the default), 0 = only the product's own text on AirPlus. */
+    descriptionLinked?: number;
     usageName: string | null;
     updatedAt: number | null;
   };
@@ -79,6 +84,8 @@ export interface ProductForm {
   onShopee: boolean;
   onLazada: boolean;
   onThaimart: boolean;
+  /** รายละเอียดสินค้า › ลิงก์อัตโนมัติ (owner, 7 Dec 2026): the type's text goes under the own text. */
+  descLinked: boolean;
 }
 
 /** Who may change what (packages/core staffAuth): sell prices and the two channels are the owner's. */
@@ -94,6 +101,7 @@ export interface SaveBody {
   barcode?: string;
   name: string;
   description: string | null;
+  descriptionLinked: boolean;
   status: string;
   shopeeListed: boolean;
   lazadaListed: boolean;
@@ -197,6 +205,7 @@ export function formFrom(d: ProductDetail): ProductForm {
     onShopee: d.product.shopeeListed === 1,
     onLazada: d.product.lazadaListed === 1,
     onThaimart: d.product.thaimartListed === 1,
+    descLinked: d.product.descriptionLinked !== 0,
   };
 }
 
@@ -242,6 +251,7 @@ export function saveBody(d: ProductDetail, f: ProductForm, rights: EditRights): 
     productRef: code,
     name: f.name.trim(),
     description: f.description.trim() || null,
+    descriptionLinked: f.descLinked,
     status: rights.channels ? nextStatus(d.product.status, f.onAirplus) : d.product.status,
     shopeeListed: rights.channels ? f.onShopee : d.product.shopeeListed === 1,
     lazadaListed: rights.channels ? f.onLazada : d.product.lazadaListed === 1,

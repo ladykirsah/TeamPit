@@ -32,6 +32,7 @@ import {
   StockSteppers,
   type Mode,
 } from "./ProductFields";
+import { AutoLinkSwitch, LinkedTypeNote } from "./DescriptionLink";
 import { SwitchRow } from "./parts";
 import type { ProductFormState } from "./useProductEdit";
 
@@ -76,7 +77,10 @@ export function DeskProductFields({
                   <CarRows edit={edit} />
                 </View>
               </Section>
-              <Section title={t({ th: "รายละเอียด", en: "Description" })}>
+              <Section
+                title={t({ th: "รายละเอียด", en: "Description" })}
+                right={<AutoLinkSwitch edit={edit} />}
+              >
                 <View style={styles.textGap}>
                   <TextBox
                     label={t({ th: "รายละเอียด", en: "Description" })}
@@ -84,6 +88,7 @@ export function DeskProductFields({
                     onChange={(description) => edit.set({ description })}
                     placeholder={t(HINTS[mode].text)}
                   />
+                  <LinkedTypeNote edit={edit} />
                 </View>
               </Section>
             </View>
