@@ -510,9 +510,11 @@ const styles = (c: Theme) =>
       fontSize: 12,
       lineHeight: 16,
       color: c.textMuted,
-      marginTop: 12,
+      // Groups apart, rows close (owner, 8 Dec 2026: "all gap seems to be equal, and does not
+      // really divide menu grouping from each other"): 24 above each group's name, 30px rows inside.
+      marginTop: 24,
       marginHorizontal: 10,
-      marginBottom: 2,
+      marginBottom: 4,
     },
     link: {
       flexDirection: "row",

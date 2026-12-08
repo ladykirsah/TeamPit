@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SIDE_PANEL_WIDTH, sheetPlacement } from "@/lib/frame";
-import { useLang, useTheme } from "../AppProviders";
+import { RaisedLayer, useLang, useTheme } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
 import { PHONE_MAX_WIDTH, RADIUS, SPACE, TYPE } from "../theme";
 import { ICON } from "./icons";
@@ -47,7 +47,16 @@ interface SheetProps {
  * The Orders pages' pop-up: rounded top, a pill to close on the left, the task named in the middle.
  * On a computer it opens as a panel on the right with the same header (computer guide, 4 Nov 2026).
  */
+/** A popup: its colours are one step up from the page in dark mode (RaisedLayer). */
 export function Sheet(props: SheetProps) {
+  return (
+    <RaisedLayer>
+      <SheetBody {...props} />
+    </RaisedLayer>
+  );
+}
+
+function SheetBody(props: SheetProps) {
   const { theme } = useTheme();
   const side = sheetPlacement(useWindowDimensions().width, PHONE_MAX_WIDTH) === "side";
   const { t } = useLang();

@@ -146,7 +146,8 @@ const styles = (c: Theme) =>
     section: {
       ...TYPE.footnote,
       color: c.textMuted,
-      marginTop: SPACE.l,
+      // Groups apart, rows close (owner, 8 Dec 2026): 28 above each group's name, 44pt rows inside.
+      marginTop: SPACE.xxl,
       marginHorizontal: SPACE.m,
       marginBottom: SPACE.xs,
     },
