@@ -89,6 +89,20 @@ export const DARK: Theme = {
 };
 
 /**
+ * A popup (Sheet) one step up from the page (owner, 8 Dec 2026: "the popup and black group does not
+ * look separate at all > make it clearly default background and popup"). Dark, as iOS lifts a
+ * sheet: page black, popup #1C1C1E, its boxes #2C2C2E. Light: popup #EDEDF0, white boxes.
+ */
+export function raised(theme: Theme, isDark: boolean): Theme {
+  if (isDark) {
+    return { ...theme, bg: "#1C1C1E", surface: "#2C2C2E", border: "#3A3A3C", codeBg: "#3A3A3C" };
+  }
+  // Light (owner: "re-check on the light mode too"): a darker grey popup so its white boxes stand
+  // out, over a page dimmed a little more.
+  return { ...theme, bg: "#EDEDF0", scrim: "rgba(0,0,0,0.40)" };
+}
+
+/**
  * A computer-size window when the page opened (web only): desktop sizes from the GGC guide
  * (owner, 7 Dec 2026). A phone keeps every size it had.
  */

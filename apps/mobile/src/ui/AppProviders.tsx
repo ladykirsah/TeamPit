@@ -8,7 +8,7 @@ import { currentStaff, signOut } from "@/lib/staffApi";
 import { migratePrefs, readPref, readToken, writePref, writeToken } from "./prefs";
 import { PREF } from "@/lib/prefNames";
 import { moveFromOldAddress } from "./oldAddressMove";
-import { DARK, LIGHT, PHONE_MAX_WIDTH, forScreen, type Theme } from "./theme";
+import { DARK, LIGHT, PHONE_MAX_WIDTH, forScreen, raised, type Theme } from "./theme";
 
 /**
  * The three things every screen reads: which language, which colours, and who is signed in.
@@ -92,6 +92,13 @@ function ThemeProvider({ children }: { children: ReactNode }) {
     () => ({ theme: forScreen(isDark ? DARK : LIGHT, wide), isDark, toggleTheme }),
     [isDark, wide, toggleTheme],
   );
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+/** Everything inside a popup takes the raised colours (theme.ts `raised`), so it stands off the page. */
+export function RaisedLayer({ children }: { children: ReactNode }) {
+  const base = useTheme();
+  const value = useMemo(() => ({ ...base, theme: raised(base.theme, base.isDark) }), [base]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

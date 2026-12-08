@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import {
   aboutExample,
@@ -24,6 +24,7 @@ import {
   type NameDraft,
 } from "@/lib/partsSetupPage";
 import { useLang, useTheme } from "../AppProviders";
+import { usePasteAsCopied } from "../usePasteAsCopied";
 import { BigButton } from "../BigButton";
 import { Group } from "../orders/parts";
 import { Sheet } from "../orders/Sheet";
@@ -93,6 +94,8 @@ function GrowingBox(props: {
 }) {
   const { theme } = useTheme();
   const [height, setHeight] = useState(0);
+  const box = useRef<ComponentRef<typeof TextInput>>(null);
+  usePasteAsCopied(box, props.value, props.onChange);
   return (
     <View
       style={[
@@ -102,6 +105,7 @@ function GrowingBox(props: {
       ]}
     >
       <TextInput
+        ref={box}
         value={props.value}
         onChangeText={props.onChange}
         onFocus={props.onFocus}
