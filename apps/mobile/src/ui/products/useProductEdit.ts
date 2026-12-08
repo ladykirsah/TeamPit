@@ -20,6 +20,7 @@ import {
   fetchProductDetail,
   imageProblem,
   saveProduct,
+  setImageOrder,
   uploadProductImage,
   type Attributes,
   type CarBrand,
@@ -27,6 +28,7 @@ import {
 } from "@/lib/productsApi";
 import { moveHold } from "@/lib/scanApi";
 import { useAuth } from "../AppProviders";
+import { moveItem, orderChanged } from "@/lib/photoOrder";
 import { photoPreview, pickPhoto } from "./pickPhoto";
 import { useRights } from "./useRights";
 
@@ -66,8 +68,10 @@ export function usePhotoPicks(showToast: (title: Phrase) => void) {
   };
 
   const removePhoto = (photoId: string) => setPhotos((all) => all.filter((p) => p.id !== photoId));
+  /** A picture dragged to another spot (as on Shopee Seller Centre, 8 Dec 2026). */
+  const movePhoto = (from: number, to: number) => setPhotos((all) => moveItem(all, from, to));
 
-  return { photos, setPhotos, addPhoto, removePhoto };
+  return { photos, setPhotos, addPhoto, removePhoto, movePhoto };
 }
 
 /**
@@ -95,7 +99,7 @@ export function useProductEdit(id: string) {
     setToastState({ title, detail });
     timer.current = setTimeout(() => setToastState(null), TOAST_MS);
   }, []);
-  const { photos, setPhotos, addPhoto, removePhoto } = usePhotoPicks(showToast);
+  const { photos, setPhotos, addPhoto, removePhoto, movePhoto } = usePhotoPicks(showToast);
 
   useEffect(() => {
     if (!token || !id) return;
@@ -141,8 +145,20 @@ export function useProductEdit(id: string) {
     for (const old of detail!.images) {
       if (!kept.has(old.id)) await deleteProductImage(fetch, API_BASE, token, productId, old.id);
     }
+    // Uploads land at the end; then the whole set is put in the order on screen.
+    const ids: string[] = [];
     for (const p of photos) {
-      if (p.kind === "new") await uploadProductImage(fetch, API_BASE, token, productId, p.blob);
+      if (p.kind === "new") {
+        ids.push((await uploadProductImage(fetch, API_BASE, token, productId, p.blob)).id);
+      } else ids.push(p.id);
+    }
+    const stored = [...detail!.images]
+      .filter((i) => kept.has(i.id))
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((i) => i.id);
+    const uploadsLast = [...stored, ...ids.filter((id) => !kept.has(id))];
+    if (orderChanged(uploadsLast, ids)) {
+      await setImageOrder(fetch, API_BASE, token, productId, ids);
     }
   };
 
@@ -201,6 +217,7 @@ export function useProductEdit(id: string) {
     photos,
     addPhoto,
     removePhoto,
+    movePhoto,
     failed,
     errors,
     codeOwner,
@@ -230,6 +247,7 @@ export type ProductFormState = Pick<
   | "photos"
   | "addPhoto"
   | "removePhoto"
+  | "movePhoto"
   | "errors"
   | "codeOwner"
   | "sheet"

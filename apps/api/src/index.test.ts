@@ -11363,6 +11363,151 @@ describe("DELETE /products/:id — a real delete, refused when there is history"
 // drives the dashboard's MANUAL "Update on Shopee" worklist and the Not-listed pill, so unlisting
 // here removes a product from that to-do list; pausing it on Shopee itself is still done by hand on
 // Shopee's own site.
+describe("PUT /products/:id/images/order — drag the pictures (8 Dec 2026)", () => {
+  const NOW = 1_800_000_000_000;
+
+  async function seed(role = "super_admin") {
+    const raw = migratedDb();
+    const db = asD1(raw);
+    raw
+      .prepare(
+        `INSERT INTO users (id,name,email,role,status,created_at)
+         VALUES ('u1','Somchai','s@shop.test',?,'active',?)`,
+      )
+      .run(role, NOW);
+    raw
+      .prepare(
+        `INSERT INTO products (id,name,status,created_at,image_key,weight_grams)
+         VALUES ('p1','Evaporator','active',?,'products/p1/a.jpg',0)`,
+      )
+      .run(NOW);
+    for (const [id, i] of [
+      ["a", 0],
+      ["b", 1],
+      ["c", 2],
+    ] as const) {
+      raw
+        .prepare(
+          `INSERT INTO product_images (id,product_id,image_key,sort_order,is_cover,created_at)
+           VALUES (?,'p1',?,?,?,?)`,
+        )
+        .run(id, `products/p1/${id}.jpg`, i, i === 0 ? 1 : 0, NOW);
+    }
+    const { token } = await createStaffSession(db, "u1", NOW);
+    return { raw, env: { DB: db } as unknown as Env, token };
+  }
+
+  const put = (env: Env, token: string, ids: unknown) =>
+    worker.fetch!(
+      new Request("https://x/products/p1/images/order", {
+        method: "PUT",
+        headers: { "X-Staff-Session": token, "content-type": "application/json" },
+        body: JSON.stringify({ ids }),
+      }),
+      env,
+      ctx,
+    );
+
+  const order = (raw: DatabaseSync) =>
+    (
+      raw
+        .prepare(
+          `SELECT id, is_cover c FROM product_images WHERE product_id='p1' ORDER BY sort_order`,
+        )
+        .all() as { id: string; c: number }[]
+    ).map((r) => `${r.id}${r.c ? "*" : ""}`);
+
+  const cover = (raw: DatabaseSync) =>
+    (raw.prepare(`SELECT image_key k FROM products WHERE id='p1'`).get() as { k: string }).k;
+
+  it("c, a, b > saved in that order, c becomes the cover", async () => {
+    const { raw, env, token } = await seed();
+    expect((await put(env, token, ["c", "a", "b"])).status).toBe(200);
+    expect(order(raw)).toEqual(["c*", "a", "b"]);
+    expect(cover(raw)).toBe("products/p1/c.jpg");
+  });
+
+  it("a missing, extra or repeated picture > refused, nothing moves", async () => {
+    const { raw, env, token } = await seed();
+    expect((await put(env, token, ["c", "a"])).status).toBe(409);
+    expect((await put(env, token, ["c", "a", "b", "x"])).status).toBe(409);
+    expect((await put(env, token, ["c", "c", "a"])).status).toBe(409);
+    expect((await put(env, token, "c,a,b")).status).toBe(400);
+    expect(order(raw)).toEqual(["a*", "b", "c"]);
+  });
+
+  it("a mechanic is refused, like adding a picture", async () => {
+    const { raw, env, token } = await seed("mechanic");
+    expect((await put(env, token, ["c", "a", "b"])).status).toBe(403);
+    expect(order(raw)).toEqual(["a*", "b", "c"]);
+  });
+});
+
+describe("POST /products/:id/lazada|thaimart/list|unlist — the product page shortcut (8 Dec 2026)", () => {
+  const NOW = 1_800_000_000_000;
+
+  async function seed(role = "super_admin") {
+    const raw = migratedDb();
+    const db = asD1(raw);
+    raw
+      .prepare(
+        `INSERT INTO users (id,name,email,role,status,created_at)
+         VALUES ('u1','Somchai','s@shop.test',?,'active',?)`,
+      )
+      .run(role, NOW);
+    raw
+      .prepare(
+        `INSERT INTO products (id,name,status,created_at,shopee_listed,lazada_listed,thaimart_listed,weight_grams)
+         VALUES ('p1','Compressor','active',?,1,0,0,0)`,
+      )
+      .run(NOW);
+    const { token } = await createStaffSession(db, "u1", NOW);
+    return { raw, env: { DB: db } as unknown as Env, token };
+  }
+
+  const post = (env: Env, path: string, token: string) =>
+    worker.fetch!(
+      new Request(`https://x/products/p1/${path}`, {
+        method: "POST",
+        headers: { "X-Staff-Session": token },
+      }),
+      env,
+      ctx,
+    );
+
+  const flags = (raw: DatabaseSync) =>
+    raw
+      .prepare(
+        `SELECT shopee_listed s, lazada_listed l, thaimart_listed t FROM products WHERE id='p1'`,
+      )
+      .get();
+
+  it("lazada/list > sets only Lazada", async () => {
+    const { raw, env, token } = await seed();
+    expect((await post(env, "lazada/list", token)).status).toBe(200);
+    expect(flags(raw)).toEqual({ s: 1, l: 1, t: 0 });
+  });
+
+  it("thaimart/list then unlist > back off, the others untouched", async () => {
+    const { raw, env, token } = await seed();
+    await post(env, "thaimart/list", token);
+    expect(flags(raw)).toEqual({ s: 1, l: 0, t: 1 });
+    await post(env, "thaimart/unlist", token);
+    expect(flags(raw)).toEqual({ s: 1, l: 0, t: 0 });
+  });
+
+  it("an admin is refused, as with Shopee", async () => {
+    const { raw, env, token } = await seed("admin");
+    expect((await post(env, "lazada/list", token)).status).toBe(403);
+    expect(flags(raw)).toEqual({ s: 1, l: 0, t: 0 });
+  });
+
+  it("an unknown shop is not a route", async () => {
+    const { env, token } = await seed();
+    expect((await post(env, "ebay/list", token)).status).not.toBe(200);
+  });
+});
+
 describe("POST /products/:id/shopee/list|unlist — the Shopee listing flag", () => {
   const NOW = 1_800_000_000_000;
 
