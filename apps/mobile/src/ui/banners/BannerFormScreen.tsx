@@ -2,7 +2,6 @@ import { useLocalSearchParams } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -27,6 +26,7 @@ import { BANNER_RATIO, BannerPicture, PICTURE_ICON, PICTURE_RADIUS } from "./par
 import { useBannerForm, type BannerFormState } from "./useBannerForm";
 import { WhenSheet } from "./WhenSheet";
 import { APP_FONT_STYLE } from "@/ui/appFont";
+import { MenuModal } from "../motion";
 
 const ALBUM_ICON = "M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15 9.5h.01";
 const MENU_WIDTH = 250;
@@ -251,7 +251,7 @@ function PictureBox({ edit }: { edit: BannerFormState }) {
           </View>
         )}
       </View>
-      <Modal visible={!!at} transparent animationType="fade" onRequestClose={() => setAt(null)}>
+      <MenuModal visible={!!at} transparent onRequestClose={() => setAt(null)}>
         <Pressable
           style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.08)" }]}
           onPress={() => setAt(null)}
@@ -279,7 +279,7 @@ function PictureBox({ edit }: { edit: BannerFormState }) {
             />
           </View>
         )}
-      </Modal>
+      </MenuModal>
     </>
   );
 }

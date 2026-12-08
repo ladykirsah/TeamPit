@@ -2,7 +2,6 @@ import type { Phrase } from "@l-shopee/shared/lang";
 import { Fragment, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import {
   Image,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -24,6 +23,7 @@ import { Divider, Heading, Line } from "../products/parts";
 import { Segmented } from "../Segmented";
 import { SPACE, TYPE } from "../theme";
 import { APP_FONT_STYLE } from "@/ui/appFont";
+import { MenuModal } from "../motion";
 
 /**
  * The shop's round logo; with none yet, `badge` (shopBadge: DEN, AIR+, or a shop's own letters).
@@ -308,7 +308,7 @@ export function PhotoChoice(props: {
       <View ref={anchor} collapsable={false}>
         {props.children(open)}
       </View>
-      <Modal visible={!!at} transparent animationType="fade" onRequestClose={() => setAt(null)}>
+      <MenuModal visible={!!at} transparent onRequestClose={() => setAt(null)}>
         <Pressable
           style={[StyleSheet.absoluteFill, styles.dim]}
           onPress={() => setAt(null)}
@@ -342,7 +342,7 @@ export function PhotoChoice(props: {
             )}
           </View>
         )}
-      </Modal>
+      </MenuModal>
     </>
   );
 }

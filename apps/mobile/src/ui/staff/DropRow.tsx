@@ -1,11 +1,12 @@
 import { useRef, useState, type ComponentRef } from "react";
-import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useLang, useTheme } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
 import { ICON } from "../orders/icons";
 import { Line } from "../products/parts";
 import { SPACE, TYPE } from "../theme";
 import { Chevron } from "./parts";
+import { MenuModal } from "../motion";
 
 const MENU_WIDTH = 250;
 
@@ -48,7 +49,7 @@ export function DropRow<K extends string>(props: {
           </View>
         }
       />
-      <Modal visible={!!at} transparent animationType="fade" onRequestClose={() => setAt(null)}>
+      <MenuModal visible={!!at} transparent onRequestClose={() => setAt(null)}>
         <Pressable
           style={[StyleSheet.absoluteFill, styles.dim]}
           onPress={() => setAt(null)}
@@ -91,7 +92,7 @@ export function DropRow<K extends string>(props: {
             ))}
           </View>
         )}
-      </Modal>
+      </MenuModal>
     </View>
   );
 }

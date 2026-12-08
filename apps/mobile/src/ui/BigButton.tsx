@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { useTheme } from "./AppProviders";
 import { LineIcon } from "./LineIcon";
+import { PressScale } from "./motion";
 import { DESK, TYPE } from "./theme";
 
 interface BigButtonProps {
@@ -26,7 +27,7 @@ export function BigButton({ label, onPress, kind = "red", icon }: BigButtonProps
   };
   const ink = kind === "dark" ? "#FFFFFF" : light ? theme.onPrimary : theme.text;
   return (
-    <Pressable
+    <PressScale
       onPress={onPress}
       accessibilityRole="button"
       style={({ pressed }) => [
@@ -38,7 +39,7 @@ export function BigButton({ label, onPress, kind = "red", icon }: BigButtonProps
       <Text style={[styles.label, { color: ink }]} numberOfLines={1}>
         {label}
       </Text>
-    </Pressable>
+    </PressScale>
   );
 }
 

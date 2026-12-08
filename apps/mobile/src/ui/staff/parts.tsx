@@ -21,6 +21,7 @@ import { Divider, Line } from "../products/parts";
 import { SPACE, TYPE } from "../theme";
 import { saveImage } from "./saveImage";
 import { APP_FONT_STYLE } from "@/ui/appFont";
+import { PressScale } from "../motion";
 
 /** The ＋ menu's and the slip card's line icons (canvas v292), on the 24-unit grid. */
 export const STAFF_ICON = {
@@ -259,13 +260,13 @@ export function IconButton(props: { icon: string; label: string; onPress: () => 
 export function PillButton(props: { label: string; onPress: () => void }) {
   const { theme } = useTheme();
   return (
-    <Pressable
+    <PressScale
       onPress={props.onPress}
       accessibilityRole="button"
       style={[styles.pill, { backgroundColor: theme.hover }]}
     >
       <Text style={[TYPE.subhead, { color: theme.text }]}>{props.label}</Text>
-    </Pressable>
+    </PressScale>
   );
 }
 

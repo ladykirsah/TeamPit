@@ -8,10 +8,12 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SIDE_PANEL_WIDTH, sheetPlacement } from "@/lib/frame";
 import { useLang, useTheme } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
+import { PressScale, useSheetMotion } from "../motion";
 import { PHONE_MAX_WIDTH, RADIUS, SPACE, TYPE } from "../theme";
 import { ICON } from "./icons";
 
@@ -49,9 +51,13 @@ interface SheetProps {
  */
 export function Sheet(props: SheetProps) {
   const { theme } = useTheme();
-  const side = sheetPlacement(useWindowDimensions().width, PHONE_MAX_WIDTH) === "side";
+  const screen = useWindowDimensions();
+  const side = sheetPlacement(screen.width, PHONE_MAX_WIDTH) === "side";
   const { t } = useLang();
   const insets = useSafeAreaInsets();
+  // Up from below on a phone, in from the right on a computer; its own ways out play the way out.
+  const motion = useSheetMotion(side ? "right" : "bottom", side ? SIDE_PANEL_WIDTH : screen.height);
+  const close = () => motion.leave(props.onClose);
   // The widest pill, measured, so a long title can keep clear of both sides and stay centred.
   const [pillWidth, setPillWidth] = useState(0);
   const long = props.titleLines !== undefined;
@@ -62,25 +68,25 @@ export function Sheet(props: SheetProps) {
       }
     : undefined;
   return (
-    <Modal
-      visible
-      transparent
-      animationType={side ? "fade" : "slide"}
-      onRequestClose={props.onClose}
-    >
-      <View style={[styles.fill, side && styles.sideRow, { backgroundColor: theme.scrim }]}>
+    <Modal visible transparent animationType="none" onRequestClose={close}>
+      <View style={[styles.fill, side && styles.sideRow]}>
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: theme.scrim }, motion.scrimStyle]}
+        />
         <Pressable
           style={props.tall && !side ? styles.topGap : styles.fill}
-          onPress={props.onClose}
+          onPress={close}
           accessibilityRole="button"
           accessibilityLabel={t({ th: "ปิด", en: "Close" })}
         />
-        <View
+        <Animated.View
           style={[
             styles.sheet,
             props.tall && styles.fill,
             side && [styles.side, { width: SIDE_PANEL_WIDTH }],
             { backgroundColor: theme.bg, paddingBottom: insets.bottom + SPACE.xl },
+            motion.sheetStyle,
           ]}
           accessibilityViewIsModal
         >
@@ -88,8 +94,8 @@ export function Sheet(props: SheetProps) {
             {props.noPill ? (
               <View />
             ) : (
-              <Pressable
-                onPress={props.left?.onPress ?? props.onClose}
+              <PressScale
+                onPress={props.left?.onPress ?? close}
                 onLayout={measure}
                 accessibilityRole="button"
                 accessibilityLabel={props.left?.a11y}
@@ -101,7 +107,7 @@ export function Sheet(props: SheetProps) {
                 <Text style={[styles.pillText, { color: theme.text }]}>
                   {props.left?.label ?? props.closeLabel ?? t({ th: "ยกเลิก", en: "Cancel" })}
                 </Text>
-              </Pressable>
+              </PressScale>
             )}
             <View
               style={[
@@ -125,7 +131,7 @@ export function Sheet(props: SheetProps) {
               ) : null}
             </View>
             {props.right && !props.onDone && (
-              <Pressable
+              <PressScale
                 onPress={props.right.onPress}
                 onLayout={measure}
                 accessibilityRole="button"
@@ -135,10 +141,10 @@ export function Sheet(props: SheetProps) {
                 ]}
               >
                 <Text style={[styles.pillText, { color: theme.text }]}>{props.right.label}</Text>
-              </Pressable>
+              </PressScale>
             )}
             {props.onDone && (
-              <Pressable
+              <PressScale
                 onPress={props.onDone}
                 onLayout={measure}
                 accessibilityRole="button"
@@ -146,13 +152,13 @@ export function Sheet(props: SheetProps) {
                 style={[styles.done, { backgroundColor: theme.button }]}
               >
                 <LineIcon d={ICON.check} color={theme.onPrimary} size={20} strokeWidth={2.8} />
-              </Pressable>
+              </PressScale>
             )}
           </View>
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             {props.children}
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

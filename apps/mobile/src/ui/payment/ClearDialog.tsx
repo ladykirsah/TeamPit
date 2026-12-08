@@ -5,6 +5,8 @@ import { useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
 import { SPACE, TYPE } from "../theme";
 import type { PaymentPage } from "./usePaymentPage";
+import Animated from "react-native-reanimated";
+import { useDialogMotion } from "../motion";
 
 /**
  * ล้าง on a computer (DeskPayment board, 4 Nov 2026): a question in the middle of the screen — how
@@ -13,6 +15,8 @@ import type { PaymentPage } from "./usePaymentPage";
 export function ClearDialog({ page, onClose }: { page: PaymentPage; onClose: () => void }) {
   const { t } = useLang();
   const { theme } = useTheme();
+  // The box grows in on the gentle spring over a fading scrim (motion reference).
+  const motion = useDialogMotion();
   const sum = clearSummary(page.rows);
   const split = sum.byAccount.map((x) => `${x.label} ${formatBaht(x.satang)}`);
   const facts = [
@@ -21,15 +25,23 @@ export function ClearDialog({ page, onClose }: { page: PaymentPage; onClose: () 
     ...split,
   ].join(" · ");
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View style={[styles.fill, styles.center, { backgroundColor: theme.scrim }]}>
+    <Modal visible transparent animationType="none" onRequestClose={onClose}>
+      <View style={[styles.fill, styles.center]}>
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: theme.scrim }, motion.scrimStyle]}
+        />
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t({ th: "ปิด", en: "Close" })}
         />
-        <View accessibilityViewIsModal style={[styles.dialog, { backgroundColor: theme.surface }]}>
+        <Animated.View
+          accessibilityViewIsModal
+          onLayout={motion.onBoxLayout}
+          style={[styles.dialog, { backgroundColor: theme.surface }, motion.boxStyle]}
+        >
           <Text style={[TYPE.headline, { color: theme.text }]} accessibilityRole="header">
             {t({ th: "ล้างรายการที่ตรวจแล้ว", en: "Clear the checked list" })}
           </Text>
@@ -55,7 +67,7 @@ export function ClearDialog({ page, onClose }: { page: PaymentPage; onClose: () 
               <BigButton label={t({ th: "ยกเลิก", en: "Cancel" })} kind="grey" onPress={onClose} />
             </View>
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

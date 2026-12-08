@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { bandOverhang } from "@/lib/frame";
+import { RISE_SETTLED_MS } from "@/lib/motion";
 import type { ShopeeWorkItem } from "@/lib/homeApi";
 import {
   HOME_TILES,
@@ -28,6 +29,8 @@ import { DeskHome } from "./DeskHome";
 import { useHome } from "./useHome";
 import { useTodayMoney } from "./useTodayMoney";
 import { APP_FONT_STYLE } from "@/ui/appFont";
+import { PressScale, riseStyle } from "@/ui/motion";
+import { useReducedMotion } from "react-native-reanimated";
 import { useShopReach } from "@/ui/ShopReach";
 
 const TOAST_MS = 3500;
@@ -50,6 +53,9 @@ const tileColour = (tab: OrderTab, theme: Theme) =>
  * หน้าหลัก (canvas v331, owner OK 4 Nov 2026): what's waiting — the four Orders tabs that need
  * someone, and the products whose stock Shopee still needs to hear about. Sign-in lands here.
  */
+/** Pages whose frames already rose in this session. */
+const SEEN = new Set<string>();
+
 export function HomeScreen() {
   const auth = useAuth();
   const router = useRouter();
@@ -63,6 +69,14 @@ export function HomeScreen() {
   const showsToday = wide && seesMoney(role);
   const today = useTodayMoney(token, showsToday);
   const [toast, setToast] = useState<Phrase | null>(null);
+  // The to-do tiles rise in once, the first time Home shows this session (motion reference). It is
+  // marked only once the wave is over, so a second mount on the way in still plays it.
+  const [rise] = useState(() => !SEEN.has("home"));
+  useEffect(() => {
+    if (!rise) return;
+    const done = setTimeout(() => SEEN.add("home"), RISE_SETTLED_MS);
+    return () => clearTimeout(done);
+  }, [rise]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
 
@@ -108,6 +122,8 @@ export function HomeScreen() {
                 icon={TILE_ICON[tab]}
                 colour={tileColour(tab, theme)}
                 inCard={inCard}
+                rise={HOME_TILES.indexOf(tile)}
+                play={rise}
                 onPress={() => router.push(ordersTabRoute(tab) as never)}
               />
             );
@@ -141,6 +157,8 @@ export function HomeScreen() {
             count={home.counts?.[tile.tab] ?? null}
             icon={TILE_ICON[tile.tab]}
             colour={tileColour(tile.tab, theme)}
+            rise={HOME_TILES.indexOf(tile)}
+            play={rise}
             onPress={() => router.push(ordersTabRoute(tile.tab) as never)}
           />
         ))}
@@ -173,18 +191,23 @@ function Tile(props: {
   colour: string;
   /** Inside a computer card: a soft grey tile, no line of its own (DeskHome board). */
   inCard?: boolean;
+  /** Its place in the row, for the rise-in wave, and whether the wave plays (first visit). */
+  rise: number;
+  play: boolean;
   onPress: () => void;
 }) {
   const { theme } = useTheme();
+  const reduced = useReducedMotion();
+  const enter = riseStyle(props.rise, props.play, reduced);
   const idle = props.count == null || props.count === 0;
   if (props.inCard)
     // Computer card: the GGC guide's small summary frame (white, hairline, icon + label over number).
     return (
-      <Pressable
+      <PressScale
         onPress={props.onPress}
         accessibilityRole="button"
         accessibilityLabel={`${props.label} ${props.count ?? "—"}`}
-        style={[styles.frame, { backgroundColor: theme.surface, borderColor: theme.border }]}
+        style={[styles.frame, { backgroundColor: theme.surface, borderColor: theme.border }, enter]}
       >
         <View style={[styles.frameDot, { backgroundColor: idle ? theme.textFaint : props.colour }]}>
           <LineIcon d={props.icon} color="#FFFFFF" size={14} strokeWidth={2.4} />
@@ -195,10 +218,10 @@ function Tile(props: {
           </Text>
           <Text style={[styles.frameCount, { color: theme.text }]}>{props.count ?? "—"}</Text>
         </View>
-      </Pressable>
+      </PressScale>
     );
   return (
-    <Pressable
+    <PressScale
       onPress={props.onPress}
       accessibilityRole="button"
       accessibilityLabel={`${props.label} ${props.count ?? "—"}`}
@@ -211,6 +234,7 @@ function Tile(props: {
               borderWidth: theme.cardLine,
               borderColor: theme.border,
             },
+        enter,
       ]}
     >
       <View style={styles.tileTop}>
@@ -224,7 +248,7 @@ function Tile(props: {
       <Text style={[TYPE.subhead, { color: theme.text }]} numberOfLines={1}>
         {props.label}
       </Text>
-    </Pressable>
+    </PressScale>
   );
 }
 
