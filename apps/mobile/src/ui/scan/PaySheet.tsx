@@ -1,5 +1,5 @@
 import type { Phrase } from "@l-shopee/shared/lang";
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { billLineName } from "@/lib/billName";
 import { API_BASE } from "@/lib/config";
@@ -21,6 +21,7 @@ import { NoticeCard } from "./ScanCards";
 import type { PaySheet as Sheet, PayWay } from "./useScanSession";
 import { SizedCodeCopy } from "../CodeCopy";
 import { APP_FONT_STYLE } from "@/ui/appFont";
+import { MenuModal } from "../motion";
 
 const CHECK = "M5 12.5l4.5 4.5L19 7.5";
 const BUTTON_BOTTOM = 34;
@@ -71,7 +72,7 @@ export function PaySheet(props: PaySheetProps) {
       ? t({ th: "จ่ายเงิน", en: "Pay" })
       : t({ th: "ออกบิล", en: "Issue bill" });
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={props.onClose}>
+    <MenuModal visible transparent onRequestClose={props.onClose}>
       <View style={[styles.fill, { backgroundColor: theme.scrim }]}>
         <View
           accessibilityViewIsModal
@@ -119,7 +120,7 @@ export function PaySheet(props: PaySheetProps) {
           )}
         </View>
       </View>
-    </Modal>
+    </MenuModal>
   );
 }
 

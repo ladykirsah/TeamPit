@@ -2,6 +2,7 @@ import { useRef, type ComponentRef } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLang, useTheme } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
+import { PressScale, ToastDrop } from "../motion";
 import type { ChromeToast, HeaderButton, SearchBar } from "../ScreenChrome";
 import { SPACE, TYPE } from "../theme";
 import { APP_FONT_STYLE } from "@/ui/appFont";
@@ -26,13 +27,13 @@ export function WideButton({ button }: { button: HeaderButton }) {
     node.measureInWindow((x, y, width, height) => button.onPress({ x, y, width, height }));
   };
   return (
-    <Pressable
+    <PressScale
       ref={self}
       onPress={press}
       accessibilityRole="button"
       accessibilityLabel={count > 0 ? `${button.label} ${count}` : button.label}
       style={(state) => {
-        const lit = (state as { hovered?: boolean }).hovered || state.pressed;
+        const lit = state.hovered || state.pressed;
         return [
           styles.button,
           button.main
@@ -56,7 +57,7 @@ export function WideButton({ button }: { button: HeaderButton }) {
           <Text style={[styles.badgeText, { color: theme.bg }]}>{count}</Text>
         </View>
       )}
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -67,10 +68,12 @@ export function WideButton({ button }: { button: HeaderButton }) {
 export function WideToast({ toast }: { toast: ChromeToast }) {
   return (
     <View style={styles.toastRow} pointerEvents="none">
-      <View style={styles.toast} accessibilityRole="alert" accessibilityLiveRegion="polite">
-        <Text style={styles.toastTitle}>{toast.title}</Text>
-        {toast.detail ? <Text style={styles.toastDetail}>{toast.detail}</Text> : null}
-      </View>
+      <ToastDrop key={`${toast.title}|${toast.detail ?? ""}`}>
+        <View style={styles.toast} accessibilityRole="alert" accessibilityLiveRegion="polite">
+          <Text style={styles.toastTitle}>{toast.title}</Text>
+          {toast.detail ? <Text style={styles.toastDetail}>{toast.detail}</Text> : null}
+        </View>
+      </ToastDrop>
     </View>
   );
 }

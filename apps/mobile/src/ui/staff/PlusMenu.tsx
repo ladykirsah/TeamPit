@@ -1,10 +1,11 @@
-import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useLang, useTheme } from "../AppProviders";
 import { useWide } from "../desk/useWide";
 import { LineIcon } from "../LineIcon";
 import type { Anchor } from "../ScreenChrome";
 import { SPACE, TYPE } from "../theme";
 import { STAFF_ICON } from "./parts";
+import { MenuModal } from "../motion";
 
 export type PlusChoice = "add" | "dayOff" | "salary" | "advance";
 
@@ -46,7 +47,7 @@ export function PlusMenu(props: {
     </Pressable>
   );
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={props.onClose}>
+    <MenuModal visible transparent onRequestClose={props.onClose}>
       <Pressable
         style={[StyleSheet.absoluteFill, styles.dim]}
         onPress={props.onClose}
@@ -73,7 +74,7 @@ export function PlusMenu(props: {
           false,
         )}
       </View>
-    </Modal>
+    </MenuModal>
   );
 }
 

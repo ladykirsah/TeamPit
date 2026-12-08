@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentRef } from "react";
-import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { listSubtitle, PRODUCT_SORTS, PRODUCT_TABS, sortLabel } from "@/lib/productList";
 import { useLang, useTheme } from "../AppProviders";
 import { Empty } from "../customers/parts";
@@ -15,6 +15,7 @@ import { ProductCard } from "./ProductCard";
 import { ProductsTable } from "./ProductsTable";
 import { StockPriceSheet } from "./StockPriceSheet";
 import { useProductList, type ProductList } from "./useProductList";
+import { MenuModal } from "../motion";
 
 /**
  * สินค้า (the owner asked to build the drawing, canvas v194, 31 Oct 2026): count tabs, one search
@@ -252,7 +253,7 @@ function SortMenu({ list, pill }: { list: ProductList; pill?: boolean }) {
           <RoundTool icon={SORT_ICON} label={t({ th: "เรียงตาม", en: "Sort" })} onPress={open} />
         )}
       </View>
-      <Modal visible={!!at} transparent animationType="fade" onRequestClose={() => setAt(null)}>
+      <MenuModal visible={!!at} transparent onRequestClose={() => setAt(null)}>
         <Pressable
           style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.08)" }]}
           onPress={() => setAt(null)}
@@ -295,7 +296,7 @@ function SortMenu({ list, pill }: { list: ProductList; pill?: boolean }) {
             ))}
           </View>
         )}
-      </Modal>
+      </MenuModal>
     </>
   );
 }

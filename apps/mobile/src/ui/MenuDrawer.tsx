@@ -1,4 +1,4 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { initials } from "@/lib/initials";
 import { drawerFor } from "@/lib/menuDrawer";
@@ -10,6 +10,7 @@ import { PAGE_ICONS } from "./tabIcons";
 import { RADIUS, SPACE, TYPE, type Theme } from "./theme";
 import { APP_FONT_STYLE } from "@/ui/appFont";
 import { useShopReach } from "./ShopReach";
+import { MenuModal } from "./motion";
 
 const CHEVRON = "M9 6l6 6-6 6";
 const DRAWER_WIDTH = 300;
@@ -37,7 +38,7 @@ export function MenuDrawer(props: {
   const menu = drawerFor(staff.role, props.path, reach);
 
   return (
-    <Modal visible={props.open} transparent animationType="fade" onRequestClose={props.onClose}>
+    <MenuModal visible={props.open} transparent onRequestClose={props.onClose}>
       <View style={s.screen}>
         <View style={[s.drawer, { paddingTop: insets.top }]}>
           <ScrollView
@@ -91,7 +92,7 @@ export function MenuDrawer(props: {
           accessibilityLabel={t({ th: "ปิดเมนู", en: "Close menu" })}
         />
       </View>
-    </Modal>
+    </MenuModal>
   );
 }
 

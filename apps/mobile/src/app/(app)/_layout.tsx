@@ -6,6 +6,7 @@ import { useAuth, useTheme } from "@/ui/AppProviders";
 import { PosSessionProvider } from "@/ui/pos/PosSessionProvider";
 import { ScanSessionProvider } from "@/ui/scan/ScanSessionProvider";
 import { ShopReachProvider, useShopReach } from "@/ui/ShopReach";
+import { PageRise } from "@/ui/motion";
 import { Shell } from "@/ui/Shell";
 
 /**
@@ -57,7 +58,10 @@ function GuardedShell(props: { role: Parameters<typeof pageClosed>[0]; path: str
   const closed = pageClosed(props.role, props.path, useShopReach());
   return (
     <Shell closed={closed}>
-      <Slot />
+      {/* Each new page rises in (motion reference); the key replays it per address. */}
+      <PageRise key={props.path}>
+        <Slot />
+      </PageRise>
     </Shell>
   );
 }

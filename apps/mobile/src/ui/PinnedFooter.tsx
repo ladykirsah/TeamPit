@@ -8,6 +8,7 @@ import {
 } from "@/lib/frame";
 import { useTheme } from "./AppProviders";
 import { BigButton } from "./BigButton";
+import { ToastDrop } from "./motion";
 import { PHONE_PAGE_SCROLLS, PINNED_TO_SCREEN } from "./pageScroll";
 import type { Chrome } from "./ScreenChrome";
 import { Segmented } from "./Segmented";
@@ -60,12 +61,14 @@ export function PinnedFooter({ chrome, bottom }: PinnedFooterProps) {
       </View>
       <View style={[styles.stack, PINNED_TO_SCREEN, { bottom }]} pointerEvents="box-none">
         {chrome.toast && (
-          <View style={styles.toast} accessibilityRole="alert" accessibilityLiveRegion="polite">
-            <Text style={styles.toastTitle}>{chrome.toast.title}</Text>
-            {chrome.toast.detail ? (
-              <Text style={styles.toastDetail}>{chrome.toast.detail}</Text>
-            ) : null}
-          </View>
+          <ToastDrop key={`${chrome.toast.title}|${chrome.toast.detail ?? ""}`}>
+            <View style={styles.toast} accessibilityRole="alert" accessibilityLiveRegion="polite">
+              <Text style={styles.toastTitle}>{chrome.toast.title}</Text>
+              {chrome.toast.detail ? (
+                <Text style={styles.toastDetail}>{chrome.toast.detail}</Text>
+              ) : null}
+            </View>
+          </ToastDrop>
         )}
         {chrome.choice && (
           <View style={[styles.choice, { backgroundColor: theme.bg }]}>

@@ -1,10 +1,11 @@
 import type { Phrase } from "@l-shopee/shared/lang";
 import { useRef, useState, type ComponentRef } from "react";
-import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useLang, useTheme } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
 import { SPACE, TYPE } from "../theme";
 import { ICON } from "./icons";
+import { MenuModal } from "../motion";
 
 const DOWN = "M7 10l5 5 5-5";
 const MENU_WIDTH = 250;
@@ -59,7 +60,7 @@ export function MenuButton<K extends string>(props: MenuButtonProps<K>) {
           <LineIcon d={DOWN} color={fg} size={12} strokeWidth={2.6} />
         </Pressable>
       </View>
-      <Modal visible={!!at} transparent animationType="fade" onRequestClose={() => setAt(null)}>
+      <MenuModal visible={!!at} transparent onRequestClose={() => setAt(null)}>
         <Pressable
           style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.08)" }]}
           onPress={() => setAt(null)}
@@ -102,7 +103,7 @@ export function MenuButton<K extends string>(props: MenuButtonProps<K>) {
             ))}
           </View>
         )}
-      </Modal>
+      </MenuModal>
     </>
   );
 }

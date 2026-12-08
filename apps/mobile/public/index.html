@@ -41,6 +41,34 @@
         unicode-range: U+0E00-0E7F;
       }
     </style>
+    <style id="motion">
+      /*
+        Colour on hover and press fades in 120 ms (motion reference, 8 Dec 2026), never the focus
+        ring, a shadow or a filter. Reduced motion: still 120 ms, linear.
+      */
+      [role="button"],
+      [role="link"],
+      [role="tab"],
+      [role="radio"],
+      [role="menuitem"],
+      [role="checkbox"],
+      [role="switch"] {
+        transition-property: background-color, border-color, color;
+        transition-duration: 120ms;
+        transition-timing-function: cubic-bezier(0.05, 0.7, 0.1, 1);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [role="button"],
+        [role="link"],
+        [role="tab"],
+        [role="radio"],
+        [role="menuitem"],
+        [role="checkbox"],
+        [role="switch"] {
+          transition-timing-function: linear;
+        }
+      }
+    </style>
     <style id="expo-reset">
       /* Expo's reset: a full-height page that does not scroll, the frame scrolling inside it. */
       html,

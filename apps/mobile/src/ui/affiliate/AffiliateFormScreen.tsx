@@ -3,7 +3,6 @@ import { useLocalSearchParams } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -24,6 +23,7 @@ import { RADIUS, SPACE, TYPE } from "../theme";
 import { CategorySheet } from "./CategorySheet";
 import { CAMERA_ICON, CardPhoto } from "./parts";
 import { useAffiliateForm, type AffiliateFormState } from "./useAffiliateForm";
+import { MenuModal } from "../motion";
 
 const ALBUM_ICON = "M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15 9.5h.01";
 const MENU_WIDTH = 250;
@@ -229,7 +229,7 @@ function PhotoBox({ edit }: { edit: AffiliateFormState }) {
           </Pressable>
         )}
       </View>
-      <Modal visible={!!at} transparent animationType="fade" onRequestClose={() => setAt(null)}>
+      <MenuModal visible={!!at} transparent onRequestClose={() => setAt(null)}>
         <Pressable
           style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.08)" }]}
           onPress={() => setAt(null)}
@@ -257,7 +257,7 @@ function PhotoBox({ edit }: { edit: AffiliateFormState }) {
             />
           </View>
         )}
-      </Modal>
+      </MenuModal>
     </>
   );
 }

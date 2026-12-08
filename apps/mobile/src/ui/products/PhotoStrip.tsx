@@ -1,7 +1,6 @@
 import { useRef, useState, type ComponentRef } from "react";
 import {
   Image,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,6 +15,7 @@ import { LineIcon } from "../LineIcon";
 import { ICON } from "../orders/icons";
 import { SPACE, TYPE } from "../theme";
 import type { EditPhoto, ProductFormState } from "./useProductEdit";
+import { MenuModal } from "../motion";
 
 const TILE = 74;
 /** The computer's small photos, under the big one (DeskProductPage board 10b, A2). */
@@ -95,7 +95,7 @@ export function PhotoMenu(props: {
   const { theme } = useTheme();
   const { at } = props;
   return (
-    <Modal visible={!!at} transparent animationType="fade" onRequestClose={props.onClose}>
+    <MenuModal visible={!!at} transparent onRequestClose={props.onClose}>
       <Pressable
         style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.08)" }]}
         onPress={props.onClose}
@@ -123,7 +123,7 @@ export function PhotoMenu(props: {
           />
         </View>
       )}
-    </Modal>
+    </MenuModal>
   );
 }
 
