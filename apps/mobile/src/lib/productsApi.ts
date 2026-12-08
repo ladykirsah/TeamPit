@@ -176,6 +176,29 @@ export async function deleteProduct(
   return "deleted";
 }
 
+/** A ขายออนไลน์ switch: AirPlus is the product's status, the other three a flag each. */
+export type OnlineShop = "airplus" | "shopee" | "lazada" | "thaimart";
+
+/**
+ * One ขายออนไลน์ switch, saved on its own from the product page (owner 8 Dec 2026): AirPlus goes
+ * through pause/resume, the marketplaces through their list/unlist flag. The owner's only.
+ */
+export async function setOnline(
+  fetchFn: FetchFn,
+  base: string,
+  token: string,
+  id: string,
+  shop: OnlineShop,
+  on: boolean,
+): Promise<void> {
+  const path = shop === "airplus" ? (on ? "resume" : "pause") : `${shop}/${on ? "list" : "unlist"}`;
+  const res = await fetchFn(`${productUrl(base, id)}/${path}`, {
+    method: "POST",
+    headers: session(token),
+  });
+  if (!res.ok) throw await failure(res, "Not saved");
+}
+
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
@@ -203,6 +226,22 @@ export async function uploadProductImage(
   if (!res.ok) throw await failure(res, "Photo was not saved");
   const made = (await res.json()) as { id: string; imageKey: string };
   return { id: made.id, imageKey: made.imageKey };
+}
+
+/** The product's pictures in this order, the first the main one (drag to reorder, 8 Dec 2026). */
+export async function setImageOrder(
+  fetchFn: FetchFn,
+  base: string,
+  token: string,
+  productId: string,
+  ids: readonly string[],
+): Promise<void> {
+  const res = await fetchFn(`${productUrl(base, productId)}/images/order`, {
+    method: "PUT",
+    headers: { ...session(token), "content-type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+  if (!res.ok) throw await failure(res, "Photo order was not saved");
 }
 
 export async function deleteProductImage(

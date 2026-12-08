@@ -4,7 +4,13 @@ import { useCallback, useRef, useState } from "react";
 import { API_BASE } from "@/lib/config";
 import type { ProductDetail } from "@/lib/productEdit";
 import { nameLabel } from "@/lib/productPickers";
-import { fetchAttributes, fetchProductDetail, type Attributes } from "@/lib/productsApi";
+import {
+  fetchAttributes,
+  fetchProductDetail,
+  setOnline,
+  type Attributes,
+  type OnlineShop,
+} from "@/lib/productsApi";
 import { fetchShopeeFees, NO_FEES, totalBp } from "@/lib/shopeeFees";
 import { useAuth, useLang } from "../AppProviders";
 import { useRights } from "./useRights";
@@ -69,10 +75,37 @@ export function useProductPage(id: string) {
     showToast({ th: `คัดลอก ${code} แล้ว`, en: `${code} copied` });
   };
 
+  /**
+   * A ขายออนไลน์ switch tapped on the page itself (owner 8 Dec 2026: "adjustable in both of view
+   * and edit mode as shortcut"): it flips at once and saves; a refusal puts it back and says so.
+   */
+  const toggleOnline = async (shop: OnlineShop, on: boolean) => {
+    if (!detail) return;
+    const before = detail;
+    const p = before.product;
+    const flag = on ? 1 : 0;
+    const product =
+      shop === "airplus"
+        ? { ...p, status: on ? "active" : p.status === "active" ? "paused" : p.status }
+        : shop === "shopee"
+          ? { ...p, shopeeListed: flag }
+          : shop === "lazada"
+            ? { ...p, lazadaListed: flag }
+            : { ...p, thaimartListed: flag };
+    setDetail({ ...before, product });
+    try {
+      await setOnline(fetch, API_BASE, token, p.id, shop, on);
+    } catch {
+      setDetail(before);
+      showToast({ th: "บันทึกไม่ได้ ลองอีกครั้ง", en: "Not saved, try again" });
+    }
+  };
+
   return {
     token,
     rights,
     detail,
+    toggleOnline,
     shopeeFeeBp,
     otherFeeBp,
     problem,

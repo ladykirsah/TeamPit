@@ -2321,6 +2321,35 @@ export async function storeGalleryImage(
   return { id: imageId, imageKey: key, url: `/img/${key}`, isCover };
 }
 
+/**
+ * Put a product's gallery in the order given (owner 8 Dec 2026: drag the pictures as on Shopee
+ * Seller Centre). `ids` must be exactly the product's images, each once; the first is the cover.
+ */
+export async function setGalleryOrder(
+  db: D1Database,
+  productId: string,
+  ids: readonly string[],
+): Promise<boolean> {
+  const { results } = await db
+    .prepare("SELECT id FROM product_images WHERE product_id = ?")
+    .bind(productId)
+    .all<{ id: string }>();
+  const have = new Set(results.map((r) => r.id));
+  if (ids.length !== have.size || new Set(ids).size !== ids.length) return false;
+  if (!ids.every((id) => have.has(id))) return false;
+  await db.batch(
+    ids.map((id, i) =>
+      db
+        .prepare(
+          "UPDATE product_images SET sort_order = ?, is_cover = ? WHERE id = ? AND product_id = ?",
+        )
+        .bind(i, i === 0 ? 1 : 0, id, productId),
+    ),
+  );
+  await syncCoverImage(db, productId);
+  return true;
+}
+
 /** Remove a gallery image, delete its R2 object, and re-sync the cover. */
 export async function deleteGalleryImage(
   db: D1Database,
@@ -9595,7 +9624,11 @@ const worker = {
     // "Update on Shopee" worklist and the Not-listed pill, so unlisting removes a product from that
     // to-do list. Pausing it on Shopee itself is still done by hand on Shopee's own site — do not
     // let this route's name suggest otherwise.
-    const shopeeListMatch = url.pathname.match(/^\/products\/([^/]+)\/shopee\/(list|unlist)$/);
+    // Shopee, Lazada and ThaiMart each have one flag; the product page's ขายออนไลน์ switches use
+    // these as one-tap shortcuts (owner 8 Dec 2026), AirPlus uses pause/resume below.
+    const shopeeListMatch = url.pathname.match(
+      /^\/products\/([^/]+)\/(shopee|lazada|thaimart)\/(list|unlist)$/,
+    );
     if (shopeeListMatch && request.method === "POST") {
       const actor = await requireStaff(request, env);
       if (actor instanceof Response) return actor;
@@ -9603,11 +9636,13 @@ const worker = {
       if (!canDeleteProduct(actor.role)) {
         return json({ error: "forbidden", reason: "super_admin_only" }, 403);
       }
-      const listing = shopeeListMatch[2] === "list";
-      await env.DB.prepare("UPDATE products SET shopee_listed = ? WHERE id = ?")
+      const shop = shopeeListMatch[2] as "shopee" | "lazada" | "thaimart";
+      const listing = shopeeListMatch[3] === "list";
+      // The column comes from the fixed list in the route above, never from free text.
+      await env.DB.prepare(`UPDATE products SET ${shop}_listed = ? WHERE id = ?`)
         .bind(listing ? 1 : 0, shopeeListMatch[1]!)
         .run();
-      return json({ ok: true, shopeeListed: listing });
+      return json({ ok: true, [`${shop}Listed`]: listing });
     }
 
     // Pause / resume — "not live", and reversible. The counterpart to DELETE below: this keeps
@@ -9719,6 +9754,19 @@ const worker = {
     if (group && group[2] && request.method === "DELETE") {
       const out = await removeFromGroup(env.DB, group[1]!, group[2]);
       return out.ok ? json({ ok: true }) : choiceRefusal(out.reason);
+    }
+
+    const galleryOrder = url.pathname.match(/^\/products\/([^/]+)\/images\/order$/);
+    if (galleryOrder && request.method === "PUT") {
+      const body = await readJson<{ ids?: unknown }>(request);
+      const ids = Array.isArray(body?.ids) ? body.ids.filter((x) => typeof x === "string") : null;
+      if (!ids || ids.length !== (body!.ids as unknown[]).length) {
+        return json({ error: "ids must be a list of picture ids" }, 400);
+      }
+      if (!(await setGalleryOrder(env.DB, galleryOrder[1]!, ids))) {
+        return json({ error: "ids must be exactly this product's pictures" }, 409);
+      }
+      return json({ ok: true });
     }
 
     const galleryItem = url.pathname.match(/^\/products\/([^/]+)\/images\/([^/]+)$/);

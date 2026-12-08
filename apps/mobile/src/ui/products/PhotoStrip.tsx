@@ -1,6 +1,7 @@
 import { useRef, useState, type ComponentRef } from "react";
 import {
   Image,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +10,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { API_BASE } from "@/lib/config";
+import { slotAt, type Slot } from "@/lib/photoOrder";
 import { leadAndRest } from "@/lib/productPage";
 import { useLang, useTheme } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
@@ -31,6 +33,7 @@ const ALBUM_ICON = "M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15 9.5h.01";
  * under it; with no photo yet, that big square is เพิ่มรูป.
  */
 export function PhotoStrip({ edit, lead }: { edit: ProductFormState; lead?: number }) {
+  const { theme } = useTheme();
   const { width } = useWindowDimensions();
   const anchor = useRef<ComponentRef<typeof View>>(null);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
@@ -42,15 +45,65 @@ export function PhotoStrip({ edit, lead }: { edit: ProductFormState; lead?: numb
     setAt(null);
     edit.addPhoto(source);
   };
+  // Drag a picture to another spot, as on Shopee Seller Centre (owner 8 Dec 2026). The computer
+  // drags straight away; the phone holds a picture first, so the row still scrolls with a swipe.
+  const views = useRef<(ComponentRef<typeof View> | null)[]>([]);
+  const slots = useRef<(Slot | null)[]>([]);
+  const measure = () =>
+    views.current.forEach((v, i) =>
+      v?.measureInWindow((x, y, w, h) => {
+        slots.current[i] = { x, y, width: w, height: h };
+      }),
+    );
+  const held = useRef({ at: -1, over: -1, x0: 0, y0: 0 });
+  const [drag, setDrag] = useState<{ at: number; over: number; x: number; y: number } | null>(null);
+  const startDrag = (at: number, x0: number, y0: number) => {
+    held.current = { at, over: at, x0, y0 };
+    setDrag({ at, over: at, x: 0, y: 0 });
+    measure();
+  };
+  // The held picture follows the pointer; the spot it would land on is outlined. It moves there
+  // when let go (the computer's big first picture sits apart from the small ones).
+  const moveDrag = (dx: number, dy: number) => {
+    const h = held.current;
+    if (h.at < 0) return;
+    const over = slotAt(slots.current.slice(0, edit.photos.length), h.x0 + dx, h.y0 + dy);
+    if (over >= 0) h.over = over;
+    setDrag({ at: h.at, over: h.over, x: dx, y: dy });
+  };
+  const endDrag = () => {
+    const h = held.current;
+    if (h.at >= 0 && h.over >= 0 && h.over !== h.at) edit.movePhoto(h.at, h.over);
+    held.current = { at: -1, over: -1, x0: 0, y0: 0 };
+    setDrag(null);
+  };
   const tile = (photo: EditPhoto, index: number, size: number) => (
-    <Tile
+    <View
       key={photo.id}
-      photo={photo}
-      index={index}
-      size={size}
-      inside={!!lead}
-      onRemove={() => edit.removePhoto(photo.id)}
-    />
+      ref={(v) => {
+        views.current[index] = v;
+      }}
+      collapsable={false}
+      onLayout={measure}
+      style={drag?.at === index ? styles.lifted : null}
+    >
+      {drag && drag.over === index && drag.at !== index && (
+        <View pointerEvents="none" style={[styles.dropSpot, { borderColor: theme.primary }]} />
+      )}
+      <Tile
+        photo={photo}
+        index={index}
+        size={size}
+        inside={!!lead}
+        holdFirst={!lead}
+        count={edit.photos.length}
+        offset={drag?.at === index ? drag : null}
+        onRemove={() => edit.removePhoto(photo.id)}
+        onDragStart={(x0, y0) => startDrag(index, x0, y0)}
+        onDragMove={moveDrag}
+        onDragEnd={endDrag}
+      />
+    </View>
   );
   const add = (size: number) => (
     <View ref={anchor} collapsable={false}>
@@ -73,6 +126,7 @@ export function PhotoStrip({ edit, lead }: { edit: ProductFormState; lead?: numb
       ) : (
         <ScrollView
           horizontal
+          scrollEnabled={!drag}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.strip}
         >
@@ -139,11 +193,41 @@ function Tile(props: {
   index: number;
   size: number;
   inside: boolean;
+  /** The phone: hold the picture a moment before it moves. */
+  holdFirst: boolean;
+  count: number;
+  /** Where the held picture is drawn, from its spot (null when it is not held). */
+  offset: { x: number; y: number } | null;
   onRemove: () => void;
+  onDragStart: (x0: number, y0: number) => void;
+  onDragMove: (dx: number, dy: number) => void;
+  onDragEnd: () => void;
 }) {
   const { t } = useLang();
   const { theme } = useTheme();
   const { photo, index, size } = props;
+  const latest = useRef(props);
+  latest.current = props;
+  const armed = useRef(false);
+  const [responder] = useState(() =>
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_e, g) =>
+        latest.current.count > 1 &&
+        (!latest.current.holdFirst || armed.current) &&
+        Math.abs(g.dx) + Math.abs(g.dy) > 4,
+      onPanResponderGrant: (_e, g) => latest.current.onDragStart(g.x0, g.y0),
+      onPanResponderMove: (_e, g) => latest.current.onDragMove(g.dx, g.dy),
+      onPanResponderRelease: () => {
+        armed.current = false;
+        latest.current.onDragEnd();
+      },
+      onPanResponderTerminate: () => {
+        armed.current = false;
+        latest.current.onDragEnd();
+      },
+      onPanResponderTerminationRequest: () => false,
+    }),
+  );
   const big = size > SMALL_TILE * 2;
   const chip = {
     backgroundColor: theme.surface,
@@ -151,8 +235,44 @@ function Tile(props: {
     borderColor: theme.border,
   };
   return (
-    <View style={{ width: size, height: size }}>
+    <View
+      {...responder.panHandlers}
+      style={[
+        { width: size, height: size },
+        // No text selection while holding: the browser would end the drag (found on the phone).
+        props.count > 1 &&
+          ({ cursor: props.offset ? "grabbing" : "grab", userSelect: "none" } as object),
+        props.offset && {
+          transform: [
+            { translateX: props.offset.x },
+            { translateY: props.offset.y },
+            // The big first picture shrinks to a small one while held, so the spots stay in view.
+            { scale: size > SMALL_TILE * 2 ? SMALL_TILE / size : 1.04 },
+          ],
+          opacity: 0.92,
+        },
+      ]}
+      accessibilityHint={
+        props.count > 1
+          ? t({ th: "ลากเพื่อย้ายตำแหน่งรูป", en: "Drag to move this photo" })
+          : undefined
+      }
+    >
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        disabled={!props.holdFirst || props.count < 2}
+        delayLongPress={250}
+        onLongPress={() => {
+          armed.current = true;
+        }}
+        onPressOut={() => {
+          if (!latest.current.offset) armed.current = false;
+        }}
+        accessibilityElementsHidden
+      />
       <Image
+        pointerEvents="none"
+        {...({ draggable: false } as object)}
         source={{ uri: photo.kind === "saved" ? `${API_BASE}/img/${photo.imageKey}` : photo.uri }}
         resizeMode={big ? "contain" : "cover"}
         style={[
@@ -232,6 +352,18 @@ function MenuItem(props: { label: string; icon: string; onPress: () => void; las
 
 const styles = StyleSheet.create({
   strip: { gap: SPACE.s, paddingTop: SPACE.s, paddingRight: SPACE.l },
+  // The held picture rides above its neighbours.
+  lifted: { zIndex: 10 },
+  dropSpot: {
+    position: "absolute",
+    left: -4,
+    top: -4,
+    right: -4,
+    bottom: -4,
+    borderRadius: 15,
+    borderWidth: 2,
+    zIndex: 5,
+  },
   lead: { gap: SPACE.m },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   photo: { borderRadius: 12 },

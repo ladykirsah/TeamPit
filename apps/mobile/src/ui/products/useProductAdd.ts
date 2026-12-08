@@ -86,7 +86,7 @@ export function useProductAdd(startCode: string) {
     setToastState({ title, detail });
     timer.current = setTimeout(() => setToastState(null), TOAST_MS);
   }, []);
-  const { photos, setPhotos, addPhoto, removePhoto } = usePhotoPicks(showToast);
+  const { photos, setPhotos, addPhoto, removePhoto, movePhoto } = usePhotoPicks(showToast);
 
   useEffect(() => {
     if (!token) return;
@@ -284,6 +284,7 @@ export function useProductAdd(startCode: string) {
     photos,
     addPhoto,
     removePhoto,
+    movePhoto,
     errors,
     codeOwner,
     sheet,

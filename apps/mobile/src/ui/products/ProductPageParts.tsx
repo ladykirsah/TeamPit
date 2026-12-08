@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatBaht } from "@/lib/money";
 import { yearRange } from "@/lib/productList";
+import type { OnlineShop } from "@/lib/productsApi";
 import { hasChoices } from "@/lib/productChoices";
 import { boxText, priceRows, weightText, type PriceRow, type Pricing } from "@/lib/productPage";
 import { useLang, useTheme } from "../AppProviders";
@@ -182,12 +183,15 @@ export function DetailLines({ page }: { page: ProductPage }) {
 /** AirPlus, Shopee, Lazada and ThaiMart, as switches that only show (they change on แก้ไข). */
 export function OnlineLines({ page }: { page: ProductPage }) {
   const p = page.detail!.product;
+  // One tap saves, for the owner only, the same right แก้ไข asks for (8 Dec 2026).
+  const tap = (shop: OnlineShop) =>
+    page.rights.channels ? (on: boolean) => void page.toggleOnline(shop, on) : undefined;
   return (
     <>
-      <SwitchRow label="AirPlus" value={p.status === "active"} />
-      <SwitchRow label="Shopee" value={p.shopeeListed === 1} />
-      <SwitchRow label="Lazada" value={p.lazadaListed === 1} />
-      <SwitchRow label="ThaiMart" value={p.thaimartListed === 1} last />
+      <SwitchRow label="AirPlus" value={p.status === "active"} onChange={tap("airplus")} />
+      <SwitchRow label="Shopee" value={p.shopeeListed === 1} onChange={tap("shopee")} />
+      <SwitchRow label="Lazada" value={p.lazadaListed === 1} onChange={tap("lazada")} />
+      <SwitchRow label="ThaiMart" value={p.thaimartListed === 1} onChange={tap("thaimart")} last />
     </>
   );
 }

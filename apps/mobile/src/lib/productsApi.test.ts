@@ -12,6 +12,8 @@ import {
   findByCode,
   imageProblem,
   saveProduct,
+  setImageOrder,
+  setOnline,
   uploadProductImage,
 } from "./productsApi";
 import type { FetchFn } from "./signIn";
@@ -251,5 +253,44 @@ describe("findByCode", () => {
   it("given a code no product has > then null", async () => {
     const { fetchFn } = recording([async () => new Response("{}", { status: 404 })]);
     expect(await findByCode(fetchFn, "http://api", "tok", "TG447190")).toBeNull();
+  });
+});
+
+describe("setOnline — the ขายออนไลน์ shortcut on the product page", () => {
+  const ok = async () => Response.json({ ok: true });
+  it.each([
+    ["airplus", true, "/products/p%201/resume"],
+    ["airplus", false, "/products/p%201/pause"],
+    ["shopee", true, "/products/p%201/shopee/list"],
+    ["lazada", false, "/products/p%201/lazada/unlist"],
+    ["thaimart", true, "/products/p%201/thaimart/list"],
+  ] as const)("%s %s > POST %s with the session", async (shop, on, path) => {
+    const { calls, fetchFn } = recording([ok]);
+    await setOnline(fetchFn, "http://api", "tok", "p 1", shop, on);
+    expect(calls[0]!.url).toBe(`http://api${path}`);
+    expect(calls[0]!.init?.method).toBe("POST");
+    expect(header(calls[0]!.init, "X-Staff-Session")).toBe("tok");
+  });
+
+  it("refused > throws, so the switch goes back", async () => {
+    const { fetchFn } = recording([
+      async () => Response.json({ error: "forbidden" }, { status: 403 }),
+    ]);
+    await expect(setOnline(fetchFn, "http://api", "tok", "p1", "lazada", true)).rejects.toThrow();
+  });
+});
+
+describe("setImageOrder", () => {
+  it("PUTs the ids in the new order with the session", async () => {
+    const { calls, fetchFn } = recording([async () => Response.json({ ok: true })]);
+    await setImageOrder(fetchFn, "http://api", "tok", "p1", ["c", "a", "b"]);
+    expect(calls[0]!.url).toBe("http://api/products/p1/images/order");
+    expect(calls[0]!.init?.method).toBe("PUT");
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ ids: ["c", "a", "b"] });
+    expect(header(calls[0]!.init, "X-Staff-Session")).toBe("tok");
+  });
+  it("refused > throws, so บันทึก says it was not saved", async () => {
+    const { fetchFn } = recording([async () => Response.json({}, { status: 409 })]);
+    await expect(setImageOrder(fetchFn, "http://api", "tok", "p1", ["a"])).rejects.toThrow();
   });
 });
