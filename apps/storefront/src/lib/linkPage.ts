@@ -129,6 +129,9 @@ export const LINK_PAGE_META = {
     "แอร์พลัส ออโต้ แหล่งรวมอะไหล่รถยนต์ รถเล็กและรถใหญ่ หลายเกรด หลายราคา Denso และ Cool Gear สั่งที่เว็บ Shopee หรือ Thaimart ถามทาง LINE มีหน้าร้านจริงและทีมช่าง Den Air Service สุรินทร์",
 } as const;
 
+/** The headline on the link's share card in LINE and Facebook: the owner's words (12 Dec 2026). */
+export const LINK_PAGE_SHARE_TITLE = "No.1 เรื่องแอร์รถยนต์ ทั้งซ่อมและขายอะไหล่";
+
 /** The picture LINE and Facebook show when the link is shared: the owner's own design (1 Dec 2026). */
 export const LINK_PAGE_SHARE_IMAGE = {
   url: "/links/share.jpg",
@@ -137,6 +140,20 @@ export const LINK_PAGE_SHARE_IMAGE = {
   alt: "AirPlus อะไหล่แอร์รถยนต์ ของแท้ ส่งไว · airplusauto.com",
 } as const;
 
+/**
+ * The owner's square design (her AirPlus logo, 12 Dec 2026), for apps whose preview is square.
+ * Only her two designs are used: the wide one above and this square one, each at its own shape.
+ */
+export const LINK_PAGE_SHARE_SQUARE = {
+  url: "/links/share-square.jpg",
+  width: 630,
+  height: 630,
+  alt: "AirPlus อะไหล่แอร์รถยนต์ ของแท้ ส่งไว · airplusauto.com",
+} as const;
+
+/** Both share pictures, wide first (most apps), then square (apps with a square preview). */
+const SHARE_IMAGES = [LINK_PAGE_SHARE_IMAGE, LINK_PAGE_SHARE_SQUARE];
+
 /** The link page's whole metadata: Next replaces the layout's openGraph, so the site name and locale repeat. */
 export function linkPageMetadata(): Metadata {
   return {
@@ -144,17 +161,17 @@ export function linkPageMetadata(): Metadata {
     description: LINK_PAGE_META.description,
     alternates: { canonical: LINK_PAGE },
     openGraph: {
-      title: LINK_PAGE_META.title,
+      title: LINK_PAGE_SHARE_TITLE,
       description: LINK_PAGE_META.description,
       siteName: "AirPlus",
       locale: "th_TH",
       type: "website",
       url: LINK_PAGE,
-      images: [LINK_PAGE_SHARE_IMAGE],
+      images: SHARE_IMAGES,
     },
     twitter: {
       card: "summary_large_image",
-      title: LINK_PAGE_META.title,
+      title: LINK_PAGE_SHARE_TITLE,
       description: LINK_PAGE_META.description,
       images: [LINK_PAGE_SHARE_IMAGE.url],
     },
@@ -166,3 +183,30 @@ export const STORE_HOME_META = {
   description:
     "เลือกซื้ออะไหล่แอร์รถยนต์ ตู้แอร์ คอมเพรสเซอร์ แผงร้อน ค้นหาตามรุ่นรถ จ่ายผ่าน PromptPay โอนธนาคาร หรือเก็บเงินปลายทาง โดย Den Air Service",
 } as const;
+
+/** The headline on /home's share card in LINE and Facebook: the owner's words (12 Dec 2026). */
+export const STORE_HOME_SHARE_TITLE = "AirPlus ขายอะไหล่แอร์รถยนต์ทุกชนิด แท้ ส่งไว";
+
+/** The store home's whole metadata: Next replaces the layout's openGraph, so the site name and locale repeat. */
+export function storeHomeMetadata(): Metadata {
+  return {
+    title: STORE_HOME_META.title,
+    description: STORE_HOME_META.description,
+    alternates: { canonical: STORE_HOME },
+    openGraph: {
+      title: STORE_HOME_SHARE_TITLE,
+      description: STORE_HOME_META.description,
+      siteName: "AirPlus",
+      locale: "th_TH",
+      type: "website",
+      url: STORE_HOME,
+      images: SHARE_IMAGES,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: STORE_HOME_SHARE_TITLE,
+      description: STORE_HOME_META.description,
+      images: [LINK_PAGE_SHARE_IMAGE.url],
+    },
+  };
+}

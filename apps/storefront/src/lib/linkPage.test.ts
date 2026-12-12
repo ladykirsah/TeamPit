@@ -5,6 +5,8 @@ import {
   LINK_PAGE_BIO,
   LINK_PAGE_META,
   LINK_PAGE_SHARE_IMAGE,
+  LINK_PAGE_SHARE_SQUARE,
+  storeHomeMetadata,
   linkPageMetadata,
   LINK_SECTIONS,
   LINK_TILES,
@@ -133,6 +135,38 @@ describe("link page · what Google reads (SEO + AEO, 1 Dec 2026)", () => {
     }
   });
 
+  it("link page > shared in LINE or Facebook > the card headline is the owner's words; the Google title stays", () => {
+    const meta = linkPageMetadata();
+    expect(meta.title).toBe(LINK_PAGE_META.title);
+    expect(meta.openGraph?.title).toBe("No.1 เรื่องแอร์รถยนต์ ทั้งซ่อมและขายอะไหล่");
+    expect(meta.twitter?.title).toBe("No.1 เรื่องแอร์รถยนต์ ทั้งซ่อมและขายอะไหล่");
+  });
+
+  it("store home > shared in LINE or Facebook > the card headline is the owner's words; the Google title stays", () => {
+    const meta = storeHomeMetadata();
+    expect(meta.title).toBe(STORE_HOME_META.title);
+    expect(meta.openGraph?.title).toBe("AirPlus ขายอะไหล่แอร์รถยนต์ทุกชนิด แท้ ส่งไว");
+    expect(meta.twitter?.title).toBe("AirPlus ขายอะไหล่แอร์รถยนต์ทุกชนิด แท้ ส่งไว");
+  });
+
+  it("share pictures > the owner's two designs only > wide 1200×630 and square 630×630, real files", () => {
+    expect(
+      [LINK_PAGE_SHARE_IMAGE, LINK_PAGE_SHARE_SQUARE].map((i) => [i.url, i.width, i.height]),
+    ).toEqual([
+      ["/links/share.jpg", 1200, 630],
+      ["/links/share-square.jpg", 630, 630],
+    ]);
+    expect(existsSync(join(PUBLIC, LINK_PAGE_SHARE_SQUARE.url))).toBe(true);
+    expect(LINK_PAGE_SHARE_SQUARE.alt).toContain("AirPlus");
+  });
+
+  it("intro page and store home > shared anywhere > both carry the wide design, then the square design", () => {
+    for (const meta of [linkPageMetadata(), storeHomeMetadata()]) {
+      expect(meta.openGraph?.images).toEqual([LINK_PAGE_SHARE_IMAGE, LINK_PAGE_SHARE_SQUARE]);
+      expect(meta.twitter?.images).toEqual([LINK_PAGE_SHARE_IMAGE.url]);
+    }
+  });
+
   it("link page > its title and description > differ from the store home's", () => {
     expect(STORE_HOME_META.title).toContain("AirPlus");
     expect(LINK_PAGE_META.title).not.toBe(STORE_HOME_META.title);
@@ -155,13 +189,28 @@ describe("link page · what Google reads (SEO + AEO, 1 Dec 2026)", () => {
     expect(meta.description).toBe(LINK_PAGE_META.description);
     expect(meta.alternates?.canonical).toBe("/");
     expect(meta.openGraph).toMatchObject({
-      title: LINK_PAGE_META.title,
       description: LINK_PAGE_META.description,
       siteName: "AirPlus",
       locale: "th_TH",
       type: "website",
       url: "/",
-      images: [LINK_PAGE_SHARE_IMAGE],
+    });
+    expect(meta.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: [LINK_PAGE_SHARE_IMAGE.url],
+    });
+  });
+
+  it("store home > shared in LINE or Facebook > the owner's own share picture, the same as the intro page", () => {
+    const meta = storeHomeMetadata();
+    expect(meta.title).toBe(STORE_HOME_META.title);
+    expect(meta.alternates?.canonical).toBe("/home");
+    expect(meta.openGraph).toMatchObject({
+      description: STORE_HOME_META.description,
+      siteName: "AirPlus",
+      locale: "th_TH",
+      type: "website",
+      url: "/home",
     });
     expect(meta.twitter).toMatchObject({
       card: "summary_large_image",

@@ -15,8 +15,7 @@ import {
 import { AffiliateShelf } from "@/components/AffiliateShelf";
 import type { Metadata } from "next";
 import { LINE_OA_URL } from "@/lib/links";
-import { STORE_HOME_META } from "@/lib/linkPage";
-import { STORE_HOME } from "@/lib/storeHome";
+import { storeHomeMetadata } from "@/lib/linkPage";
 import { displayNames } from "@l-shopee/core";
 import { resolveBrandLogo } from "@/lib/brandLogo";
 import { BestSellerList } from "@/components/BestSellerList";
@@ -37,11 +36,7 @@ export const dynamic = "force-dynamic";
 
 // The store home lives at /home since the owner's plan A (1 Dec 2026); airplusauto.com/ is the link page,
 // which keeps the LocalBusiness structured data.
-export const metadata: Metadata = {
-  title: STORE_HOME_META.title,
-  description: STORE_HOME_META.description,
-  alternates: { canonical: STORE_HOME },
-};
+export const metadata: Metadata = storeHomeMetadata();
 
 /**
  * Home v2 (reference #1 section order): hero carousel → search + type chips → car-brand tiles →

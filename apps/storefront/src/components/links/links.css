@@ -328,6 +328,8 @@ body:has(.lk) main.wrap {
   font-weight: 600;
   line-height: 1.29;
   transition: translate 220ms var(--lk-ease);
+  /* a tap on the button falls through to the tile's link under it, so both open the store (owner, 12 Dec) */
+  pointer-events: none;
 }
 .lk-search {
   position: relative;
