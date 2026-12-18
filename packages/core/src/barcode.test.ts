@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { deriveBarcodeFromProductId, resolveProductBarcode } from "./barcode";
+import { deriveBarcodeFromProductId, resolveProductBarcode, scannedCode } from "./barcode";
 
 describe("deriveBarcodeFromProductId", () => {
   it("given a product id > returns it verbatim as the barcode value", () => {
@@ -50,5 +50,21 @@ describe("resolveProductBarcode", () => {
     expect(() => resolveProductBarcode({ productId: "", scannedBarcode: "" })).toThrow(
       /product id/i,
     );
+  });
+});
+
+describe("scannedCode", () => {
+  it("drops the quantity a DENSO box barcode carries after the part code", () => {
+    expect(scannedCode("DI446610-17104W  1PC")).toBe("DI446610-17104W");
+    expect(scannedCode("DI261416-04104W 1PC")).toBe("DI261416-04104W");
+  });
+
+  it("keeps a plain barcode as it is, trimmed", () => {
+    expect(scannedCode("8850001112223")).toBe("8850001112223");
+    expect(scannedCode("  TG447600-30404W\n")).toBe("TG447600-30404W");
+  });
+
+  it("gives an empty string for an empty scan", () => {
+    expect(scannedCode("   ")).toBe("");
   });
 });

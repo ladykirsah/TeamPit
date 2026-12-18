@@ -1,4 +1,5 @@
 import type { Phrase } from "@l-shopee/shared/lang";
+import { scannedCode } from "@l-shopee/core";
 import * as Crypto from "expo-crypto";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -207,7 +208,7 @@ export function useScanSession() {
         forgetRefusal(t, part.variantId);
         return;
       }
-      if (tabNow.current === t && latestScan.current === scan) setNotFound(code);
+      if (tabNow.current === t && latestScan.current === scan) setNotFound(scannedCode(code));
     } catch (err) {
       if (tabNow.current === t) setNotice(failed(err));
     }

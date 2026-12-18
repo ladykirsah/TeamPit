@@ -109,6 +109,7 @@ import {
   canonicalProvince,
   carProblem,
   plateKey,
+  scannedCode,
 } from "@l-shopee/core";
 
 export interface Env {
@@ -5715,28 +5716,57 @@ export interface BarcodeLookup {
   name: string;
 }
 
-/** Resolve a scanned barcode to its variant + product (for the POS). Returns null if unknown. */
+/**
+ * Resolve a scanned barcode to its variant + product (for the POS). Returns null if unknown.
+ * Tries the barcode exactly as scanned, then only its code part (a DENSO box reads
+ * "DI446610-17104W  1PC"), then that code as a Product ID on the product's first variant.
+ */
 export async function lookupBarcode(db: D1Database, code: string): Promise<BarcodeLookup | null> {
-  const row = await db
+  const byBarcode = (value: string) =>
+    db
+      .prepare(
+        `SELECT b.barcode_value AS barcode,
+                v.id AS variantId,
+                p.id AS productId,
+                p.product_ref AS productRef,
+                p.name AS name
+         FROM barcodes b
+         JOIN product_variants v ON v.id = b.product_variant_id
+         JOIN products p ON p.id = v.product_id
+         WHERE b.barcode_value = ?
+           AND p.status <> 'archived'
+         LIMIT 1`,
+      )
+      .bind(value)
+      .first<BarcodeLookup>();
+  const raw = code.trim();
+  const part = scannedCode(raw);
+  if (!part) return null;
+  const exact = await byBarcode(raw);
+  if (exact) return exact;
+  if (part !== raw) {
+    const hit = await byBarcode(part);
+    if (hit) return hit;
+  }
+  const byRef = await db
     .prepare(
-      `SELECT b.barcode_value AS barcode,
+      `SELECT ? AS barcode,
               v.id AS variantId,
               p.id AS productId,
               p.product_ref AS productRef,
               p.name AS name
-       FROM barcodes b
-       JOIN product_variants v ON v.id = b.product_variant_id
-       JOIN products p ON p.id = v.product_id
-       WHERE b.barcode_value = ?
+       FROM products p
+       JOIN product_variants v ON v.product_id = p.id
+       WHERE p.product_ref = ? COLLATE NOCASE
          AND p.status <> 'archived'
+       ORDER BY v.created_at
        LIMIT 1`,
     )
-    .bind(code)
+    .bind(part, part)
     .first<BarcodeLookup>();
-  return row ?? null;
+  return byRef ?? null;
 }
 
-/** EAN-13 check digit for the first 12 digits (odd positions ×1, even ×3). Pure + tested. */
 export function ean13CheckDigit(digits12: string): string {
   let sum = 0;
   for (let i = 0; i < 12; i++) {
