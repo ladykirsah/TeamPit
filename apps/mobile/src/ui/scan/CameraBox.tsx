@@ -7,7 +7,10 @@ import { useLang } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
 import { RADIUS, SPACE, TYPE } from "../theme";
 
-/** Every symbology a part box or a shelf label in the shop is likely to carry. */
+/**
+ * Every barcode a part box or a shelf label in the shop is likely to carry. Barcodes only, no QR:
+ * a DENSO box has a QR beside its barcode, and the shop has no QR to scan (owner, 18 Dec 2026).
+ */
 const BARCODE_TYPES: BarcodeType[] = [
   "ean13",
   "ean8",
@@ -17,7 +20,6 @@ const BARCODE_TYPES: BarcodeType[] = [
   "code39",
   "code93",
   "itf14",
-  "qr",
 ];
 const TORCH_ICON = "M13 2L4 14h7l-1 8 9-12h-7z";
 const FRAME_WIDTH = 236;

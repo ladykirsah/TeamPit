@@ -31,3 +31,12 @@ export function resolveProductBarcode(opts: {
   if (scanned) return scanned;
   return deriveBarcodeFromProductId(opts.productId);
 }
+
+/**
+ * The code a scanned barcode carries, without what the label adds after it. DENSO Cool Gear boxes
+ * encode "DI446610-17104W  1PC" (the part code, a gap, then the quantity), so a scan keeps only the
+ * text before the first gap: "DI446610-17104W" (owner, 18 Dec 2026: "make sure it read barcode only").
+ */
+export function scannedCode(raw: string): string {
+  return raw.trim().split(/\s+/)[0] ?? "";
+}

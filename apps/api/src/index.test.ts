@@ -4660,6 +4660,68 @@ describe("lookupBarcode", () => {
     const { db } = makeDb({ barcode: null });
     expect(await lookupBarcode(db, "nope")).toBeNull();
   });
+
+  // A fake shop: one DENSO box saved with its barcode, one product saved only by its Product ID.
+  function shopDb() {
+    const barcodes: Record<string, string> = { "DI261416-04104W": "p1" };
+    const refs: Record<string, string> = { "di446610-17104w": "p2" };
+    const seen: unknown[][] = [];
+    const db = {
+      prepare: (sql: string) => ({
+        bind: (...binds: unknown[]) => ({
+          first: async () => {
+            seen.push(binds);
+            if (sql.includes("FROM barcodes")) {
+              const id = barcodes[String(binds[0])];
+              return id
+                ? {
+                    barcode: binds[0],
+                    variantId: `v-${id}`,
+                    productId: id,
+                    productRef: "R",
+                    name: "N",
+                  }
+                : null;
+            }
+            const id = refs[String(binds[1]).toLowerCase()];
+            return id
+              ? {
+                  barcode: binds[0],
+                  variantId: `v-${id}`,
+                  productId: id,
+                  productRef: "R",
+                  name: "N",
+                }
+              : null;
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+    return { db, seen };
+  }
+
+  it('finds a DENSO box whose barcode adds the quantity after the code ("  1PC")', async () => {
+    const { db } = shopDb();
+    expect((await lookupBarcode(db, "DI261416-04104W  1PC"))?.productId).toBe("p1");
+  });
+
+  it("finds a product by its Product ID when the code is not saved as a barcode", async () => {
+    const { db } = shopDb();
+    const hit = await lookupBarcode(db, "DI446610-17104W  1PC");
+    expect(hit?.productId).toBe("p2");
+    expect(hit?.variantId).toBe("v-p2");
+  });
+
+  it("still returns null when neither the barcode nor the Product ID is known", async () => {
+    const { db } = shopDb();
+    expect(await lookupBarcode(db, "XX-1  1PC")).toBeNull();
+  });
+
+  it("returns null for an empty scan without asking the database", async () => {
+    const { db, seen } = shopDb();
+    expect(await lookupBarcode(db, "   ")).toBeNull();
+    expect(seen).toHaveLength(0);
+  });
 });
 
 describe("storeGalleryImage", () => {
