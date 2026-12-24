@@ -18,7 +18,12 @@ function useBack(): () => void {
 function CartButton() {
   const count = cartCount(useCart());
   return (
-    <Link href="/cart" className="b2-icon-btn" aria-label={`ตะกร้า (${count} ชิ้น)`}>
+    <Link
+      href="/cart"
+      className="b2-icon-btn"
+      data-cart-target
+      aria-label={`ตะกร้า (${count} ชิ้น)`}
+    >
       <Icon name="cart" size={22} />
       {count > 0 && <span className="sub-head-badge">{count}</span>}
     </Link>

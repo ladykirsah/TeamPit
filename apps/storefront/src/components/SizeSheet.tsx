@@ -15,6 +15,7 @@ import {
   type PickChoice,
 } from "@/lib/sizePicker";
 import { Sheet } from "@/components/home/CarSheets";
+import { announceAdd, visibleEl } from "@/lib/motion";
 
 export interface SizeSheetProduct {
   productId: string;
@@ -78,6 +79,8 @@ export function SizeSheet({
     );
     if (!added) return;
     track("add_to_cart", product.productId);
+    if (action === "cart")
+      announceAdd(visibleEl(".sz-pic img"), picked.imageKey ? imgUrl(picked.imageKey) : null);
     onAdded(action);
   }
 

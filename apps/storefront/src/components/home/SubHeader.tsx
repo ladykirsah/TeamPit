@@ -24,7 +24,12 @@ export function SubHeader({ title, tools = true }: { title: string; tools?: bool
             <Link href="/search" className="sub-head-btn" aria-label="ค้นหา">
               <Icon name="search" size={22} />
             </Link>
-            <Link href="/cart" className="sub-head-btn" aria-label={`ตะกร้า (${count} ชิ้น)`}>
+            <Link
+              href="/cart"
+              className="sub-head-btn"
+              data-cart-target
+              aria-label={`ตะกร้า (${count} ชิ้น)`}
+            >
               <Icon name="cart" size={22} />
               {count > 0 && <span className="sub-head-badge">{count}</span>}
             </Link>

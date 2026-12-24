@@ -7,6 +7,8 @@ import { track } from "@/lib/track";
 import { LINE_OA_URL } from "@/lib/links";
 import { Icon } from "@/components/Icon";
 import { useProductSizes } from "@/components/ProductSizes";
+import { announceAdd, visibleEl } from "@/lib/motion";
+import { imgUrl } from "@/lib/img";
 
 /**
  * The phone product page's bottom bar (board 3): ถามช่าง (LINE) · ใส่ตะกร้า · red ซื้อเลย — one word, no
@@ -34,6 +36,7 @@ export function PhoneBuyBar({ line, onHand }: { line: Omit<CartLine, "qty">; onH
   const toCart = () => {
     if (sizes.sized) return sizes.open("cart");
     if (!add()) return;
+    announceAdd(visibleEl(".pp-gal img"), line.imageKey ? imgUrl(line.imageKey) : null);
     setAdded(true);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setAdded(false), 1600);
@@ -63,7 +66,7 @@ export function PhoneBuyBar({ line, onHand }: { line: Omit<CartLine, "qty">; onH
       <span className="pp-bar-sep" aria-hidden="true" />
       {onHand > 0 ? (
         <>
-          <button type="button" className="pp-bar-btn" onClick={toCart}>
+          <button type="button" className="pp-bar-btn" onClick={toCart} data-cart-target>
             <Icon name="cart" size={22} />
             ใส่ตะกร้า
           </button>

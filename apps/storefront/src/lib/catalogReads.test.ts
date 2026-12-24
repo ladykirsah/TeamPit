@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import type { D1Database } from "@cloudflare/workers-types";
-import { carModelOptions } from "./db";
+import { carModelOptions, listCatalog } from "./db";
 
 /**
  * Plan 13.1 (owner, 21 Nov 2026: "now, first"): the shop read about 211 million rows a day from a
@@ -172,5 +172,28 @@ describe("shop reads (plan 13.1)", () => {
       { brand: BRAND, model: "รุ่นบี", yearFrom: null, yearTo: null, productCount: 1 },
       { brand: BRAND, model: "รุ่นซี", yearFrom: null, yearTo: null, productCount: 0 },
     ]);
+  });
+
+  it("a product card > given a cover photo and more photos > then it also gets the second photo for its hover (owner, 12 Dec 2026)", async () => {
+    const raw = migrated();
+    addProduct(raw, "p-pics", "active");
+    addVariant(raw, "v-pics", "p-pics", [2]);
+    raw.prepare(`UPDATE products SET image_key = 'cover.jpg' WHERE id = 'p-pics'`).run();
+    const pic = (id: string, key: string, order: number) =>
+      raw
+        .prepare(
+          `INSERT INTO product_images (id, product_id, image_key, sort_order, created_at)
+           VALUES (?, 'p-pics', ?, ?, ?)`,
+        )
+        .run(id, key, order, NOW);
+    pic("i1", "cover.jpg", 0);
+    pic("i3", "third.jpg", 2);
+    pic("i2", "second.jpg", 1);
+    addProduct(raw, "p-one", "active");
+    addVariant(raw, "v-one", "p-one", [2]);
+
+    const items = await listCatalog(asD1(raw, []), { limit: 50 });
+    expect(items.find((i) => i.productId === "p-pics")?.imageKey2).toBe("second.jpg");
+    expect(items.find((i) => i.productId === "p-one")?.imageKey2).toBeNull();
   });
 });

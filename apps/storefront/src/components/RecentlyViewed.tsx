@@ -86,6 +86,7 @@ function toCatalogItem(item: RecentItem): CatalogItem {
     typeName: item.typeName ?? null,
     warrantyDays: null,
     imageKey: item.imageKey,
+    imageKey2: null,
     priceSatang: item.priceSatang,
     onHand: 1,
     fitmentShort: null,

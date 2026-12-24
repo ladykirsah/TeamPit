@@ -68,6 +68,8 @@ export interface CatalogItem {
   /** Warranty / return window in DAYS for this product's category (product_types), or null if unset. */
   warrantyDays: number | null;
   imageKey: string | null;
+  /** The next photo after the cover (shown on hover on computers), or null when there is only one. */
+  imageKey2: string | null;
   /** BASE online price. Pass with `campaign` through core resolveEffectivePrice for display. */
   priceSatang: number;
   onHand: number;
@@ -135,6 +137,9 @@ type CatalogRow = Omit<CatalogItem, "campaign"> & CampaignColumns;
 const CATALOG_SELECT = `
   SELECT p.id AS productId, v.id AS variantId, p.name AS name, p.product_ref AS productRef,
          b.name AS brandName, t.name AS typeName, t.warranty_days AS warrantyDays, p.image_key AS imageKey,
+         (SELECT pi.image_key FROM product_images pi
+           WHERE pi.product_id = p.id AND pi.image_key <> COALESCE(p.image_key, '')
+           ORDER BY pi.sort_order LIMIT 1) AS imageKey2,
          COALESCE(pp.online_price_satang, 0) AS priceSatang,
          COALESCE((SELECT SUM(quantity_delta) FROM stock_ledger_entries WHERE product_variant_id = v.id), 0) AS onHand,
          (SELECT TRIM(COALESCE(f.car_brand, '') || ' ' || COALESCE(f.car_model, ''))

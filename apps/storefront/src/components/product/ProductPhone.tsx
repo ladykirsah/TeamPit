@@ -60,7 +60,7 @@ export function ProductPhone(p: ProductPhoneProps) {
         <div className="pp-flash">
           <span className="pp-flash-l">
             <span className="pp-flash-price">{baht(p.priceSatang)}</span>
-            <s>{baht(p.compareAtSatang ?? 0)}</s>
+            <s className="ap-strike">{baht(p.compareAtSatang ?? 0)}</s>
             <span className="pp-flash-pct">-{pct}%</span>
           </span>
           <span className="pp-flash-r">

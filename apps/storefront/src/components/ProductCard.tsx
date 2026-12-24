@@ -14,6 +14,7 @@ import { cardSizeLine } from "@/lib/sizePicker";
 import { baht } from "@/lib/format";
 import { imgUrl } from "@/lib/img";
 import { productHref } from "@/lib/seo";
+import { announceAdd } from "@/lib/motion";
 
 /**
  * Marketplace catalog card (owner-briefed off "Design 1"): a full-bleed square product image on a
@@ -35,7 +36,7 @@ export function ProductCard({ item }: { item: CatalogItem }) {
   const pick = useCardSizePick(item);
   const eff = resolveEffectivePrice(item.priceSatang, item.campaign, Date.now());
 
-  function handleAdd() {
+  function handleAdd(btn: Element) {
     if (sizes) {
       void pick.open();
       return;
@@ -54,12 +55,17 @@ export function ProductCard({ item }: { item: CatalogItem }) {
     );
     if (!added) return;
     track("add_to_cart", item.productId);
+    announceAdd(
+      btn.closest(".ap-card")?.querySelector(".ap-card-pic img") ?? btn,
+      item.imageKey ? imgUrl(item.imageKey) : null,
+    );
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1500);
   }
 
   return (
     <div
+      className="ap-card"
       style={{
         background: "var(--white)",
         borderRadius: 8,
@@ -79,6 +85,7 @@ export function ProductCard({ item }: { item: CatalogItem }) {
         onClick={() => track("click", item.productId)}
       >
         <div
+          className="ap-card-pic"
           style={{
             position: "relative",
             aspectRatio: "1 / 1",
@@ -100,6 +107,22 @@ export function ProductCard({ item }: { item: CatalogItem }) {
             <span aria-hidden="true" style={{ fontSize: 46, lineHeight: 1, color: "var(--brand)" }}>
               ✦
             </span>
+          )}
+          {item.imageKey && item.imageKey2 && (
+            // the second photo shows on hover (computer only, motion.css)
+            <img
+              className="ap-card-img2"
+              src={imgUrl(item.imageKey2)}
+              alt=""
+              loading="lazy"
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "contain",
+                display: "block",
+                background: "var(--gray-lite)",
+              }}
+            />
           )}
         </div>
 
@@ -149,7 +172,7 @@ export function ProductCard({ item }: { item: CatalogItem }) {
       <div style={{ padding: "8px 9px 9px" }}>
         <button
           type="button"
-          onClick={handleAdd}
+          onClick={(e) => handleAdd(e.currentTarget)}
           aria-label={sizes ? `เลือกขนาด: ${item.name}` : `หยิบใส่ตะกร้า: ${item.name}`}
           aria-busy={pick.busy || undefined}
           style={{

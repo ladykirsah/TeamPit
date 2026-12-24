@@ -32,6 +32,7 @@ import { SizeTag } from "@/components/SizeTag";
 import { SubHeader } from "@/components/home/SubHeader";
 import { EmptyCart } from "./CartPhone";
 import { Sheet } from "@/components/home/CarSheets";
+import { CountUp } from "@/components/motion/CountUp";
 
 /**
  * Phone checkout = board 4 · 4.4–4.11 (drawn 5 Nov 2026, Apple text 14 Nov; owner: "Yes, build board 4").
@@ -348,15 +349,22 @@ export function CheckoutPhone() {
           <span>{ship.value}</span>
         </div>
         {couponLine && (
-          <div className="ck-kv">
+          <div key={coupon?.code} className="ck-kv ap-drop">
             <span>{couponLine.label}</span>
             <span>{couponLine.value}</span>
           </div>
         )}
         <div className="ck-kv ck-kv--total">
           <span>รวมทั้งหมด</span>
-          <span>{baht(total)}</span>
+          <CountUp satang={total} />
         </div>
+        {discount > 0 && (
+          <div style={{ textAlign: "right", marginTop: 6 }}>
+            <span className="ap-save">
+              ประหยัดไป <CountUp satang={discount} from={0} ms={700} />
+            </span>
+          </div>
+        )}
         {error && !stock && (
           <p className="ck-err">
             {error}
@@ -379,12 +387,15 @@ export function CheckoutPhone() {
         <div className="cp-bar">
           <div className="cp-bar-sum">
             <span className="cp-bar-count">รวมทั้งหมด</span>
-            <span className="cp-bar-total">{baht(total)}</span>
+            <span className="cp-bar-total">
+              <CountUp satang={total} />
+            </span>
           </div>
           <button
             type="button"
-            className="cp-btn-red cp-bar-btn"
+            className="cp-btn-red cp-bar-btn ap-morph"
             disabled={!valid || submitting || quoting}
+            aria-busy={submitting || undefined}
             onClick={() => void submit()}
           >
             สั่งซื้อ
