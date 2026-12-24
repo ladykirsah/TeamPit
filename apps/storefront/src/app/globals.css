@@ -2276,6 +2276,7 @@ textarea {
     display: flex;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
+    scroll-padding: 0 16px; /* the first card lines up with the heading, not the screen edge */
     margin: 0 -16px;
     padding: 0 16px 4px;
     scrollbar-width: none;

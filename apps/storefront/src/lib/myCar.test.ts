@@ -4,6 +4,7 @@ import {
   carYearLine,
   eraLabel,
   fitLine,
+  fitsCar,
   fitsQuery,
   parseFitsParams,
   parseMyCar,
@@ -99,8 +100,8 @@ describe("fits query", () => {
   it("fitsQuery > given a car with a year > then all three params", () => {
     expect(fitsQuery(vigo2012)).toBe("carBrand=Toyota&carModel=Vigo&year=2012");
   });
-  it("fitsQuery > given no year > then no year param", () => {
-    expect(fitsQuery(vigoNoYear)).toBe("carBrand=Toyota&carModel=Vigo");
+  it("fitsQuery > given no year > then the model's era instead", () => {
+    expect(fitsQuery(vigoNoYear)).toBe("carBrand=Toyota&carModel=Vigo&yearFrom=2004&yearTo=2015");
   });
   it("parseFitsParams > given good params > then the filter", () => {
     const p = new URLSearchParams("carBrand=Toyota&carModel=Vigo&year=2012");
@@ -118,6 +119,29 @@ describe("fits query", () => {
     expect(
       parseFitsParams(new URLSearchParams(`carBrand=${"x".repeat(65)}&carModel=Vigo`)),
     ).toBeNull();
+  });
+});
+
+describe("fitsCar", () => {
+  const row = (
+    carBrand: string | null,
+    carModel: string | null,
+    yearFrom: number | null = null,
+    yearTo: number | null = null,
+  ) => ({ carBrand, carModel, yearFrom, yearTo });
+  it("given the car's year > then the line must cover it", () => {
+    expect(fitsCar(row("Toyota", "Vigo", 2004, 2012), vigo2012)).toBe(true);
+    expect(fitsCar(row("Toyota", "Vigo", 2013, null), vigo2012)).toBe(false);
+  });
+  it("given no year > then the picked era, not the generation beside it", () => {
+    expect(fitsCar(row("Toyota", "Vigo", 2004, 2015), vigoNoYear)).toBe(true);
+    expect(fitsCar(row("Toyota", "Vigo", 2010, 2012), vigoNoYear)).toBe(true);
+    expect(fitsCar(row("Toyota", "Vigo", 2015, null), vigoNoYear)).toBe(false);
+    expect(fitsCar(row("Toyota", "Vigo", 1998, 2004), vigoNoYear)).toBe(false);
+  });
+  it("given a line with no model > then every model of that make", () => {
+    expect(fitsCar(row("Toyota", null), vigo2012)).toBe(true);
+    expect(fitsCar(row("Isuzu", null), vigo2012)).toBe(false);
   });
 });
 

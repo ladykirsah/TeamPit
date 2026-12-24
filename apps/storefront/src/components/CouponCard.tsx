@@ -14,7 +14,7 @@ export function CouponCard({ c, action }: { c: Coupon; action?: React.ReactNode 
         <span className={`coupon-pill ${c.kind}`}>
           <Icon name={iconName} size={14} /> {c.value}
         </span>
-        <span className="coupon-expiry">ใช้ได้ถึง {c.expiry}</span>
+        <span className="coupon-expiry">{c.expiry}</span>
       </div>
       <div className="coupon-title">{c.title}</div>
       <div className="coupon-cond">{c.cond}</div>

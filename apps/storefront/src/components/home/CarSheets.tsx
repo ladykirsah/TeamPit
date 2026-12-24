@@ -165,12 +165,17 @@ export function CarPicker({
         title={brand.brand}
         sub="ขั้น 2 จาก 3 · เลือกรุ่น"
         left="‹ ยี่ห้อ"
-        onLeft={() => setStep("brand")}
+        onLeft={() => {
+          setQ("");
+          setStep("brand");
+        }}
         tall
       >
         <SearchRow value={q} onChange={setQ} placeholder="ค้นหารุ่น" />
         <div className="hm-list">
-          {list.length === 0 && <p className="hm-empty">ยังไม่มีรุ่นของยี่ห้อนี้</p>}
+          {list.length === 0 && (
+            <p className="hm-empty">{query ? "ไม่พบรุ่นนี้" : "ยังไม่มีรุ่นของยี่ห้อนี้"}</p>
+          )}
           {list.map((m) => (
             <button
               key={`${m.model}-${m.yearFrom}-${m.yearTo}`}
@@ -216,7 +221,10 @@ export function CarPicker({
         title={`${brand.brand} ${model.model}`}
         sub="ขั้น 3 จาก 3 · เลือกปี"
         left="‹ รุ่น"
-        onLeft={() => setStep("model")}
+        onLeft={() => {
+          setQ("");
+          setStep("model");
+        }}
         onOk={year === undefined ? undefined : done}
         tall
       >

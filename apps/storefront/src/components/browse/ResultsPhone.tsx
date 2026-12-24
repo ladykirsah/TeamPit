@@ -7,6 +7,7 @@ import type { CarModelOption, CatalogItem } from "@/lib/db";
 import type { CategoryRow } from "@/lib/groupBySystem";
 import {
   activeFilterCount,
+  browseHeadline,
   browseHref,
   carOnFrom,
   filterApply,
@@ -150,11 +151,17 @@ export function ResultsPhone({
   } else if (carActive && car && !fit) {
     list = <p className="b2-count">กำลังโหลด…</p>;
   } else if (carActive && car && fit) {
-    const shown = filterByCar(items, fit.ids, true);
+    const { fitting, anyCar } = filterByCar(items, fit.ids);
+    const shown = [...fitting, ...anyCar];
     list = (
       <>
         <p className="b2-count">
-          {resultLine({ shown: shown.length, total: items.length, carFiltered: true })}
+          {resultLine({
+            shown: fitting.length,
+            total: items.length,
+            carFiltered: true,
+            anyCar: anyCar.length,
+          })}
         </p>
         {shown.length === 0 ? (
           // nothing fits: say so; the × on the card above shows everything
@@ -179,6 +186,7 @@ export function ResultsPhone({
   return (
     <div className="b2-phone">
       {mode === "search" ? <SearchResultBar q={params.q ?? ""} /> : <SubHeader title={title} />}
+      {mode === "search" && <h1 className="sr-only">{browseHeadline({ q: params.q })}</h1>}
 
       {mode === "search" && (
         <nav className="b2-sort" aria-label="เรียงลำดับ">

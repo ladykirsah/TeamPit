@@ -1,8 +1,10 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { AddressBook } from "./AddressBook";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "ที่อยู่จัดส่ง — AirPlus" };
 
 /** Address book — server shell does the auth guard; the CRUD UI is fully client-side. */
 export default async function AccountAddressesPage() {

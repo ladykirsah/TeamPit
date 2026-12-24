@@ -1,6 +1,7 @@
 import { getSession, guardMutation } from "@/lib/auth";
 import { hasOwnAddress, listOwnAddresses, type OwnAddress } from "@/lib/addressBook";
 import { getDb } from "@/lib/db";
+import { isThaiPhone, normalizePhone } from "@/lib/format";
 
 export type AddressRow = OwnAddress;
 
@@ -29,7 +30,7 @@ export async function POST(req: Request): Promise<Response> {
     const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const field = (k: string) => (typeof b[k] === "string" ? (b[k] as string).trim() : "");
     const recipientName = field("recipientName");
-    const phone = field("phone");
+    const phone = normalizePhone(field("phone"));
     const addressLine1 = field("addressLine1");
     const subdistrict = field("subdistrict");
     const district = field("district");
@@ -37,6 +38,8 @@ export async function POST(req: Request): Promise<Response> {
     const postalCode = field("postalCode");
     if (!recipientName || !phone || !addressLine1 || !subdistrict || !district || !province)
       return Response.json({ error: "กรุณากรอกที่อยู่ให้ครบทุกช่อง" }, { status: 400 });
+    if (!isThaiPhone(phone))
+      return Response.json({ error: "กรุณากรอกเบอร์โทรผู้รับให้ถูกต้อง" }, { status: 400 });
     if (!/^\d{5}$/.test(postalCode))
       return Response.json({ error: "กรุณากรอกรหัสไปรษณีย์ 5 หลัก" }, { status: 400 });
 

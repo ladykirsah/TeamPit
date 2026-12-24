@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { videoProblem } from "@/lib/uploads";
 
 /** A JPEG copy small enough to store cheaply but still legible as evidence; falls back to the file. */
 async function downscaleToJpeg(file: File, maxSide = 1280, quality = 0.8): Promise<Blob> {
@@ -225,7 +226,10 @@ export function ClaimRequest({
         hidden
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) setVideo(f);
+          // said now, not after a long upload
+          const problem = f ? videoProblem(f) : null;
+          setError(problem);
+          if (f && !problem) setVideo(f);
           e.target.value = "";
         }}
       />

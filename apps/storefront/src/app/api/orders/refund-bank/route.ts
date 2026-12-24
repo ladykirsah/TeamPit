@@ -1,4 +1,5 @@
 import { classifyRefundAction } from "@l-shopee/core";
+import { ACCOUNT_NUMBER_ERROR, isAccountNumber } from "@/lib/bankAccount";
 import { getDb } from "@/lib/db";
 import { normalizePhone } from "@/lib/format";
 import { jsonObject } from "@/lib/requestBody";
@@ -26,6 +27,8 @@ export async function POST(req: Request): Promise<Response> {
     if (!ref || !phone) return Response.json({ error: NOT_FOUND }, { status: 404 });
     if (!bankName || !accountNo || !accountName)
       return Response.json({ error: "กรุณากรอกข้อมูลบัญชีให้ครบ" }, { status: 400 });
+    if (!isAccountNumber(accountNo))
+      return Response.json({ error: ACCOUNT_NUMBER_ERROR }, { status: 400 });
 
     const db = await getDb();
     const order = await db

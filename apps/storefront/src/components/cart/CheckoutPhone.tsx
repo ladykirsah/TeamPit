@@ -372,7 +372,7 @@ export function CheckoutPhone() {
               <>
                 {" "}
                 <a
-                  href={`/orders?ref=${encodeURIComponent(madeRef)}&phone=${encodeURIComponent(me.phone)}`}
+                  href={`/orders?ref=${encodeURIComponent(madeRef)}`}
                   style={{ textDecoration: "underline", whiteSpace: "nowrap" }}
                 >
                   ดูคำสั่งซื้อ

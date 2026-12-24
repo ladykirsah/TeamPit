@@ -70,38 +70,26 @@ export function RecordView({ item }: { item: RecentItem }) {
   return null;
 }
 
-/**
- * A stored RecentItem carries only what a card needs to render; the remaining CatalogItem fields are
- * display-inert defaults (ProductCard reads none of onHand / fitmentShort / warrantyDays / choiceCount). The stored
- * priceSatang is the EFFECTIVE price captured at view time, so campaign stays null — the card shows
- * that price as the plain price, with no stale discount chip.
- */
-function toCatalogItem(item: RecentItem): CatalogItem {
-  return {
-    productId: item.productId,
-    variantId: item.variantId,
-    name: item.name,
-    productRef: item.productRef,
-    brandName: item.brandName ?? null,
-    typeName: item.typeName ?? null,
-    warrantyDays: null,
-    imageKey: item.imageKey,
-    imageKey2: null,
-    priceSatang: item.priceSatang,
-    onHand: 1,
-    fitmentShort: null,
-    campaign: null,
-    choiceCount: 1,
-    choiceValue: null,
-  };
-}
-
-export function RecentlyViewed({ currentProductId }: { currentProductId?: string }) {
-  const [items, setItems] = useState<RecentItem[]>([]);
+/** The cards as the shop has them now: a price or a sale kept from the last visit would be wrong. */
+export function RecentlyViewed() {
+  const [items, setItems] = useState<CatalogItem[]>([]);
 
   useEffect(() => {
-    setItems(readList().filter((x) => x.productId !== currentProductId));
-  }, [currentProductId]);
+    const ids = readList().map((x) => x.productId);
+    if (ids.length === 0) return;
+    let alive = true;
+    fetch(`/api/products/cards?ids=${encodeURIComponent(ids.join(","))}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`cards ${r.status}`))))
+      .then(({ items: now }: { items: CatalogItem[] }) => {
+        // last seen first
+        if (alive)
+          setItems([...now].sort((a, b) => ids.indexOf(a.productId) - ids.indexOf(b.productId)));
+      })
+      .catch((err: unknown) => console.warn("[recent] could not load", err));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   if (items.length === 0) return null;
 
@@ -119,7 +107,7 @@ export function RecentlyViewed({ currentProductId }: { currentProductId?: string
       </div>
       <div className="product-grid">
         {items.map((item) => (
-          <ProductCard key={item.productId} item={toCatalogItem(item)} />
+          <ProductCard key={item.productId} item={item} />
         ))}
       </div>
     </section>

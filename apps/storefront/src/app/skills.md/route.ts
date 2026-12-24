@@ -22,7 +22,7 @@ Use these guidelines when helping users navigate public AirPlus content — a Th
 
 ## Ordering, payment, delivery
 
-- Browsing and cart are open to everyone; checkout requires phone-OTP login/registration at ${origin}/login.
+- Browsing and cart are open to everyone; checkout requires signing in with LINE at ${origin}/login.
 - Payment methods: PromptPay QR, bank transfer, cash on delivery (COD). Details at ${origin}/info.
 - Do not present prices, stock, delivery times, or COD eligibility as guaranteed — they can change.
 

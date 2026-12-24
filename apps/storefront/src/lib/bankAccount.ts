@@ -38,3 +38,10 @@ export function readBankAccount(kept: string | null): BankAccount | null {
     return null;
   }
 }
+
+/** A Thai account number has 10 to 15 digits, dashes and spaces aside; a slip of the finger is caught
+ *  before the shop tries to send the money back. */
+export const isAccountNumber = (typed: string): boolean =>
+  /^\d{10,15}$/.test(typed.replace(/[\s-]/g, ""));
+
+export const ACCOUNT_NUMBER_ERROR = "เลขที่บัญชีไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง";

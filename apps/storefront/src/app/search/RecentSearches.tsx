@@ -27,7 +27,7 @@ export function RecentSearches() {
       </h2>
       <div className="search-chips">
         {terms.map((t) => (
-          <Link key={t} href={`/products?q=${encodeURIComponent(t)}`} className="chip">
+          <Link key={t} href={{ pathname: "/products", query: { q: t } }} className="chip">
             {t}
           </Link>
         ))}

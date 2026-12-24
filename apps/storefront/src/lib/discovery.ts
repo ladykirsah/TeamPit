@@ -43,9 +43,12 @@ export const CORE_PAGES: CorePage[] = [
   { path: "/coupons", title: "Coupons (คูปอง)" },
   { path: "/tools", title: "Mechanic tools — partner (เครื่องมือช่าง)" },
   { path: "/info", title: "Shipping & payment (การจัดส่ง & ชำระเงิน)" },
+  { path: "/how-to-order", title: "How to order (วิธีสั่งซื้อ)" },
+  { path: "/returns", title: "Returns, cancellations & claims (การคืน ยกเลิก เคลม)" },
   { path: "/faq", title: "FAQ (คำถามที่พบบ่อย)" },
   { path: "/orders", title: "Track an order (ติดตามคำสั่งซื้อ)" },
   { path: "/privacy", title: "Privacy policy (PDPA)" },
+  { path: "/terms", title: "Terms of use (ข้อกำหนดการใช้งาน)" },
   { path: "/login", title: "Login / register (เข้าสู่ระบบ / สมัครสมาชิก)" },
 ];
 

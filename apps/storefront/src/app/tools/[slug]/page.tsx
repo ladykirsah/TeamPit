@@ -8,6 +8,15 @@ import { matchCategorySlug } from "@/lib/toolSlug";
 // Live affiliate data from D1 — per-request on the Worker, never prerendered at build time.
 export const dynamic = "force-dynamic";
 
+/** A broken "%" in a typed or cut-off link is no category (the 404 page), never a crash. */
+function readSlug(slug: string): string {
+  try {
+    return decodeURIComponent(slug);
+  } catch {
+    return "";
+  }
+}
+
 export async function generateMetadata({
   params,
 }: {
@@ -19,7 +28,7 @@ export async function generateMetadata({
   const items = await listFiledAffiliateItems(db);
   const name = matchCategorySlug(
     items.map((i) => i.categoryName).filter((n): n is string => !!n),
-    decodeURIComponent(slug),
+    readSlug(slug),
   );
   return { title: `${name ?? "เครื่องมือช่าง"} — เครื่องมือช่าง AirPlus` };
 }
@@ -34,7 +43,7 @@ export default async function ToolCategoryPage({ params }: { params: Promise<{ s
 
   const name = matchCategorySlug(
     all.map((i) => i.categoryName).filter((n): n is string => !!n),
-    decodeURIComponent(slug),
+    readSlug(slug),
   );
   if (!name) notFound();
 

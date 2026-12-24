@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { displayNames } from "@l-shopee/core";
 import {
+  MAX_LIST,
   carBrandTiles,
   carBrandsForType,
   carModelOptions,
@@ -11,8 +13,9 @@ import {
   listProductTypes,
   productTypesForCarBrand,
 } from "@/lib/db";
-import { byMostStocked, parseSort } from "@/lib/browse";
+import { browseHeadline, byMostStocked, parseSort } from "@/lib/browse";
 import { resolveBrandLogo } from "@/lib/brandLogo";
+import { parseYear } from "@/lib/myCar";
 import { ProductCard } from "@/components/ProductCard";
 import { ProductFilter } from "@/components/ProductFilter";
 import { ResultsPhone, type BrowseMode } from "@/components/browse/ResultsPhone";
@@ -22,7 +25,25 @@ import { MyCarProvider } from "@/components/home/MyCarProvider";
 // time (the build environment has no real database).
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "สินค้า — AirPlus" };
+type SearchParams = Promise<{
+  q?: string;
+  type?: string;
+  brand?: string;
+  carBrand?: string;
+  carModel?: string;
+  year?: string;
+  ctx?: string;
+  sort?: string;
+  car?: string;
+}>;
+
+/** The tab, and a link shared in LINE, say which list it is. */
+export async function generateMetadata(props: { searchParams: SearchParams }): Promise<Metadata> {
+  const { q, type, carBrand, ctx } = await props.searchParams;
+  const row = type ? (await listProductTypes(await getDb())).find((t) => t.id === type) : undefined;
+  const headline = browseHeadline({ q, carBrand, ctx, typeName: row && displayNames(row).th });
+  return { title: `${headline} — AirPlus` };
+}
 
 /**
  * Catalog page with three browse contexts, chosen by the `ctx` marker the entry link carries (so the
@@ -33,19 +54,7 @@ export const metadata: Metadata = { title: "สินค้า — AirPlus" };
  * The shortcut always offers the CROSS axis, scoped so it never lists a dead-end (0-result) chip.
  * Phones (<720px) see board 2 (ResultsPhone: sort bar, my car as a filter, ตัวกรอง); computers keep this.
  */
-export default async function ProductsPage(props: {
-  searchParams: Promise<{
-    q?: string;
-    type?: string;
-    brand?: string;
-    carBrand?: string;
-    carModel?: string;
-    year?: string;
-    ctx?: string;
-    sort?: string;
-    car?: string;
-  }>;
-}) {
+export default async function ProductsPage(props: { searchParams: SearchParams }) {
   const params = await props.searchParams;
   const { q, type, brand, carBrand, carModel, year, ctx } = params;
   const db = await getDb();
@@ -63,10 +72,10 @@ export default async function ProductsPage(props: {
         brandId: brand,
         carBrand,
         carModel,
-        year: year ? Number(year) : undefined,
+        year: parseYear(year),
         onSaleOnly: isSaleView,
         sort: parseSort(params.sort),
-        limit: 48,
+        limit: MAX_LIST,
       }),
       isCategoryView && type ? carBrandsForType(db, type) : Promise.resolve<string[]>([]),
       isBrandView && carBrand
@@ -102,16 +111,9 @@ export default async function ProductsPage(props: {
   const brandTypeChipHref = (typeId?: string) => hrefWith({ type: typeId });
 
   // Headline names where the shopper is: a car brand (By Brand), a category, a search, or all.
-  const typeName = type ? types.find((t) => t.id === type)?.name : undefined;
-  const headline = isSaleView
-    ? "สินค้าลดราคาทั้งหมด"
-    : isBrandView
-      ? `${carBrand} ทั้งหมด`
-      : q
-        ? `${typeName ?? "สินค้าทั้งหมด"}สำหรับ ${q}`
-        : typeName
-          ? `${typeName}ทั้งหมด`
-          : "สินค้าทั้งหมด";
+  const typeRow = type ? types.find((t) => t.id === type) : undefined;
+  const typeName = typeRow && displayNames(typeRow).th;
+  const headline = browseHeadline({ q, carBrand, ctx, typeName });
   const overline = isSaleView
     ? "🏷️ สินค้าลดราคา · On Sales Products"
     : isBrandView
@@ -120,6 +122,11 @@ export default async function ProductsPage(props: {
         ? "🗂️ หมวดหมู่ · Categories"
         : "🛒 สินค้า · Products";
 
+  const typeChips = brandTypes.map((t) => {
+    const row = types.find((x) => x.id === t.id);
+    return { id: t.id, name: row ? displayNames(row).th : t.name };
+  });
+
   const mode: BrowseMode = isSaleView
     ? "sale"
     : isBrandView
@@ -127,13 +134,8 @@ export default async function ProductsPage(props: {
       : isCategoryView
         ? "cat"
         : "search";
-  const typeRow = type ? types.find((t) => t.id === type) : undefined;
   const phoneTitle =
-    mode === "sale"
-      ? "สินค้าลดราคา"
-      : mode === "brand"
-        ? (carBrand ?? "")
-        : (typeRow?.nameTh ?? typeRow?.name ?? "สินค้า");
+    mode === "sale" ? "สินค้าลดราคา" : mode === "brand" ? (carBrand ?? "") : (typeName ?? "สินค้า");
 
   return (
     <>
@@ -146,11 +148,7 @@ export default async function ProductsPage(props: {
           types={byMostStocked(types)}
           brands={brands}
           carChips={catCarBrands}
-          // the phone speaks Thai: the same categories, by their Thai name (the computer page keeps its own)
-          typeChips={brandTypes.map((t) => ({
-            id: t.id,
-            name: types.find((x) => x.id === t.id)?.nameTh ?? t.name,
-          }))}
+          typeChips={typeChips}
           carBrands={carTiles.map((b) => ({
             brand: b.brand,
             nameTh: b.nameTh,
@@ -180,7 +178,7 @@ export default async function ProductsPage(props: {
               <Link href={brandTypeChipHref()} replace className={type ? "chip" : "chip on"}>
                 ทั้งหมด
               </Link>
-              {brandTypes.map((t) => (
+              {typeChips.map((t) => (
                 <Link
                   key={t.id}
                   href={brandTypeChipHref(t.id)}
@@ -224,7 +222,7 @@ export default async function ProductsPage(props: {
                 replace
                 className={t.id === type ? "chip on" : "chip"}
               >
-                {t.name}
+                {displayNames(t).th}
               </Link>
             ))}
           </div>
@@ -233,7 +231,7 @@ export default async function ProductsPage(props: {
         <div style={{ marginBottom: 12 }}>
           <ProductFilter
             fitments={fitments}
-            types={types}
+            types={types.map((t) => ({ id: t.id, name: displayNames(t).th }))}
             brands={brands}
             current={{ q, carBrand, carModel, year, type, brand, ctx }}
           />

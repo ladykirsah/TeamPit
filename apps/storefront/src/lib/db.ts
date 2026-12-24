@@ -9,6 +9,7 @@ import type { SortKey } from "./browse";
 import type { HeldCouponRow, WebCouponRow } from "./couponCart";
 import type { CategoryRow } from "./groupBySystem";
 import { joinDescriptions, productTerms } from "./productDescription";
+import { parseSearch, searchNorm, type SearchTerm } from "./searchWords";
 
 /**
  * Server-side data access for the storefront: raw SQL over the SAME D1 database as apps/api
@@ -128,13 +129,14 @@ type CatalogRow = Omit<CatalogItem, "campaign"> & CampaignColumns;
 /**
  * ONE row per active product: its representative choice — the in-stock variant (ledger sum > 0)
  * with the lowest price the shopper pays now (a live flash price, else the latest online price),
- * ties by created_at then id. A product with no size in stock has no row. This is the single choke
- * point for listCatalog / bestSellers / getProduct, so an out-of-stock product vanishes from grids
- * AND its PDP (404), and reappears automatically the moment any size is restocked.
+ * ties by created_at then id. A product with no size in stock has no row, and a size with no online
+ * price yet is never the one shown (it read ฿0 and checkout refuses it — bug hunt, 24 Dec 2026).
+ * This is the single choke point for the lists, so an out-of-stock product vanishes from every grid
+ * and reappears the moment any size is restocked. Its own page stays (see SOLD_OUT_SELECT).
  *
  * Binds CATALOG_NOW_BINDS `?` (now, epoch ms) — callers bind them first.
  */
-const CATALOG_SELECT = `
+const catalogSelect = (choice: string): string => `
   SELECT p.id AS productId, v.id AS variantId, p.name AS name, p.product_ref AS productRef,
          b.name AS brandName, t.name AS typeName, t.warranty_days AS warrantyDays, p.image_key AS imageKey,
          (SELECT pi.image_key FROM product_images pi
@@ -157,9 +159,7 @@ const CATALOG_SELECT = `
   LEFT JOIN product_types t ON t.id = p.type_id
   WHERE p.status = 'active'
     AND v.id = (SELECT rv.id FROM product_variants rv
-                 WHERE rv.product_id = p.id
-                   AND (SELECT COALESCE(SUM(quantity_delta), 0)
-                          FROM stock_ledger_entries WHERE product_variant_id = rv.id) > 0
+                 WHERE rv.product_id = p.id AND ${choice}
                  ORDER BY COALESCE((SELECT MIN(rcp.campaign_price_satang) FROM campaign_prices rcp
                                       JOIN campaigns rcg ON rcg.id = rcp.campaign_id
                                      WHERE rcp.product_variant_id = rv.id AND rcg.status = 'active'
@@ -170,6 +170,19 @@ const CATALOG_SELECT = `
                           rv.created_at, rv.id
                  LIMIT 1)`;
 const CATALOG_NOW_BINDS = 4;
+const LATEST_PRICE = `COALESCE((SELECT online_price_satang FROM pricing_profiles
+                     WHERE product_variant_id = rv.id ORDER BY active_from DESC LIMIT 1), 0)`;
+/** A size the shopper can buy now: it has an online price and stock. */
+const CATALOG_SELECT = catalogSelect(`${LATEST_PRICE} > 0
+                   AND (SELECT COALESCE(SUM(quantity_delta), 0)
+                          FROM stock_ledger_entries WHERE product_variant_id = rv.id) > 0`);
+/** The product's own page when nothing is left: links in LINE, Google and old orders keep working. */
+const SOLD_OUT_SELECT = catalogSelect(`${LATEST_PRICE} > 0`);
+/** `v` and `p` in the outer query: the same rule as CATALOG_SELECT, for counts and lists of links. */
+const BUYABLE = `(SELECT COALESCE(SUM(quantity_delta), 0)
+                       FROM stock_ledger_entries WHERE product_variant_id = v.id) > 0
+                  AND COALESCE((SELECT online_price_satang FROM pricing_profiles
+                       WHERE product_variant_id = v.id ORDER BY active_from DESC LIMIT 1), 0) > 0`;
 const BEST_SELLER_DAYS = 90;
 /** A cancelled or expired order sold nothing (bug hunt, 24 Dec 2026). */
 const SOLD_ORDER = "COALESCE(o.order_status, '') NOT IN ('cancelled', 'expired')";
@@ -204,8 +217,77 @@ function toCatalogItem(row: CatalogRow): CatalogItem {
   return { ...item, campaign };
 }
 
-/** Browse/search the catalog. q matches product name, part number, brand, and car fitment; the
- *  structured filters (type, brand, car brand/model/year) narrow it further for the filter sheet. */
+/** The shop's own words (categories, brands, car makes and models), to read a typed search with. */
+async function searchTerms(db: D1Database): Promise<SearchTerm[]> {
+  const rows = await db
+    .prepare(
+      // four parts, not one per column: D1 allows at most five in one UNION
+      `SELECT name, name_th AS th, name_en AS en, 0 AS car FROM product_types
+       UNION ALL SELECT name, name_th, name_en, 0 FROM brands
+       UNION ALL SELECT name, name_th, name_en, 1 FROM car_brands
+       UNION ALL SELECT name, name_th, name_en, 1 FROM car_models`,
+    )
+    .all<{ name: string; th: string | null; en: string | null; car: number }>();
+  return (rows.results ?? []).flatMap((r) =>
+    [r.name, r.th, r.en].flatMap((t) => (t?.trim() ? [{ text: t.trim(), car: r.car === 1 }] : [])),
+  );
+}
+
+/** What a search word may match on the product itself. '|' keeps two fields from running together. */
+const SEARCH_PRODUCT = searchNorm(
+  [
+    "p.name",
+    "p.product_ref",
+    "b.name",
+    "b.name_th",
+    "b.name_en",
+    "t.name",
+    "t.name_th",
+    "t.name_en",
+  ]
+    .map((c) => `COALESCE(${c}, '')`)
+    .join(" || '|' || "),
+);
+/** …and on a car it fits, by the names customers use ("โตโยต้า", "วีโก้"). */
+const SEARCH_CAR = searchNorm(`COALESCE(f.car_brand, '') || '|' || COALESCE(f.car_model, '')
+  || '|' || COALESCE((SELECT COALESCE(cb.name_th, '') || '|' || COALESCE(cb.name_en, '')
+                        FROM car_brands cb WHERE cb.name = f.car_brand LIMIT 1), '')
+  || '|' || COALESCE((SELECT COALESCE(cm.name_th, '') || '|' || COALESCE(cm.name_en, '')
+                        FROM car_models cm JOIN car_brands mb ON mb.id = cm.car_brand_id
+                       WHERE cm.name = f.car_model AND mb.name = f.car_brand LIMIT 1), '')`);
+
+/**
+ * Every typed word must be found on the product or on a car it fits. INSTR, not LIKE: D1 refuses a
+ * LIKE pattern over 50 bytes, about 16 Thai letters, and the whole page then failed (24 Dec 2026).
+ */
+function searchConds(q: string, terms: SearchTerm[]): { conds: string[]; binds: unknown[] } {
+  const { words, carWords, year } = parseSearch(q, terms);
+  const conds: string[] = [];
+  const binds: unknown[] = [];
+  const onCar = (where: string) =>
+    `EXISTS (SELECT 1 FROM product_fitments f WHERE f.product_id = p.id AND ${where})`;
+  for (const w of words) {
+    conds.push(`(INSTR(${SEARCH_PRODUCT}, ?) > 0 OR ${onCar(`INSTR(${SEARCH_CAR}, ?) > 0`)})`);
+    binds.push(w, w);
+  }
+  if (year) {
+    // "vigo 2010": the year must fall in the era of the car that was typed, not of any other one
+    const car = carWords.map(() => ` AND INSTR(${SEARCH_CAR}, ?) > 0`).join("");
+    conds.push(
+      `(INSTR(${SEARCH_PRODUCT}, ?) > 0 OR ${onCar(
+        `(f.year_from IS NULL OR f.year_from <= ?) AND (f.year_to IS NULL OR f.year_to >= ?)${car}`,
+      )})`,
+    );
+    binds.push(year.typed, year.ce, year.ce, ...carWords);
+  }
+  return { conds, binds };
+}
+
+/** The most products one list shows; the page itself reveals them a screenful at a time. */
+export const MAX_LIST = 500;
+
+/** Browse/search the catalog. q is matched word by word (see searchConds); the structured filters
+ *  (type, brand, car brand/model/year) narrow it further for the filter sheet. */
 export async function listCatalog(
   db: D1Database,
   opts: {
@@ -215,7 +297,12 @@ export async function listCatalog(
     carBrand?: string;
     carModel?: string;
     year?: number;
+    /** year not known: the picked model's era, so another generation's part is not said to fit */
+    yearFrom?: number;
+    yearTo?: number;
     onSaleOnly?: boolean;
+    /** only these products (ดูล่าสุด) */
+    productIds?: string[];
     /** board 2 sort bar: เกี่ยวข้อง (default) · ขายดี · ใหม่ · ราคา ↑/↓ */
     sort?: SortKey;
     limit?: number;
@@ -224,12 +311,14 @@ export async function listCatalog(
   const now = Date.now();
   const conds: string[] = [];
   const binds: unknown[] = [];
-  if (opts.q) {
-    const like = `%${opts.q.trim()}%`;
-    conds.push(`(p.name LIKE ? OR p.product_ref LIKE ? OR b.name LIKE ?
-      OR EXISTS (SELECT 1 FROM product_fitments f WHERE f.product_id = p.id
-                 AND (COALESCE(f.car_brand,'') || ' ' || COALESCE(f.car_model,'')) LIKE ?))`);
-    binds.push(like, like, like, like);
+  if (opts.q?.trim()) {
+    const search = searchConds(opts.q, await searchTerms(db));
+    conds.push(...search.conds);
+    binds.push(...search.binds);
+  }
+  if (opts.productIds) {
+    conds.push(`p.id IN (${opts.productIds.map(() => "?").join(",")})`);
+    binds.push(...opts.productIds);
   }
   if (opts.typeId) {
     conds.push(`p.type_id = ?`);
@@ -241,25 +330,38 @@ export async function listCatalog(
   }
   // Car fitment: ONE fitment row must satisfy every chosen car criterion (brand/model/year-in-range),
   // so "Toyota + Vigo + 2015" can't be satisfied by three unrelated fitment rows.
+  // A row with no model (or no make) is for all of them.
   if (opts.carBrand || opts.carModel || opts.year != null) {
     const f: string[] = ["f.product_id = p.id"];
     if (opts.carBrand) {
-      f.push(`f.car_brand = ?`);
+      f.push(
+        opts.carModel
+          ? `(f.car_brand = ? OR f.car_brand IS NULL)`
+          : `(f.car_brand = ? OR (f.car_brand IS NULL AND f.car_model IS NULL))`,
+      );
       binds.push(opts.carBrand);
     }
     if (opts.carModel) {
-      f.push(`f.car_model = ?`);
+      f.push(`(f.car_model = ? OR f.car_model IS NULL)`);
       binds.push(opts.carModel);
     }
     if (opts.year != null) {
       f.push(`(f.year_from IS NULL OR f.year_from <= ?) AND (f.year_to IS NULL OR f.year_to >= ?)`);
       binds.push(opts.year, opts.year);
+    } else if (opts.yearFrom != null || opts.yearTo != null) {
+      // Eras overlap by more than their shared change-over year (2002–2007 | 2007–2013), or are the
+      // same era from one end.
+      const from = opts.yearFrom ?? 0;
+      const to = opts.yearTo ?? 9999;
+      f.push(`((COALESCE(f.year_from, 0) < ? AND COALESCE(f.year_to, 9999) > ?)
+        OR COALESCE(f.year_from, 0) = ? OR COALESCE(f.year_to, 9999) = ?)`);
+      binds.push(to, from, from, to);
     }
     conds.push(`EXISTS (SELECT 1 FROM product_fitments f WHERE ${f.join(" AND ")})`);
   }
   if (opts.onSaleOnly) conds.push(`cp.id IS NOT NULL`);
   const where = conds.length ? ` AND ${conds.join(" AND ")}` : "";
-  const limit = Math.min(opts.limit ?? 48, 100);
+  const limit = Math.min(opts.limit ?? 48, MAX_LIST);
   const sort = opts.sort ?? "relevant";
   // ขายดี ranks by AirPlus units sold in the last 90 days (same window as the home ขายดี list).
   const orderBinds = sort === "best" ? [now - BEST_SELLER_DAYS * 24 * 60 * 60 * 1000] : [];
@@ -271,8 +373,8 @@ export async function listCatalog(
 }
 
 /** One row per indexable product for the sitemap: the fields the slug needs + a lastmod. Uncapped
- *  (unlike listCatalog's 100), one row per product (not per variant), and it applies the SAME
- *  active + in-stock gate as the PDP — so every URL in the sitemap actually resolves (never a 404). */
+ *  one row per product (not per variant), and only what the shop sells right now — the
+ *  same rule as the lists. */
 export interface SitemapProduct {
   productId: string;
   name: string;
@@ -292,9 +394,7 @@ export async function sitemapProducts(db: D1Database): Promise<SitemapProduct[]>
        FROM products p
        LEFT JOIN brands b ON b.id = p.brand_id
        WHERE p.status = 'active'
-         AND EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id
-                       AND (SELECT COALESCE(SUM(quantity_delta), 0)
-                              FROM stock_ledger_entries WHERE product_variant_id = v.id) > 0)
+         AND EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id AND ${BUYABLE})
        ORDER BY COALESCE(p.updated_at, p.created_at) DESC
        LIMIT 45000`,
     )
@@ -650,6 +750,8 @@ async function productChoices(
   return (rows.results ?? []).map(
     ({ cpPriceSatang, cpStartsAt, cpEndsAt, cpStatus, cpStockCap, cpSoldCount, ...choice }) => ({
       ...choice,
+      // no online price yet = not for sale, the same as none left
+      onHand: choice.priceSatang > 0 ? choice.onHand : 0,
       campaign: toCampaign({
         cpPriceSatang,
         cpStartsAt,
@@ -664,10 +766,12 @@ async function productChoices(
 
 export async function getProduct(db: D1Database, productId: string): Promise<ProductDetail | null> {
   const now = Date.now();
-  const headRow = await db
-    .prepare(`${CATALOG_SELECT} AND p.id = ? LIMIT 1`)
-    .bind(...Array(CATALOG_NOW_BINDS).fill(now), productId)
-    .first<CatalogRow>();
+  const headOf = (select: string) =>
+    db
+      .prepare(`${select} AND p.id = ? LIMIT 1`)
+      .bind(...Array(CATALOG_NOW_BINDS).fill(now), productId)
+      .first<CatalogRow>();
+  const headRow = (await headOf(CATALOG_SELECT)) ?? (await headOf(SOLD_OUT_SELECT));
   const head = headRow ? toCatalogItem(headRow) : null;
   if (!head) return null;
   const [meta, images, fitments, choices] = await Promise.all([

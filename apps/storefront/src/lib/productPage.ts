@@ -1,5 +1,5 @@
 import { warrantyThai } from "@l-shopee/core";
-import { carName, type MyCar } from "./myCar";
+import { carName, fitsCar, type MyCar } from "./myCar";
 
 /**
  * The phone product page (AirPlus board 3, owner-approved 14 Nov 2026): ใส่ได้กับรถ shown open with
@@ -35,9 +35,10 @@ export interface InfoRow {
   value: string;
 }
 
-/** "Toyota Vigo" — brand then model, whichever the fitment has. */
-export function fitmentName(f: Pick<Fitment, "carBrand" | "carModel">): string {
-  return [f.carBrand, f.carModel].filter(Boolean).join(" ");
+/** "Toyota Vigo"; a line with no model is for every model ("Toyota ทุกรุ่น"). */
+export function fitmentName(f: Pick<Fitment, "carBrand" | "carModel">, between = " "): string {
+  if (f.carModel) return [f.carBrand, f.carModel].filter(Boolean).join(between);
+  return f.carBrand ? `${f.carBrand} ทุกรุ่น` : "รถทุกรุ่น";
 }
 
 /** "2004–2015", "2011 ขึ้นไป", "ถึงปี 2015", or nothing. */
@@ -48,20 +49,11 @@ export function fitmentYears(f: Pick<Fitment, "yearFrom" | "yearTo">): string {
   return "";
 }
 
-/** The same test GET /api/fits makes: one fitment row with the car's brand, model and year in range. */
-function rowFits(f: Fitment, car: MyCar): boolean {
-  if (f.carBrand !== car.brand || f.carModel !== car.model) return false;
-  if (car.year === null) return true;
-  return (
-    (f.yearFrom == null || f.yearFrom <= car.year) && (f.yearTo == null || f.yearTo >= car.year)
-  );
-}
-
 export function fitRows(fitments: readonly Fitment[], car: MyCar | null): FitRow[] {
   return fitments.map((f) => ({
     name: fitmentName(f),
     years: fitmentYears(f),
-    mine: car !== null && rowFits(f, car),
+    mine: car !== null && fitsCar(f, car),
   }));
 }
 
@@ -80,7 +72,7 @@ export function carCard(fitments: readonly Fitment[], car: MyCar | null): CarCar
       action: "เลือกรถ",
     };
   }
-  if (fitments.some((f) => rowFits(f, car))) {
+  if (fitments.some((f) => fitsCar(f, car))) {
     return { kind: "yes", title: "ใส่ได้กับรถของคุณ", sub: carWithYear(car), action: "เปลี่ยนรถ" };
   }
   const more = fitments.length - 1;
@@ -111,7 +103,7 @@ export function infoRows(p: {
 }
 
 /** "1.3 กก."; a part under a kilo in grams ("10 กรัม"), so an O-ring never reads 0.0 กก. */
-function weightText(grams: number): string {
+export function weightText(grams: number): string {
   return grams < 1000 ? `${grams} กรัม` : `${(grams / 1000).toFixed(1)} กก.`;
 }
 

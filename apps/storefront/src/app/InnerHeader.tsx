@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { cartCount, useCart } from "@/lib/cart";
+import { hasNavigated, markNavigated } from "@/lib/goBack";
 import { productShareTitle, shareOrCopy } from "@/lib/share";
 import { Icon } from "@/components/Icon";
 import { STORE_HOME, isLinkPage, isStoreHome } from "@/lib/storeHome";
@@ -31,13 +32,18 @@ const TITLES: Record<string, string> = {
   "/account": "บัญชีของฉัน",
   "/account/orders": "ประวัติคำสั่งซื้อ",
   "/account/addresses": "ที่อยู่จัดส่ง",
+  "/account/coupons": "คูปองของฉัน",
   "/checkout": "ชำระเงิน",
+  "/checkout/done": "สั่งซื้อสำเร็จ",
+  "/register/line": "สมัครสมาชิก",
+  "/returns": "การคืน ยกเลิก เคลม",
+  "/how-to-order": "วิธีสั่งซื้อ",
 };
 
 function titleFor(pathname: string): string {
   if (TITLES[pathname]) return TITLES[pathname];
   if (pathname.startsWith("/products/")) return "รายละเอียดสินค้า";
-  if (pathname.startsWith("/orders/")) return "รายละเอียดคำสั่งซื้อ";
+  if (pathname.startsWith("/tools/")) return "เครื่องมือช่าง";
   return "AirPlus";
 }
 
@@ -80,26 +86,14 @@ export function InnerHeader() {
   // remounts/refreshes and is empty only on a genuinely fresh tab, so once set it reliably means
   // router.back() lands on a real in-app page. The refs stay as a fallback when storage is blocked.
   useEffect(() => {
-    if (pathname !== entryPath.current) {
-      try {
-        sessionStorage.setItem("ap:navigated", "1");
-      } catch {
-        /* storage unavailable — the ref fallback in goBack still covers the common case */
-      }
-    }
+    if (pathname !== entryPath.current) markNavigated();
   }, [pathname]);
   const goBack = () => {
-    let navigated = false;
-    try {
-      navigated = sessionStorage.getItem("ap:navigated") === "1";
-    } catch {
-      /* storage unavailable */
-    }
     const grew =
       typeof window !== "undefined" &&
       startLen.current !== null &&
       history.length > startLen.current;
-    if (navigated || grew || pathname !== entryPath.current) router.back();
+    if (hasNavigated() || grew || pathname !== entryPath.current) router.back();
     else router.push(STORE_HOME);
   };
 

@@ -43,6 +43,9 @@ function arrival(): Record<string, string | null> {
   }
 }
 
+/** An old order link carries the customer's phone number; it is never kept with a visit. */
+export const withoutPhone = (q: string): string => q.replace(/([?&])phone=[^&]*/g, "$1phone=");
+
 function readable(q: string): string {
   try {
     return decodeURIComponent(q.replace(/\+/g, " "));
@@ -65,7 +68,7 @@ export function visit(kind: VisitKind, extra: VisitExtra = {}): void {
       visitorId: visitorId(),
       sessionId: sessionId(),
       path: location.pathname,
-      query: readable(location.search) || null,
+      query: readable(withoutPhone(location.search)) || null,
       title: document.title || null,
       productId: extra.productId ?? null,
       detail: extra.detail ?? null,

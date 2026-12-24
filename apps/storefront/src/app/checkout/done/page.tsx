@@ -192,10 +192,7 @@ export default function CheckoutDonePage() {
         ติดตามคำสั่งซื้อได้ที่หน้า “ติดตามคำสั่งซื้อ” ด้วยเบอร์โทรและเลขที่คำสั่งซื้อ
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 24 }}>
-        <Link
-          href={`/orders?ref=${encodeURIComponent(order.ref)}&phone=${encodeURIComponent(order.phone)}`}
-          className="btn btn-block"
-        >
+        <Link href={`/orders?ref=${encodeURIComponent(order.ref)}`} className="btn btn-block">
           ติดตามคำสั่งซื้อ
         </Link>
         <Link href="/account/orders" className="btn btn-block">

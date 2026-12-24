@@ -188,7 +188,11 @@ export default async function Home() {
 
         {best.length > 0 && (
           <section className="section">
-            <SectionHead eyebrow="🏆 ยอดขายดี · Best Sellers" title="สินค้าขายดี" />
+            {best.some((i) => i.monthlySales !== null) ? (
+              <SectionHead eyebrow="🏆 ยอดขายดี · Best Sellers" title="สินค้าขายดี" />
+            ) : (
+              <SectionHead eyebrow="⭐ แนะนำ · Recommended" title="สินค้าแนะนำ" />
+            )}
             <BestSellerList items={best} />
           </section>
         )}

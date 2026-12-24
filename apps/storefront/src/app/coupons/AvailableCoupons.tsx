@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CouponCard } from "@/components/CouponCard";
-import { ALL_COUPONS, readCollectedCodes, writeCollectedCodes } from "@/lib/coupons";
+import { readCollectedCodes, writeCollectedCodes, type Coupon } from "@/lib/coupons";
 import { flyTo, visibleEl } from "@/lib/motion";
 
-/** Full catalog with a "เก็บ" (collect) action per coupon. Collecting adds the code to the shopper's
+/** The shop's live coupons with a "เก็บ" (collect) action per coupon. Collecting adds the code to the shopper's
  *  wallet (localStorage) so it appears on /account/coupons; an already-collected code shows ✓ เก็บแล้ว. */
-export function AvailableCoupons() {
+export function AvailableCoupons({ coupons }: { coupons: Coupon[] }) {
   const [collected, setCollected] = useState<string[]>([]);
   // codes collected on this visit get the stamp (earlier ones just show ✓ เก็บแล้ว)
   const [fresh, setFresh] = useState<string[]>([]);
@@ -26,10 +26,24 @@ export function AvailableCoupons() {
     });
   }
 
+  if (coupons.length === 0) {
+    return (
+      <div className="card" style={{ padding: 32, textAlign: "center" }}>
+        <p style={{ margin: "0 0 6px", fontSize: 16, fontWeight: 600 }}>ตอนนี้ยังไม่มีคูปอง</p>
+        <p className="muted" style={{ margin: "0 0 16px" }}>
+          มีคูปองใหม่เมื่อไหร่ จะอยู่ที่หน้านี้
+        </p>
+        <Link href="/products" className="btn btn-primary">
+          เลือกซื้อสินค้า
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <>
       <div className="coupon-list">
-        {ALL_COUPONS.map((c) => (
+        {coupons.map((c) => (
           <CouponCard
             key={c.code}
             c={c}

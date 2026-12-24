@@ -26,10 +26,13 @@ function BestSellerRow({ item, rank }: { item: BestSeller; rank: number }) {
             ✦
           </span>
         )}
-        <span className="bs-ribbon" style={{ background: ribbonColor }}>
-          <span className="bs-ribbon-t">TOP</span>
-          <span className="bs-ribbon-n">{rank}</span>
-        </span>
+        {/* a rank only for a product that has really sold; one that fills the list has none */}
+        {item.monthlySales !== null && (
+          <span className="bs-ribbon" style={{ background: ribbonColor }}>
+            <span className="bs-ribbon-t">TOP</span>
+            <span className="bs-ribbon-n">{rank}</span>
+          </span>
+        )}
       </div>
       <div className="bs-info">
         <div className="bs-name">{item.name}</div>

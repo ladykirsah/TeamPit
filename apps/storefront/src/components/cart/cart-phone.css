@@ -234,7 +234,7 @@
 
 /* ── checkout (4.4–4.11) ───────────────────────────────────────────────────────── */
 @media (max-width: 719px) {
-  body:has(.ck) .inner-head {
+  body:has(.cart-phone) .inner-head {
     display: none;
   }
 }

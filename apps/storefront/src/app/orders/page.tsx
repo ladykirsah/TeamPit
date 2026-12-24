@@ -15,6 +15,7 @@ import { RefundRequest } from "@/components/RefundRequest";
 import { ClaimRequest } from "@/components/ClaimRequest";
 import { LINE_OA_URL } from "@/lib/links";
 import { cancelStepDetail } from "@/lib/cancelReason";
+import { copyToClipboard } from "@/lib/coupons";
 import { baht, formatDateTime, normalizePhone } from "@/lib/format";
 import { imgUrl } from "@/lib/img";
 import { SizeTag } from "@/components/SizeTag";
@@ -38,6 +39,8 @@ interface LookupLine {
 
 interface LookupResult {
   ref: string;
+  /** the number the order was found with, for the actions below it */
+  phone: string;
   orderStatus: string | null;
   paymentStatus: string | null;
   totalSatang: number;
@@ -251,13 +254,9 @@ function CopyIconButton({ text }: { text: string }) {
       type="button"
       aria-label="คัดลอกเลขพัสดุ"
       onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setOk(true);
-          setTimeout(() => setOk(false), 1200);
-        } catch {
-          /* clipboard may be blocked; the number is still on screen to copy by hand */
-        }
+        if (!(await copyToClipboard(text))) return;
+        setOk(true);
+        setTimeout(() => setOk(false), 1200);
       }}
       style={{
         display: "inline-flex",
@@ -590,6 +589,8 @@ function OrdersContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LookupResult | null>(null);
+  // the number the shown order was found with: typing another one must not change what its buttons send
+  const [trackedPhone, setTrackedPhone] = useState("");
   const [copied, setCopied] = useState(false);
   // Keep the submit disabled until both fields are adequately filled — an order ref plus a full
   // 9–10 digit phone — so an incomplete form can't fire a guaranteed-to-fail lookup.
@@ -597,13 +598,14 @@ function OrdersContent() {
   // Reached via a deep link (the account "ดูสถานะ" button, or a shared ?ref=&phone= URL)? Then the
   // shopper already knows the order — drop the lookup form so the page is purely about that order,
   // with an escape link to track a different one.
-  const cameViaLink = Boolean(initialRef && initialPhone);
+  const cameViaLink = Boolean(initialRef);
   const showForm = !(cameViaLink && (loading || result));
 
-  const lookup = useCallback(async (refRaw: string, phoneRaw: string) => {
+  // `mine`: opened from the customer's own order list, so the server knows their number.
+  const lookup = useCallback(async (refRaw: string, phoneRaw: string, mine = false) => {
     const ref = refRaw.trim().toUpperCase();
     const phone = normalizePhone(phoneRaw);
-    if (!ref || !phone) {
+    if (!ref || (!phone && !mine)) {
       setError("กรุณากรอกเลขที่คำสั่งซื้อและเบอร์โทรศัพท์");
       return;
     }
@@ -611,35 +613,39 @@ function OrdersContent() {
     setError(null);
     setResult(null);
     try {
-      const res = await fetch(
-        `/api/orders/lookup?ref=${encodeURIComponent(ref)}&phone=${encodeURIComponent(phone)}`,
-      );
+      const query = new URLSearchParams(phone ? { ref, phone } : { ref });
+      const res = await fetch(`/api/orders/lookup?${query}`);
       const body = (await res.json()) as LookupResult & { error?: string };
+      // Not signed in: the form is shown with the order number in it, waiting for the phone.
+      if (res.status === 400 && !phone) return;
       if (!res.ok) {
         setError(body.error ?? "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง");
         return;
       }
       setResult(body);
-    } catch {
+      setTrackedPhone(body.phone);
+    } catch (err) {
+      console.error("order lookup failed", err);
       setError("ไม่สามารถเชื่อมต่อได้ กรุณาลองใหม่อีกครั้ง");
     } finally {
       setLoading(false);
     }
   }, []);
 
-  // Deep link: /orders?ref=AP-XXXX&phone=08XXXXXXXX auto-runs the lookup on arrival.
+  // Deep link: /orders?ref=AP-XXXX runs the lookup on arrival. An older link has &phone= too: it is
+  // used, then taken out of the address bar.
   useEffect(() => {
-    if (initialRef && initialPhone) void lookup(initialRef, initialPhone);
-  }, [initialRef, initialPhone, lookup]);
+    if (!initialRef) return;
+    void lookup(initialRef, initialPhone, true);
+    if (initialPhone)
+      window.history.replaceState(null, "", `/orders?ref=${encodeURIComponent(initialRef)}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per order, not again when phone leaves
+  }, [initialRef, lookup]);
 
   async function copyRef(ref: string) {
-    try {
-      await navigator.clipboard.writeText(ref);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // clipboard unavailable (e.g. non-secure context) — silently skip
-    }
+    if (!(await copyToClipboard(ref))) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   }
 
   const steps = result ? buildSteps(result) : null;
@@ -797,8 +803,8 @@ function OrdersContent() {
                   </p>
                   <SlipUpload
                     orderRef={result.ref}
-                    phone={phoneInput}
-                    onConfirmed={() => void lookup(result.ref, phoneInput)}
+                    phone={trackedPhone}
+                    onConfirmed={() => void lookup(result.ref, trackedPhone)}
                   />
                 </div>
               )}
@@ -824,8 +830,8 @@ function OrdersContent() {
               ) && (
                 <CodRejectedActions
                   orderRef={result.ref}
-                  phone={phoneInput}
-                  onChanged={() => void lookup(result.ref, phoneInput)}
+                  phone={trackedPhone}
+                  onChanged={() => void lookup(result.ref, trackedPhone)}
                 />
               )}
             {/* Money we owe back: a bounced parcel we were paid for, or a paid order the shop
@@ -834,19 +840,19 @@ function OrdersContent() {
             {refundReason && (
               <RefundRequest
                 orderRef={result.ref}
-                phone={phoneInput}
+                phone={trackedPhone}
                 hasBank={result.hasRefundBank}
                 refunded={normalizePaymentStatus(result.paymentStatus) === "refunded"}
                 reason={refundReason}
-                onChanged={() => void lookup(result.ref, phoneInput)}
+                onChanged={() => void lookup(result.ref, trackedPhone)}
               />
             )}
             {/* Defect claim: file one on a delivered order, watch it in review, or see a rejection with
                 the reason + how to reach us. Hidden on orders that never reached the customer. */}
             <ClaimArea
               result={result}
-              phone={phoneInput}
-              onChanged={() => void lookup(result.ref, phoneInput)}
+              phone={trackedPhone}
+              onChanged={() => void lookup(result.ref, trackedPhone)}
             />
           </div>
 
@@ -858,7 +864,7 @@ function OrdersContent() {
             <h2 className="t-h2" style={{ margin: "0 0 14px", color: "var(--gray-dark)" }}>
               รายการสินค้า
             </h2>
-            <div style={{ display: "grid", gap: 14 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 14 }}>
               {result.lines.map((line, i) => (
                 <div
                   key={`${line.productRef}-${i}`}

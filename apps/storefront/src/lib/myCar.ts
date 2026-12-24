@@ -93,22 +93,68 @@ export function fitLine(
 export function fitsQuery(car: MyCar): string {
   const p = new URLSearchParams({ carBrand: car.brand, carModel: car.model });
   if (car.year !== null) p.set("year", String(car.year));
+  else {
+    // year not known: the picked era still tells one generation of a model from the next
+    if (car.yearFrom !== null) p.set("yearFrom", String(car.yearFrom));
+    if (car.yearTo !== null) p.set("yearTo", String(car.yearTo));
+  }
   return p.toString();
 }
 
+/** One line of a product's รุ่นรถที่ใช้ได้. No make or no model means all of them. */
+export interface CarFitRow {
+  carBrand: string | null;
+  carModel: string | null;
+  yearFrom: number | null;
+  yearTo: number | null;
+}
+
+/** Does this line cover the car? The same test GET /api/fits makes in SQL (listCatalog). */
+export function fitsCar(f: CarFitRow, car: MyCar): boolean {
+  if (f.carBrand != null && f.carBrand !== car.brand) return false;
+  if (f.carModel != null && f.carModel !== car.model) return false;
+  const from = f.yearFrom ?? 0;
+  const to = f.yearTo ?? 9999;
+  if (car.year !== null) return from <= car.year && to >= car.year;
+  if (car.yearFrom === null && car.yearTo === null) return true;
+  // Eras overlap by more than their shared change-over year, or are the same era from one end.
+  const carFrom = car.yearFrom ?? 0;
+  const carTo = car.yearTo ?? 9999;
+  return (from < carTo && to > carFrom) || from === carFrom || to === carTo;
+}
+
+const YEAR_KEYS = ["year", "yearFrom", "yearTo"] as const;
+type YearKey = (typeof YEAR_KEYS)[number];
+
+/** A year typed in a url; anything that is not one is ignored. */
+export function parseYear(raw: string | undefined): number | undefined {
+  if (!raw || !/^\d{4}$/.test(raw)) return undefined;
+  return isYear(Number(raw)) ? Number(raw) : undefined;
+}
+
 /** Validate /api/fits params (they come from the shopper's browser). null = reject. */
-export function parseFitsParams(
-  p: URLSearchParams,
-): { carBrand: string; carModel: string; year?: number } | null {
+export function parseFitsParams(p: URLSearchParams): {
+  carBrand: string;
+  carModel: string;
+  year?: number;
+  yearFrom?: number;
+  yearTo?: number;
+} | null {
   const carBrand = p.get("carBrand");
   const carModel = p.get("carModel");
   if (!isName(carBrand) || !isName(carModel)) return null;
-  const rawYear = p.get("year");
-  if (rawYear === null || rawYear === "") return { carBrand, carModel };
-  if (!/^\d{4}$/.test(rawYear)) return null;
-  const year = Number(rawYear);
-  if (!isYear(year)) return null;
-  return { carBrand, carModel, year };
+  const out: { carBrand: string; carModel: string } & Partial<Record<YearKey, number>> = {
+    carBrand,
+    carModel,
+  };
+  for (const key of YEAR_KEYS) {
+    const raw = p.get(key);
+    if (raw === null || raw === "") continue;
+    const year = parseYear(raw);
+    if (year === undefined) return null;
+    out[key] = year;
+  }
+  return out;
 }
 
 export type TabKey = "home" | "cats" | "track" | "me";

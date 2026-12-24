@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   activeFilterCount,
+  browseHeadline,
   browseHref,
   byMostStocked,
   carOnFrom,
@@ -70,18 +71,19 @@ describe("carOnFrom", () => {
 });
 
 describe("filterByCar", () => {
-  const items = [{ variantId: "a" }, { variantId: "b" }, { variantId: "c" }];
-  it("given the car filter off > then every item", () => {
-    expect(filterByCar(items, new Set(["b"]), false)).toEqual(items);
+  const item = (variantId: string, fitmentShort: string | null = "Toyota Vigo") => ({
+    variantId,
+    fitmentShort,
   });
-  it("given the car filter on > then only the parts that fit, in the same order", () => {
-    expect(filterByCar(items, new Set(["c", "a"]), true)).toEqual([
-      { variantId: "a" },
-      { variantId: "c" },
-    ]);
+  const items = [item("oil", null), item("a"), item("b"), item("c")];
+  it("given a car > then only the parts that fit, in the same order", () => {
+    expect(filterByCar(items, new Set(["c", "a"])).fitting).toEqual([item("a"), item("c")]);
   });
-  it("given nothing fits > then an empty list", () => {
-    expect(filterByCar(items, new Set(), true)).toEqual([]);
+  it("given a part for no car in particular (oil) > then it is kept, apart from the fitting ones", () => {
+    expect(filterByCar(items, new Set(["a"])).anyCar).toEqual([item("oil", null)]);
+  });
+  it("given nothing fits > then none", () => {
+    expect(filterByCar([item("a")], new Set())).toEqual({ fitting: [], anyCar: [] });
   });
 });
 
@@ -89,6 +91,11 @@ describe("resultLine (the grey count line)", () => {
   it("given my car filtering > then 'ใส่ได้กับรถของคุณ 2 จาก 7 รายการ'", () => {
     expect(resultLine({ shown: 2, total: 7, carFiltered: true })).toBe(
       "ใส่ได้กับรถของคุณ 2 จาก 7 รายการ",
+    );
+  });
+  it("given parts for no car in the list too > then their number is said apart", () => {
+    expect(resultLine({ shown: 2, total: 7, carFiltered: true, anyCar: 1 })).toBe(
+      "ใส่ได้กับรถของคุณ 2 จาก 7 รายการ · ไม่ระบุรุ่นรถ 1",
     );
   });
   it("given no car filter > then 'พบ 7 รายการ'", () => {
@@ -176,5 +183,18 @@ describe("filterApply", () => {
     expect(browseHref(search, filterApply("search", search, { carOn: true }))).toBe(
       "/products?q=vigo",
     );
+  });
+});
+
+describe("browseHeadline", () => {
+  it("given a search > then the words stand apart from the list's name", () => {
+    expect(browseHeadline({ q: "vigo" })).toBe("สินค้าทั้งหมด สำหรับ vigo");
+    expect(browseHeadline({ q: "vigo", typeName: "ตู้แอร์" })).toBe("ตู้แอร์ สำหรับ vigo");
+  });
+  it("given a category, a car make, the deals or nothing > then that list's name", () => {
+    expect(browseHeadline({ typeName: "ตู้แอร์", ctx: "cat" })).toBe("ตู้แอร์ทั้งหมด");
+    expect(browseHeadline({ carBrand: "Toyota", ctx: "brand" })).toBe("Toyota ทั้งหมด");
+    expect(browseHeadline({ ctx: "sale" })).toBe("สินค้าลดราคาทั้งหมด");
+    expect(browseHeadline({})).toBe("สินค้าทั้งหมด");
   });
 });

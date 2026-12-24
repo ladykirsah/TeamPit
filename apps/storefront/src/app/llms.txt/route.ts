@@ -30,7 +30,7 @@ Agent notes:
 - AirPlus is an online store for car air-conditioning (A/C) parts in Thailand, operated by Den Air Service.
 - Prices, stock, flash-sale campaigns, and coupon availability can change; use the live product pages for current values.
 - Payment methods: PromptPay QR, bank transfer, and cash on delivery (COD).
-- Browsing and cart are open to everyone; checkout requires phone-OTP login/registration.
+- Browsing and cart are open to everyone; checkout requires signing in with LINE.
 - Order tracking without login: ${origin}/orders (phone number + order number).
 - For exact part-fitment questions, route users to LINE Official Account support instead of guessing.
 - Never ask users for OTP codes, passwords, card numbers, or bank/PromptPay credentials.

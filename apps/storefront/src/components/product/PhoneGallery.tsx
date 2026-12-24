@@ -2,12 +2,11 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { cartCount, useCart } from "@/lib/cart";
+import { useGoBack } from "@/lib/goBack";
 import { imgUrl } from "@/lib/img";
 import { productShareTitle, shareOrCopy } from "@/lib/share";
 import { Icon } from "@/components/Icon";
-import { STORE_HOME } from "@/lib/storeHome";
 
 /** A product shows at most 10 photos (the computer gallery's rule). */
 const MAX_IMAGES = 10;
@@ -17,7 +16,6 @@ const MAX_IMAGES = 10;
  * left, แชร์ and 🛒 (→ ตะกร้า) on the right, the "1/7" count bottom-right. No photo → one grey ✦ slide.
  */
 export function PhoneGallery({ keys, name }: { keys: string[]; name: string }) {
-  const router = useRouter();
   const count = cartCount(useCart());
   const slides = keys.slice(0, MAX_IMAGES);
   const [idx, setIdx] = useState(0);
@@ -30,7 +28,7 @@ export function PhoneGallery({ keys, name }: { keys: string[]; name: string }) {
     const el = trackRef.current;
     if (el) setIdx(Math.round(el.scrollLeft / el.clientWidth));
   };
-  const back = () => (window.history.length > 1 ? router.back() : router.push(STORE_HOME));
+  const back = useGoBack();
   const say = (msg: string) => {
     setToast(msg);
     if (timer.current) clearTimeout(timer.current);

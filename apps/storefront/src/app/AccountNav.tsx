@@ -63,29 +63,40 @@ export function AccountNav() {
 export function LogoutButton() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   async function logout() {
     if (busy) return;
     setBusy(true);
-    try {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: "{}",
-      });
-    } catch {
-      // network hiccup — still navigate home; the cookie stays and the user can retry
+    setFailed(false);
+    const res = await fetch("/api/auth/logout", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    }).catch(() => null);
+    if (!res?.ok) {
+      // still signed in: say so, never send someone on a shared phone away believing they are out
+      setFailed(true);
+      setBusy(false);
+      return;
     }
     router.push(STORE_HOME);
     router.refresh();
   }
   return (
-    <button
-      type="button"
-      onClick={() => void logout()}
-      disabled={busy}
-      className="btn btn-s btn-outline btn-secondary"
-    >
-      {busy ? "กำลังออกจากระบบ…" : "ออกจากระบบ"}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() => void logout()}
+        disabled={busy}
+        className="btn btn-s btn-outline btn-secondary"
+      >
+        {busy ? "กำลังออกจากระบบ…" : "ออกจากระบบ"}
+      </button>
+      {failed && (
+        <p role="alert" style={{ margin: "8px 0 0", color: "var(--danger)", fontSize: 13 }}>
+          ออกจากระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง
+        </p>
+      )}
+    </>
   );
 }
