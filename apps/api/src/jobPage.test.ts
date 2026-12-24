@@ -242,3 +242,36 @@ describe("GET /job-page/<code>/photos/<id> > the job's photos on its page", () =
     expect((await open(`/job-page/${"f".repeat(32)}/photos/${photo.id}`)).status).toBe(404);
   });
 });
+
+describe("GET /job-page/<code> > the settings store fails", () => {
+  const internal = () => new Error("KV GET failed: internal error (10001)");
+
+  it("given it fails once > then the page still carries the QR", async () => {
+    const { db, env, jobId, code, open } = await shopWithJob();
+    await ready(db, jobId);
+    const kv = env.KV;
+    const failed = new Set<string>();
+    env.KV = {
+      get: async (key: string) => {
+        if (failed.has(key)) return kv.get(key);
+        failed.add(key);
+        throw internal();
+      },
+    } as unknown as KVNamespace;
+    const res = await open(`/job-page/${code}`);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { pay: unknown }).pay).not.toBeNull();
+  });
+
+  it("given the shop's name can't be read at all > then the page opens with the TeamPit name", async () => {
+    const { env, code, open } = await shopWithJob();
+    env.KV = {
+      get: async () => {
+        throw internal();
+      },
+    } as unknown as KVNamespace;
+    const res = await open(`/job-page/${code}`);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { shopName: string }).shopName).not.toBe("");
+  });
+});

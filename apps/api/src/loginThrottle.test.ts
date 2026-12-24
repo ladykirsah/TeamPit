@@ -10,9 +10,8 @@ import {
   PIN_SHOP_MAX_MISSES,
   loginThrottleKey,
   recoveryThrottleKey,
-  isRecoveryThrottled,
-  isLoginThrottled,
-  recordLoginFailure,
+  RECOVERY_MAX_FAILURES,
+  takeLoginAttempt,
   clearLoginFailures,
   clientAddress,
 } from "./loginThrottle";
@@ -75,26 +74,32 @@ function asD1(db: DatabaseSync): D1Database {
 const NOW = 1_800_000_000_000;
 const KEY = loginThrottleKey("203.0.113.9");
 
+/** Is the next try refused? */
+const isShut = async (db: D1Database, key: string, now: number, max?: number) =>
+  (await takeLoginAttempt(db, key, now, max)) !== null;
+const isRescueShut = (db: D1Database, key: string, now: number) =>
+  isShut(db, key, now, RECOVERY_MAX_FAILURES);
+
 async function failTimes(db: D1Database, times: number, at = NOW) {
-  for (let i = 0; i < times; i++) await recordLoginFailure(db, KEY, at);
+  for (let i = 0; i < times; i++) await takeLoginAttempt(db, KEY, at);
 }
 
 describe("login throttle", () => {
   it("given a caller who has never failed > then not throttled", async () => {
     const db = asD1(migratedDb());
-    expect(await isLoginThrottled(db, KEY, NOW)).toBe(false);
+    expect(await isShut(db, KEY, NOW)).toBe(false);
   });
 
   it("given failures one short of the limit > then still not throttled", async () => {
     const db = asD1(migratedDb());
     await failTimes(db, STAFF_LOGIN_MAX_FAILURES - 1);
-    expect(await isLoginThrottled(db, KEY, NOW)).toBe(false);
+    expect(await isShut(db, KEY, NOW)).toBe(false);
   });
 
   it("given the limit reached > then throttled", async () => {
     const db = asD1(migratedDb());
     await failTimes(db, STAFF_LOGIN_MAX_FAILURES);
-    expect(await isLoginThrottled(db, KEY, NOW)).toBe(true);
+    expect(await isShut(db, KEY, NOW)).toBe(true);
   });
 
   it("given the limit reached and the window since passed > then allowed again", async () => {
@@ -102,14 +107,14 @@ describe("login throttle", () => {
     // entire office, since a shop shares one connection.
     const db = asD1(migratedDb());
     await failTimes(db, STAFF_LOGIN_MAX_FAILURES);
-    expect(await isLoginThrottled(db, KEY, NOW + STAFF_LOGIN_WINDOW_MS)).toBe(false);
+    expect(await isShut(db, KEY, NOW + STAFF_LOGIN_WINDOW_MS)).toBe(false);
   });
 
   it("given two different callers > then they do not share a budget", async () => {
     // Otherwise one guesser on the internet locks the shop's own counter staff out of their tills.
     const db = asD1(migratedDb());
     await failTimes(db, STAFF_LOGIN_MAX_FAILURES);
-    expect(await isLoginThrottled(db, loginThrottleKey("198.51.100.4"), NOW)).toBe(false);
+    expect(await isShut(db, loginThrottleKey("198.51.100.4"), NOW)).toBe(false);
   });
 
   it("given a successful sign-in > then the caller's tally is cleared", async () => {
@@ -119,14 +124,14 @@ describe("login throttle", () => {
     await failTimes(db, STAFF_LOGIN_MAX_FAILURES - 1);
     await clearLoginFailures(db, KEY);
     await failTimes(db, 1);
-    expect(await isLoginThrottled(db, KEY, NOW)).toBe(false);
+    expect(await isShut(db, KEY, NOW)).toBe(false);
   });
 
   it("given failures spread across a window boundary > then the count starts over in the new window", async () => {
     const db = asD1(migratedDb());
     await failTimes(db, STAFF_LOGIN_MAX_FAILURES - 1);
     await failTimes(db, 1, NOW + STAFF_LOGIN_WINDOW_MS);
-    expect(await isLoginThrottled(db, KEY, NOW + STAFF_LOGIN_WINDOW_MS)).toBe(false);
+    expect(await isShut(db, KEY, NOW + STAFF_LOGIN_WINDOW_MS)).toBe(false);
   });
 
   it("keys are namespaced away from the storefront's own throttles", async () => {
@@ -349,24 +354,23 @@ describe("the emergency key's throttle", () => {
   it("shuts the door after five misses, where the everyday one allows twenty", async () => {
     const db = asD1(migratedDb());
     const key = recoveryThrottleKey("1.2.3.4");
-    for (let i = 0; i < 4; i++) await recordLoginFailure(db, key, NOW);
-    expect(await isRecoveryThrottled(db, key, NOW)).toBe(false);
-    await recordLoginFailure(db, key, NOW);
-    expect(await isRecoveryThrottled(db, key, NOW)).toBe(true);
+    for (let i = 0; i < 4; i++) await takeLoginAttempt(db, key, NOW);
+    expect(await isRescueShut(db, key, NOW), "the fifth try is looked at").toBe(false);
+    expect(await isRescueShut(db, key, NOW), "the sixth is not").toBe(true);
   });
 
   /** Never a lock: fall quiet for a window and the door answers again. That was the owner's choice. */
   it("opens again in the next window — it slows a guesser, it never locks the owner out", async () => {
     const db = asD1(migratedDb());
     const key = recoveryThrottleKey("1.2.3.4");
-    for (let i = 0; i < 6; i++) await recordLoginFailure(db, key, NOW);
-    expect(await isRecoveryThrottled(db, key, NOW)).toBe(true);
-    expect(await isRecoveryThrottled(db, key, NOW + STAFF_LOGIN_WINDOW_MS)).toBe(false);
+    for (let i = 0; i < 6; i++) await takeLoginAttempt(db, key, NOW);
+    expect(await isRescueShut(db, key, NOW)).toBe(true);
+    expect(await isRescueShut(db, key, NOW + STAFF_LOGIN_WINDOW_MS)).toBe(false);
   });
 
   it("five misses at the rescue leave the everyday door untouched", async () => {
     const db = asD1(migratedDb());
-    for (let i = 0; i < 6; i++) await recordLoginFailure(db, recoveryThrottleKey("1.2.3.4"), NOW);
-    expect(await isLoginThrottled(db, loginThrottleKey("1.2.3.4"), NOW)).toBe(false);
+    for (let i = 0; i < 6; i++) await takeLoginAttempt(db, recoveryThrottleKey("1.2.3.4"), NOW);
+    expect(await isShut(db, loginThrottleKey("1.2.3.4"), NOW)).toBe(false);
   });
 });

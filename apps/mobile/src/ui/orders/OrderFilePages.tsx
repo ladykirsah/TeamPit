@@ -1,11 +1,12 @@
 import { useRouter } from "expo-router";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import type { OrderLoad } from "@/lib/orderChange";
 import { useAuth, useLang, useTheme } from "../AppProviders";
 import { useScreenChrome, type ChromeToast } from "../ScreenChrome";
 import { RADIUS, SPACE, TYPE } from "../theme";
 import { PrivateImage } from "./PrivateImage";
 import { LabelPreview, SaveButtons, useLabelFile } from "./ShippingLabel";
-import { useOrderDetail, type OrderLoad } from "./useOrderDetail";
+import { useOrderDetail } from "./useOrderDetail";
 
 /**
  * The order's files each open a page of their own from its ไฟล์ card (owner approved the drawing,
@@ -38,7 +39,7 @@ export function useFilePage(
   });
 }
 
-export function LoadState({ load }: { load: OrderLoad }) {
+export function LoadState({ load, onRetry }: { load: OrderLoad; onRetry: () => void }) {
   const { theme } = useTheme();
   const { t } = useLang();
   if (load.status === "loading") {
@@ -57,7 +58,14 @@ export function LoadState({ load }: { load: OrderLoad }) {
           : t({ th: "โหลดออเดอร์ไม่สำเร็จ", en: "Could not load the order" })}
       </Text>
       {load.status === "failed" && (
-        <Text style={[TYPE.subhead, { color: theme.textMuted }]}>{load.message}</Text>
+        <>
+          <Text style={[TYPE.subhead, { color: theme.textMuted }]}>{load.message}</Text>
+          <Pressable onPress={onRetry} accessibilityRole="button">
+            <Text style={[TYPE.body, { color: theme.primary }]}>
+              {t({ th: "ลองอีกครั้ง", en: "Try again" })}
+            </Text>
+          </Pressable>
+        </>
       )}
     </View>
   );
@@ -67,12 +75,12 @@ export function LabelScreen({ id }: { id: string }) {
   const auth = useAuth();
   const { t } = useLang();
   const token = auth.status === "signed-in" ? auth.token : null;
-  const { load } = useOrderDetail(id, token);
+  const { load, reload } = useOrderDetail(id, token);
   const detail = load.status === "ready" ? load.detail : null;
   const file = useLabelFile(detail?.order.externalOrderId ?? "");
   useFilePage(id, t({ th: "ใบปะหน้าพัสดุ", en: "Shipping label" }), load);
 
-  if (!detail || !token) return <LoadState load={load} />;
+  if (!detail || !token) return <LoadState load={load} onRetry={reload} />;
   return (
     <View style={styles.body}>
       <View style={styles.tools}>
@@ -88,10 +96,10 @@ export function SlipScreen({ id }: { id: string }) {
   const { theme } = useTheme();
   const { t } = useLang();
   const token = auth.status === "signed-in" ? auth.token : null;
-  const { load } = useOrderDetail(id, token);
+  const { load, reload } = useOrderDetail(id, token);
   useFilePage(id, t({ th: "สลิปการชำระเงิน", en: "Payment slip" }), load);
 
-  if (load.status !== "ready") return <LoadState load={load} />;
+  if (load.status !== "ready") return <LoadState load={load} onRetry={reload} />;
   const { order, viewerIsSuperAdmin } = load.detail;
   const ownerOnly = t({ th: "เห็นรูปได้เฉพาะเจ้าของร้าน", en: "Only the owner sees the picture" });
   return (

@@ -1,3 +1,4 @@
+import * as Crypto from "expo-crypto";
 import type { Phrase } from "@l-shopee/shared/lang";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
@@ -74,6 +75,8 @@ function ExpenseForm(props: {
   // Once a new expense is saved it has an id: a second บันทึก (after its slip failed) must not
   // book it twice.
   const [savedId, setSavedId] = useState(props.id);
+  // And if the answer to the first บันทึก was lost on the way, the same id books it only once.
+  const [formId] = useState(() => Crypto.randomUUID());
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const problems = tried ? expenseProblems(draft) : {};
@@ -88,7 +91,7 @@ function ExpenseForm(props: {
     if (busy || Object.keys(expenseProblems(draft)).length > 0) return;
     setBusy(true);
     try {
-      const saved = await saveExpense(fetch, API_BASE, token, savedId, expenseBody(draft));
+      const saved = await saveExpense(fetch, API_BASE, token, savedId, expenseBody(draft), formId);
       const id = savedId ?? saved?.id ?? null;
       setSavedId(id);
       if (picked && id) await putExpenseSlip(fetch, API_BASE, token, id, picked.blob);

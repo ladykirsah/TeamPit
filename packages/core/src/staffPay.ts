@@ -3,7 +3,8 @@
  * money can be tested exactly.
  *
  * SALARY MODEL (owner, 2026-08-03): pay = day rate × working days, where working days are the
- * month's calendar days minus the days the person recorded off. Nothing is added and nothing is
+ * month's calendar days (from the start day on, in the month they start) minus the days the person
+ * recorded off. Nothing is added and nothing is
  * deducted — no overtime, no bonus, no social security. Paid on the 5th of the following month.
  *
  *   ฿400/day · July (31 days) · 2 days off  →  29 × ฿400 = ฿11,600
@@ -45,12 +46,38 @@ export function workingHalves(days: number, offHalves: number): number {
   return Math.max(0, days * 2 - offHalves);
 }
 
-export function payForMonth(input: { dayRateSatang: number; period: string; offHalves: number }): {
+/** `users.started_on` (epoch ms, the start day at 00:00 UTC) → "2026-10-16"; null for none or a bad one. */
+export function startDayOf(startedOn: number | null | undefined): string | null {
+  if (!Number.isInteger(startedOn)) return null;
+  const at = new Date(startedOn as number);
+  const year = at.getUTCFullYear();
+  return year >= 1900 && year <= 9999 ? at.toISOString().slice(0, 10) : null;
+}
+
+/**
+ * The days a wage can cover: the whole month, but in the month the person started only the days from
+ * that day on, and none in a month before it (deep check, 24 Dec 2026).
+ */
+function payableDays(period: string, startDay: string | null | undefined): number {
+  const days = daysInMonth(period);
+  if (!startDay || startDay.slice(0, 7) < period) return days;
+  if (startDay.slice(0, 7) > period) return 0;
+  return days - Number(startDay.slice(8, 10)) + 1;
+}
+
+/** `offHalves` must leave out days off recorded before `startDay`: those days were never paid. */
+export function payForMonth(input: {
+  dayRateSatang: number;
+  period: string;
+  offHalves: number;
+  startDay?: string | null;
+}): {
+  /** The days counted: the month's length, or what was left of it from the start day. */
   daysInMonth: number;
   workingHalves: number;
   amountSatang: number;
 } {
-  const days = daysInMonth(input.period);
+  const days = payableDays(input.period, input.startDay);
   const halves = workingHalves(days, input.offHalves);
   // One division, at the end: a half day at an odd rate would otherwise leave a fraction of a
   // satang, which is not a thing that exists.

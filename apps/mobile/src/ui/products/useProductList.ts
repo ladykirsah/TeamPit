@@ -1,7 +1,8 @@
 import type { Phrase } from "@l-shopee/shared/lang";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { API_BASE } from "@/lib/config";
+import { copyText } from "@/lib/copyText";
 import {
   NO_FILTERS,
   tabCounts,
@@ -70,10 +71,13 @@ export function useProductList() {
   const label = (kind: keyof Attributes, name: string): string =>
     t(nameLabel(attrs?.[kind] ?? [], name));
 
-  const copy = (code: string) => {
-    void globalThis.navigator?.clipboard?.writeText(code);
-    showToast({ th: `คัดลอก ${code} แล้ว`, en: `${code} copied` });
-  };
+  const copy = useCallback(
+    async (code: string) => {
+      if (await copyText(code)) showToast({ th: `คัดลอก ${code} แล้ว`, en: `${code} copied` });
+      else showToast({ th: "คัดลอกไม่ได้ ลองอีกครั้ง", en: "Not copied, try again" });
+    },
+    [showToast],
+  );
 
   /** A scanned code opens its product; an unknown one becomes the search, which offers to add it. */
   const scanned = async (code: string) => {
@@ -98,12 +102,17 @@ export function useProductList() {
         : "/products/new") as never,
     );
 
-  const shown = rows ? visibleRows(rows, { tab, q, filters, sort }) : null;
+  // Worked out when the list or what is picked changes, not each time a toast or a sheet opens.
+  const shown = useMemo(
+    () => (rows ? visibleRows(rows, { tab, q, filters, sort }) : null),
+    [rows, tab, q, filters, sort],
+  );
+  const counts = useMemo(() => (rows ? tabCounts(rows) : null), [rows]);
   return {
     rights,
     rows,
     shown,
-    counts: rows ? tabCounts(rows) : null,
+    counts,
     attrs,
     failed,
     load,

@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { FetchFn } from "./signIn";
 import {
+  StaffError,
   StaffRefusal,
   createStaff,
+  failedWords,
   fetchActivity,
   fetchProfile,
   fetchSalary,
   fetchTeam,
+  isAlreadyPaid,
   paySalary,
   recordAdvance,
   slipPath,
@@ -155,6 +158,7 @@ describe("recordAdvance", () => {
   it("given an advance > then it posts its day, amount, method, slip and payer", async () => {
     const { calls, fetchFn } = replying(() => Response.json({ ok: true }, { status: 201 }));
     await recordAdvance(fetchFn, "http://api", "tok", "u1", {
+      id: "form-1",
       period: "2026-10",
       givenOn: "2026-10-29",
       amountSatang: 100000,
@@ -165,6 +169,7 @@ describe("recordAdvance", () => {
     });
     expect(calls[0]!.url).toBe("http://api/staff/u1/advances");
     expect(JSON.parse(String(calls[0]!.init?.body))).toMatchObject({
+      id: "form-1",
       givenOn: "2026-10-29",
       amountSatang: 100000,
       paidBy: "u-owner",
@@ -174,8 +179,14 @@ describe("recordAdvance", () => {
 
 describe("fetchActivity", () => {
   it("given a person and a month > then it asks for only those", async () => {
-    const { calls, fetchFn } = replying(() => Response.json({ activity: [] }));
-    await fetchActivity(fetchFn, "http://api", "tok", { person: "u1", month: "2026-10" });
+    const { calls, fetchFn } = replying(() =>
+      Response.json({ activity: [{ id: "a" }], more: true }),
+    );
+    const got = await fetchActivity(fetchFn, "http://api", "tok", {
+      person: "u1",
+      month: "2026-10",
+    });
+    expect(got).toMatchObject({ rows: [{ id: "a" }], more: true });
     expect(calls[0]!.url).toBe("http://api/staff/activity?person=u1&month=2026-10");
   });
 
@@ -204,5 +215,44 @@ describe("fetchProfile > the owner's lock (4 Nov 2026)", () => {
     );
     expect((await fetchProfile(fetchFn, "http://api", "tok", "boss")).locked).toBe(true);
     expect((await fetchProfile(fetchFn, "http://api", "tok", "m1")).locked).toBe(false);
+  });
+});
+
+describe("a refusal keeps the server's status", () => {
+  const answering = (status: number, body: unknown) =>
+    replying(() => Response.json(body, { status })).fetchFn;
+  const caught = (p: Promise<unknown>) =>
+    p.then(
+      () => null,
+      (e: unknown) => e,
+    );
+
+  it("given the person is gone > then 404 is there to read, whatever the words", async () => {
+    const e = await caught(
+      fetchProfile(answering(404, { error: "no such person" }), "http://api", "tok", "u1"),
+    );
+    expect(e).toBeInstanceOf(StaffError);
+    expect((e as StaffError).status).toBe(404);
+  });
+
+  it("given the month was already paid > then it is told apart from other refusals, in Thai", async () => {
+    const pay = (status: number, body: unknown) =>
+      caught(
+        paySalary(answering(status, body), "http://api", "tok", "u1", {
+          period: "2026-10",
+          method: "cash",
+          photo: null,
+        }),
+      );
+    const paid = await pay(409, { error: "that month has already been paid" });
+    expect(isAlreadyPaid(paid)).toBe(true);
+    expect(failedWords(paid).th).toBe("เดือนนี้จ่ายเงินเดือนแล้ว");
+    expect(isAlreadyPaid(await pay(400, { error: "a transfer needs its slip attached" }))).toBe(
+      false,
+    );
+  });
+
+  it("given no signal > then บันทึกไม่สำเร็จ, not the browser's English", () => {
+    expect(failedWords(new TypeError("Failed to fetch")).th).toBe("บันทึกไม่สำเร็จ ลองอีกครั้ง");
   });
 });

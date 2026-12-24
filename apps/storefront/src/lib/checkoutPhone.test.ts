@@ -4,6 +4,7 @@ import {
   addressWho,
   addressWhere,
   shippingRow,
+  checkoutTotals,
   couponValue,
   discountRow,
   stockLine,
@@ -142,12 +143,20 @@ describe("buildCheckoutRequest", () => {
       qty: 1,
     },
   ];
-  const base = { ref: "AP-7KQ2M9XT", payment: "cod" as const, lines, coupon: null, name: null };
+  const base = {
+    total: 170000,
+    ref: "AP-7KQ2M9XT",
+    payment: "cod" as const,
+    lines,
+    coupon: null,
+    name: null,
+  };
   it("buildCheckoutRequest > a saved address > its id, the lines with the price seen", () => {
     expect(buildCheckoutRequest({ ...base, address: { kind: "saved", id: "a1" } })).toEqual({
       idempotencyRef: "AP-7KQ2M9XT",
       paymentMethod: "cod",
       lines: [{ variantId: "v1", qty: 1, expectedPriceSatang: 165000 }],
+      expectedTotalSatang: 170000,
       addressId: "a1",
     });
   });
@@ -163,6 +172,7 @@ describe("buildCheckoutRequest", () => {
       idempotencyRef: "AP-7KQ2M9XT",
       paymentMethod: "cod",
       lines: [{ variantId: "v1", qty: 1, expectedPriceSatang: 165000 }],
+      expectedTotalSatang: 170000,
       name: "สมชาย ใจดี",
       couponCode: "NEWNOV",
       address: bangkok,
@@ -214,5 +224,19 @@ describe("postcodeFill (4.7 · the postcode fills จังหวัด, อำ�
 describe("generateRef", () => {
   it("generateRef > one per checkout visit > matches the server's idempotency pattern", () => {
     expect(generateRef()).toMatch(IDEMPOTENCY_REF_PATTERN);
+  });
+});
+
+describe("checkoutTotals > the numbers the button shows and sends", () => {
+  const coupon = (discountSatang: number) => ({ code: "C", discountSatang });
+  it("a shipping coupon worth more than the items still counts in full", () => {
+    expect(checkoutTotals(5_000, coupon(8_000), { satang: 8_000 })).toEqual({
+      discount: 8_000,
+      total: 5_000,
+    });
+  });
+  it("never below zero, and no fee known yet > the items alone", () => {
+    expect(checkoutTotals(5_000, coupon(9_000), null)).toEqual({ discount: 5_000, total: 0 });
+    expect(checkoutTotals(5_000, null, null)).toEqual({ discount: 0, total: 5_000 });
   });
 });

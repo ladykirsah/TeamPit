@@ -1,4 +1,5 @@
 import type { Phrase } from "@l-shopee/shared/lang";
+import * as Crypto from "expo-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE } from "@/lib/config";
 import { clearPayments, fetchPayments, takePayment, verifySlip } from "@/lib/paymentApi";
@@ -6,7 +7,9 @@ import {
   amountSatang,
   keypadPress,
   paymentTrouble as reason,
+  qrId,
   type PaymentRow,
+  type QrId,
 } from "@/lib/paymentPage";
 import { readShopAccounts, type ReceiveAccount } from "@/lib/posApi";
 import { payQr } from "@/lib/qr";
@@ -34,6 +37,7 @@ export function usePaymentPage() {
   const [accountId, setAccountId] = useState<string | null>(null);
   const [taken, setTaken] = useState<PaymentRow | null>(null);
   const [busy, setBusy] = useState(false);
+  const lastQr = useRef<QrId | null>(null);
   const [toast, setToastState] = useState<{ title: Phrase; detail: Phrase } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -75,6 +79,7 @@ export function usePaymentPage() {
     setTyped("");
     setTried(false);
     setTaken(null);
+    lastQr.current = null;
     setSheet("amount");
   }
 
@@ -105,8 +110,10 @@ export function usePaymentPage() {
   async function markPaid() {
     if (!account || busy) return;
     setBusy(true);
+    lastQr.current = qrId(lastQr.current, `${account.id}:${satang}`, () => Crypto.randomUUID());
     try {
       const row = await takePayment(fetch, API_BASE, token, {
+        id: lastQr.current.id,
         methodLabel: account.label,
         promptpayId: account.promptpayId,
         amountSatang: satang,

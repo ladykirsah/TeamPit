@@ -2,12 +2,14 @@ import { buildProductName, canBuildProductName } from "@l-shopee/core";
 import type { Phrase } from "@l-shopee/shared/lang";
 import {
   saveBody,
+  twoNumberMoves,
   validateForm,
   type EditRights,
   type FormErrors,
   type ProductDetail,
   type ProductForm,
   type SaveBody,
+  type StockCount,
 } from "./productEdit";
 import type { Fitment } from "./productList";
 import { attrLabel, type Named } from "./productPickers";
@@ -28,8 +30,12 @@ export interface Carry {
   fitments: Fitment[];
 }
 
-/** POST /products/full for a new product: no id until its draft row exists. */
-export type NewProductBody = Omit<SaveBody, "id"> & { id?: string };
+/** POST /products/full for a new product: `newId` until its draft row exists, then `id`. */
+export type NewProductBody = Omit<SaveBody, "id"> & {
+  id?: string;
+  /** The id this form gives its product, so a save sent twice makes one product. */
+  newId?: string;
+};
 
 /** A new product's first stock, added to the ledger the way the web back office adds it. */
 export interface OpeningStock {
@@ -124,8 +130,9 @@ const NOT_SAVED: ProductDetail = {
 };
 
 /**
- * The body for a draft save or for บันทึก. Without an id the server finds the product BY CODE and
- * writes over it, so the draft row's id goes on every save after the first.
+ * The body for a draft save or for บันทึก. The first save carries the id this form gives the product,
+ * so one whose answer was lost is found again and not taken for another product with that code; the
+ * draft row's id goes on every save after it.
  *
  * Once the draft row exists, the server lets only the owner change its channels or sell prices.
  * So, as on แก้ไข, an admin's product is saved with the cost but no sell prices and waits off sale
@@ -136,11 +143,12 @@ export function addBody(
   rights: EditRights,
   draftId: string | null,
   finished: boolean,
+  newId: string,
 ): NewProductBody {
   const { id: _none, ...body } = saveBody(NOT_SAVED, f, rights);
   const owner = finished && rights.channels;
   return {
-    ...(draftId ? { id: draftId } : {}),
+    ...(draftId ? { id: draftId } : { newId }),
     ...body,
     status: owner ? (f.onAirplus ? "active" : "paused") : "draft",
     shopeeListed: owner && f.onShopee,
@@ -170,6 +178,16 @@ export function openingMoves(
         : null,
     hold: f.held > 0 ? { productVariantId: variantId, takeAway: f.held, bringBack: 0 } : null,
   };
+}
+
+/** The moves for a new product's stock: its opening stock, or a change to it before the next try. */
+export function newStockMoves(
+  variantId: string,
+  before: { onHand: number; held: number },
+  f: Pick<ProductForm, "sellable" | "held">,
+): { adjust: OpeningStock | StockCount | null; hold: HoldLine | null } {
+  if (before.onHand === 0 && before.held === 0) return openingMoves(variantId, f);
+  return twoNumberMoves(variantId, before, f, "changed on the phone's add-product page");
 }
 
 /** A draft needs a name and a code no other product has, and nothing typed wrong. */

@@ -30,7 +30,10 @@ export function useHome(token: string | null): Home {
   const [ticked, setTicked] = useState<string[]>([]);
   const clearing = useRef(false);
 
+  /** The ticks as they are now: one made while the list loads or clears is not lost. */
+  const ticks = useRef<string[] | null>(null);
   const keep = useCallback((next: string[]) => {
+    ticks.current = next;
     setTicked(next);
     void writePref(TICKS_KEY, JSON.stringify(next));
   }, []);
@@ -47,7 +50,7 @@ export function useHome(token: string | null): Home {
     setOffline(orders.status === "rejected" || work.status === "rejected");
     if (work.status === "fulfilled") {
       const raw = saved.status === "fulfilled" ? saved.value : null;
-      keep(stillTicked(readTicked(raw), work.value));
+      keep(stillTicked(ticks.current ?? readTicked(raw), work.value));
     }
   }, [token, keep]);
 
@@ -57,19 +60,23 @@ export function useHome(token: string | null): Home {
     }, [load]),
   );
 
-  const toggle = (productId: string) =>
-    keep(
-      ticked.includes(productId) ? ticked.filter((id) => id !== productId) : [...ticked, productId],
-    );
+  const toggle = (productId: string) => {
+    const now = ticks.current ?? [];
+    keep(now.includes(productId) ? now.filter((id) => id !== productId) : [...now, productId]);
+  };
 
   const clearDone = () => {
     if (!token || clearing.current || ticked.length === 0) return;
     clearing.current = true;
-    const done = ticked;
+    const done = (items ?? [])
+      .filter((i) => ticked.includes(i.productId))
+      .map((i) => ({ id: i.productId, lastChangedAt: i.lastChangedAt }));
+    const cleared = new Set(done.map((d) => d.id));
     markShopeeSynced(fetch, API_BASE, token, done)
       .then(() => {
-        setItems((list) => list && list.filter((i) => !done.includes(i.productId)));
-        keep([]);
+        setItems((list) => list && list.filter((i) => !cleared.has(i.productId)));
+        // Only what was cleared: one ticked meanwhile keeps its tick.
+        keep((ticks.current ?? []).filter((id) => !cleared.has(id)));
         setOffline(false);
       })
       .catch(() => setOffline(true))

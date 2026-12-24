@@ -1,3 +1,4 @@
+import type { Phrase } from "@l-shopee/shared/lang";
 import { startOfDay } from "./orderList";
 import { parseBaht } from "./productEdit";
 import type { NewStaff, StaffProfile } from "./teamApi";
@@ -77,6 +78,33 @@ function readDayRate(text: string): number | null {
   return parseBaht(text.replace(/฿|บาท|\.-\s*$/g, "").trim());
 }
 
+/**
+ * A day rate that is typed but can't be read stops the save under its box: leaving it out quietly
+ * said บันทึกแล้ว for a rate that was never kept.
+ */
+export function dayRateProblem(d: Pick<PersonDraft, "dayRate">): { dayRateSatang?: Phrase } {
+  if (!d.dayRate.trim() || readDayRate(d.dayRate) !== null) return {};
+  return {
+    dayRateSatang: {
+      th: "ค่าแรงต้องเป็นตัวเลข เช่น 450",
+      en: "The day rate must be a number, e.g. 450",
+    },
+  };
+}
+
+/** The refused boxes the form shows words under; any other refusal is said in the page's message. */
+const PLACES = [
+  "nameTh",
+  "phone",
+  "email",
+  "pin",
+  "password",
+  "dayRateSatang",
+  "role",
+  "startedOn",
+];
+export const hasPlace = (field: string): boolean => PLACES.includes(field);
+
 /** POST /staff: what was filled, trimmed; blank boxes left out. */
 export function newStaffBody(d: PersonDraft): NewStaff {
   const body: NewStaff = {};
@@ -116,7 +144,7 @@ export function profileChanges(
     const v = d[k].trim();
     if (v !== (p[k] ?? "")) out[k] = v || null;
   }
-  // An emptied box clears the rate; one that still is not an amount leaves the saved rate alone.
+  // An emptied box clears the rate; one that is not an amount never gets here (dayRateProblem).
   if (!d.dayRate.trim()) {
     if (p.dayRateSatang != null) out.dayRateSatang = null;
   } else {

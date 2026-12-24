@@ -200,8 +200,6 @@ function foldOrders(rows: readonly OrderFactRow[]): { totals: InsightTotals; unk
 
   for (const r of rows) {
     totals.orders += 1;
-    totals.salesSatang += r.grandTotalSatang;
-    totals.units += r.units;
     if (r.buyer) buyers.add(r.buyer);
 
     const money = orderMoney({
@@ -215,6 +213,12 @@ function foldOrders(rows: readonly OrderFactRow[]): { totals: InsightTotals; unk
       refundedSatang: r.refundSatang ?? 0,
       claimShippingSatang: r.claimShippingSatang,
     });
+    // Sales as การเงิน counts them (bug hunt, 24 Dec 2026): the goods after the coupon, without the
+    // shipping fee, and nothing once the money was sent back. The order itself still counts.
+    if ((r.refundSatang ?? 0) === 0) {
+      totals.salesSatang += money.goodsAfterDiscountSatang;
+      totals.units += r.units;
+    }
     if (money.profitSatang == null) unknownCost += 1;
     else totals.profitSatang += money.profitSatang;
   }
@@ -363,6 +367,7 @@ async function productRows(db: D1Database, w: InsightWindow): Promise<ProductIns
            AND COALESCE(o.order_created_at, o.imported_at) >= ?
            AND COALESCE(o.order_created_at, o.imported_at) < ?
            AND (o.order_status IS NULL OR o.order_status NOT IN (${VOID_STATUSES.map(() => "?").join(", ")}))
+           AND COALESCE(o.refund_satang, 0) = 0
          GROUP BY p.id`,
       )
       .bind(w.start, w.end, ...VOID_STATUSES)

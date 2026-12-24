@@ -49,6 +49,8 @@ export interface CheckoutRequest {
    *  only the price the customer SAW, so the server can refuse to silently charge a higher amount
    *  (e.g. a flash price lapsed in-cart) and ask them to review + confirm the new total. */
   lines: { variantId: string; qty: number; expectedPriceSatang?: number }[];
+  /** The total on the button. The server refuses a higher one ("total_changed"), never charges it. */
+  expectedTotalSatang?: number;
 }
 
 export interface CheckoutSuccess {
@@ -80,10 +82,20 @@ export interface CheckoutFailure {
   /** true → no valid session; the client should surface the login section. */
   requiresLogin?: boolean;
   /** "prices_changed" → an item's price rose since the customer saw it; the client should update the
-   *  shown prices from `lines` and have the customer confirm the new total (no order was created). */
-  reason?: "prices_changed";
+   *  shown prices from `lines` and have the customer confirm the new total (no order was created).
+   *  "total_changed" → the same for the shipping fee or the discount, sent below.
+   *  "order_closed" → the order under this ref was cancelled; "order_exists" → this ref already made
+   *  a different order. After either one the next try needs a new ref. */
+  reason?: "prices_changed" | "total_changed" | "order_closed" | "order_exists";
   /** New authoritative prices, sent with reason "prices_changed". */
   lines?: { variantId: string; priceSatang: number }[];
+  /** The numbers of the new total, sent with reason "total_changed". */
+  subtotalSatang?: number;
+  discountSatang?: number;
+  shippingSatang?: number;
+  isRemote?: boolean;
+  /** The order that exists, sent with reason "order_exists". */
+  orderRef?: string;
 }
 
 export type CheckoutResponse = CheckoutSuccess | CheckoutFailure;

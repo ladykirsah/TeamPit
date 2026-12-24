@@ -14,7 +14,7 @@ import { useLang, useTheme } from "../AppProviders";
 import { SPACE, TYPE } from "../theme";
 import { STEP_ICON } from "./icons";
 import { DropOffSheet, InsetRow, ReasonSheet, SAVING, insetBox } from "./JobForms";
-import { RefundAccount, SlipConfirm, type JobContext } from "./Jobs";
+import { RefundAccount, SlipConfirm, type JobContext, type RunAnswer } from "./Jobs";
 import { JobBox, JobHead, Say, SectionTitle } from "./parts";
 import { usePin } from "./pin";
 import { PrivateImage } from "./PrivateImage";
@@ -30,8 +30,8 @@ export function ClaimJob({ ctx }: { ctx: JobContext }) {
   const step = claim ? claimStep(claim) : null;
   const allowed = canDo("claim", ctx.detail.viewerRole);
   const move = (state: string, title: Phrase, reason?: string) => {
-    if (!claim) return;
-    ctx.run(
+    if (!claim) return Promise.resolve<RunAnswer>({ saved: false, why: null });
+    return ctx.run(
       () =>
         moveClaim(fetch, API_BASE, ctx.token, claim.id, state, {
           assignee: assignee.trim() || undefined,
@@ -251,10 +251,9 @@ export function ClaimJob({ ctx }: { ctx: JobContext }) {
           confirm={t({ th: "ยืนยันการปฏิเสธ", en: "Confirm rejection" })}
           busy={ctx.busy}
           onClose={() => setRejecting(false)}
-          onConfirm={(reason) => {
-            setRejecting(false);
-            move("mechanic_rejected", { th: "ปฏิเสธการเคลมแล้ว", en: "Claim rejected" }, reason);
-          }}
+          onConfirm={(reason) =>
+            move("mechanic_rejected", { th: "ปฏิเสธการเคลมแล้ว", en: "Claim rejected" }, reason)
+          }
         />
       )}
       {shipping && (
@@ -271,13 +270,12 @@ export function ClaimJob({ ctx }: { ctx: JobContext }) {
           busy={ctx.busy}
           onClose={() => setShipping(false)}
           onSave={(v) => {
-            setShipping(false);
             const input = {
               carrier: v.carrier,
               trackingNo: v.trackingNo,
               shippingFeeSatang: v.shippingRealSatang,
             };
-            ctx.run(
+            return ctx.run(
               () =>
                 step === "replace"
                   ? moveClaim(fetch, API_BASE, ctx.token, claim.id, "shipped", {

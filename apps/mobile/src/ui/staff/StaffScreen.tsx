@@ -19,7 +19,7 @@ import { ICON } from "../orders/icons";
 import { useScreenChrome, type Anchor } from "../ScreenChrome";
 import { Segmented } from "../Segmented";
 import { SPACE } from "../theme";
-import { AdvanceSheet } from "./AdvanceSheet";
+import { AdvanceSheet, type AdvancePerson } from "./AdvanceSheet";
 import { DayOffSheet } from "./DayOffSheet";
 import { PaySheet } from "./PaySheet";
 import { PickPersonSheet } from "./PickSheets";
@@ -43,7 +43,7 @@ type Flow =
   | { kind: "pickPay" }
   | { kind: "pay"; row: PayRow; period: string }
   | { kind: "pickAdvance" }
-  | { kind: "advance"; person: { id: string; name: string }; repick: boolean };
+  | { kind: "advance"; person: AdvancePerson; repick: boolean };
 
 /**
  * พนักงาน (canvas v292): คน · เงินเดือน · วันหยุด · ประวัติ, the tab kept in the address. ＋ opens
@@ -148,7 +148,11 @@ export function StaffScreen() {
         <PickPersonSheet
           title={t({ th: "บันทึกวันหยุด", en: "Record a day off" })}
           heading={t({ th: "เลือกคน", en: "Choose a person" })}
-          rows={payroll.map((p) => ({ id: p.id, name: shownName(p), sub: t(roleWord(p.role)) }))}
+          rows={
+            team.people &&
+            payroll.map((p) => ({ id: p.id, name: shownName(p), sub: t(roleWord(p.role)) }))
+          }
+          load={{ failed: team.failed, onRetry: () => void team.load() }}
           onPick={(id) => {
             const p = payroll.find((x) => x.id === id);
             if (p) setFlow({ kind: "dayOff", start: { person: p } });
@@ -218,7 +222,7 @@ function PayPick(props: { onPick: (row: PayRow, period: string) => void; onClose
   const { t } = useLang();
   const period = thisMonth(Date.now());
   const salary = useSalary(period);
-  const rows = salary.rows ?? [];
+  const { rows } = salary;
   return (
     <PickPersonSheet
       title={t({ th: "จ่ายเงินเดือน", en: "Pay a salary" })}
@@ -226,16 +230,20 @@ function PayPick(props: { onPick: (row: PayRow, period: string) => void; onClose
         th: `เลือกคน · ${monthLabel(period).th}`,
         en: `Choose · ${monthLabel(period).en}`,
       })}
-      rows={rows.map((r) => ({
-        id: r.userId,
-        name: r.name,
-        sub: t(salaryLine(r)),
-        open: r.paidAt == null,
-      }))}
+      rows={
+        rows &&
+        rows.map((r) => ({
+          id: r.userId,
+          name: r.name,
+          sub: t(salaryLine(r)),
+          open: r.paidAt == null,
+        }))
+      }
       onPick={(id) => {
-        const row = rows.find((r) => r.userId === id);
+        const row = rows?.find((r) => r.userId === id);
         if (row) props.onPick(row, period);
       }}
+      load={{ failed: salary.failed, onRetry: () => void salary.load() }}
       onClose={props.onClose}
     />
   );
@@ -244,13 +252,13 @@ function PayPick(props: { onPick: (row: PayRow, period: string) => void; onClose
 /** บันทึกเงินเบิก › เลือกคน: how much each has taken this month; a month paid in full takes none. */
 function AdvancePick(props: {
   chosen?: string;
-  onPick: (p: { id: string; name: string }) => void;
+  onPick: (p: AdvancePerson) => void;
   onClose: () => void;
 }) {
   const { t } = useLang();
   const period = thisMonth(Date.now());
   const salary = useSalary(period);
-  const rows = salary.rows ?? [];
+  const { rows } = salary;
   return (
     <PickPersonSheet
       title={t({ th: "บันทึกเงินเบิก", en: "Record an advance" })}
@@ -258,15 +266,21 @@ function AdvancePick(props: {
         th: `เลือกคน · ${monthLabel(period).th}`,
         en: `Choose · ${monthLabel(period).en}`,
       })}
-      rows={rows.map((r) => {
-        const pick = advancePick(r);
-        return { id: r.userId, name: r.name, sub: t(pick.text), open: pick.open };
-      })}
+      rows={
+        rows &&
+        rows.map((r) => {
+          const pick = advancePick(r);
+          return { id: r.userId, name: r.name, sub: t(pick.text), open: pick.open };
+        })
+      }
       chosen={props.chosen}
       onPick={(id) => {
-        const row = rows.find((r) => r.userId === id);
-        if (row) props.onPick({ id: row.userId, name: row.name });
+        const row = rows?.find((r) => r.userId === id);
+        if (!row) return;
+        const { bankName, bankAccountNo, bankAccountName } = row;
+        props.onPick({ id, name: row.name, bankName, bankAccountNo, bankAccountName });
       }}
+      load={{ failed: salary.failed, onRetry: () => void salary.load() }}
       onClose={props.onClose}
     />
   );

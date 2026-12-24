@@ -48,3 +48,11 @@ export function resolveEffectivePrice(
     endsAt: campaign.endsAt,
   };
 }
+
+/**
+ * A flash price must be below the normal AirPlus price: at or above it the shop never shows it
+ * (see resolveEffectivePrice), so a sale saved with one would quietly not happen.
+ */
+export function flashPriceTooHigh(priceSatang: number, normalSatang: number): boolean {
+  return priceSatang >= normalSatang;
+}

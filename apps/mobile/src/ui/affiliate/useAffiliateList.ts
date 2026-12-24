@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { fetchAffiliate, updateItem } from "@/lib/affiliateApi";
 import type { AffiliateCategory, AffiliateItem } from "@/lib/affiliatePage";
 import { API_BASE } from "@/lib/config";
+import { saveTrouble } from "@/lib/saveTrouble";
 import { useAuth } from "../AppProviders";
 import { takeToast } from "./parts";
 
@@ -62,11 +63,7 @@ export function useAffiliateList() {
         en: `${item.title} moved to ${category.name}`,
       });
     } catch (e) {
-      const why = e instanceof Error ? e.message : "";
-      showToast(
-        { th: "ย้ายไม่สำเร็จ", en: "Not moved" },
-        { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-      );
+      showToast({ th: "ย้ายไม่สำเร็จ", en: "Not moved" }, saveTrouble(e));
     }
   };
 

@@ -177,3 +177,14 @@ export function paymentTrouble(err: unknown): Phrase {
   if (msg === "forbidden") return { th: "ทำได้เฉพาะเจ้าของร้าน", en: "The shop owner only" };
   return { th: msg, en: msg };
 }
+
+/** One QR's payment id, and the amount and account it was made for. */
+export interface QrId {
+  of: string;
+  id: string;
+}
+
+/** The id the money is saved under: kept while the QR is the same, new for another amount or account. */
+export function qrId(last: QrId | null, of: string, newId: () => string): QrId {
+  return last?.of === of ? last : { of, id: newId() };
+}

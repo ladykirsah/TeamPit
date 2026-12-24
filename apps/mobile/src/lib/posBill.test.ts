@@ -6,6 +6,7 @@ import {
   buildBillDraft,
   customerUpsert,
   discountOf,
+  discountProblem,
   draftRowText,
   forBuyer,
   lineTotal,
@@ -342,5 +343,30 @@ describe("posBill numbers and lists", () => {
       empty: { th: "ยังไม่ใส่ทะเบียน", en: "No plate yet" },
       when: { th: "วันนี้ · 11:42", en: "Today · 11:42" },
     });
+  });
+});
+
+// Audit, 24 Dec 2026: "๑๐๐" gave no discount, "1 500" became 1, and nothing said so.
+describe("typed numbers", () => {
+  it("given Thai digits or spaces > the discount and the mileage are read as meant", () => {
+    expect(discountOf(100_000, { kind: "thb", value: "๑๐๐" })).toBe(10_000);
+    expect(discountOf(1_000_000, { kind: "thb", value: "1 500" })).toBe(150_000);
+    expect(parseMileage("๑๕๒,๓๐๐ km")).toBe(152_300);
+  });
+  it("given a discount that is not a number, or over 100% > it is said, not applied", () => {
+    expect(discountProblem({ kind: "thb", value: "1o0" })).not.toBeNull();
+    expect(discountProblem({ kind: "pct", value: "150" })).not.toBeNull();
+    expect(discountProblem({ kind: "pct", value: "๑๐" })).toBeNull();
+    expect(discountProblem({ kind: "thb", value: "" })).toBeNull();
+  });
+});
+
+describe("a parked bill's customer", () => {
+  it("given a name and phones > the draft keeps them; a ช่าง bill or empty boxes send none", () => {
+    const b = bill({ customerName: " คุณเอ ", phones: ["081", "", "081"] });
+    const o = { draftId: "d", saleNumber: null };
+    expect(buildBillDraft(b, o).customer).toEqual({ name: "คุณเอ", phones: ["081"] });
+    expect(buildBillDraft({ ...b, buyer: "mechanic" }, o).customer).toBeNull();
+    expect(buildBillDraft({ ...b, customerName: "", phones: [""] }, o).customer).toBeNull();
   });
 });

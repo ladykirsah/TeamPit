@@ -1,4 +1,5 @@
 import type { Phrase } from "@l-shopee/shared/lang";
+import { plainNumber, typedNumber } from "./amount";
 import { billLineName, withSize } from "./billName";
 import { billDate, type Buyer } from "./scanSale";
 
@@ -89,10 +90,20 @@ export function forBuyer(lines: readonly PosLine[], buyer: Buyer): PosLine[] {
 
 /** The whole-bill discount in satang: baht or percent, never below 0 or above the subtotal. */
 export function discountOf(subtotalSatang: number, d: Discount): number {
-  const n = parseFloat(d.value.replace(/,/g, "")) || 0;
+  const n = typedNumber(d.value) || 0;
   if (n <= 0) return 0;
   const amount = d.kind === "pct" ? Math.round((subtotalSatang * n) / 100) : Math.round(n * 100);
   return Math.max(0, Math.min(subtotalSatang, amount));
+}
+
+/** What is wrong with a typed discount; null when it can be used (empty = no discount). */
+export function discountProblem(d: Discount): Phrase | null {
+  const n = typedNumber(d.value);
+  if (Number.isNaN(n)) return { th: "ใส่เป็นตัวเลข", en: "Type a number" };
+  if (d.kind === "pct" && (n ?? 0) > 100) {
+    return { th: "ส่วนลดได้ไม่เกิน 100%", en: "100% at most" };
+  }
+  return null;
 }
 
 /**
@@ -115,7 +126,7 @@ const MAX_MILEAGE = 9_999_999;
 
 /** "152,300 km" → 152300. Anything that is not a reading → null. */
 export function parseMileage(text: string): number | null {
-  const digits = text.replace(/[,\s]|km/gi, "");
+  const digits = plainNumber(text.replace(/km/gi, ""));
   if (!/^\d+$/.test(digits)) return null;
   const n = Number(digits);
   return n <= MAX_MILEAGE ? n : null;
@@ -166,6 +177,12 @@ export interface BillSale {
   lines: SaleLinePayload[];
 }
 
+/** The customer's name and phones a parked bill keeps. */
+export interface DraftCustomer {
+  name: string;
+  phones: string[];
+}
+
 export interface BillDraft {
   draftId: string;
   stage: "draft" | "quotation";
@@ -179,11 +196,29 @@ export interface BillDraft {
   buyerName: string | null;
   /** Who it is for, saved on its own: a ช่าง bill with no name still reopens as ช่าง. */
   buyerKind: Buyer;
+  /** The customer typed on the bill, so reopening it asks for nothing twice. Null = none typed. */
+  customer: DraftCustomer | null;
   lines: SaleLinePayload[];
   discountSatang: number;
   discountKind: string;
   discountValue: string;
 }
+
+/** A bill with nothing on it. */
+export const emptyBill = (): BillState => ({
+  doc: "bill",
+  buyer: "customer",
+  plate: "",
+  province: "",
+  customerName: "",
+  phones: [""],
+  car: "",
+  mileage: "",
+  mechanicName: "",
+  lines: [],
+  discount: { kind: "thb", value: "" },
+  note: "",
+});
 
 const isCustomer = (b: BillState) => b.buyer === "customer";
 
@@ -245,6 +280,15 @@ export function buildBillSale(
   };
 }
 
+/** Each phone once, without the empty boxes. */
+const typedPhones = (b: BillState) => [...new Set(b.phones.map((p) => p.trim()).filter(Boolean))];
+
+function draftCustomer(b: BillState): DraftCustomer | null {
+  const name = b.customerName.trim();
+  const phones = typedPhones(b);
+  return name || phones.length > 0 ? { name, phones } : null;
+}
+
 /** A parked bill or a quotation. A quotation keeps its QT number for good, edits and resends too. */
 export function buildBillDraft(
   b: BillState,
@@ -263,6 +307,7 @@ export function buildBillDraft(
     mileageKm: customer ? parseMileage(b.mileage) : null,
     buyerName: customer ? null : orNull(b.mechanicName),
     buyerKind: b.buyer,
+    customer: customer ? draftCustomer(b) : null,
     lines: b.lines.map((l) => payloadLine(l, b.buyer)),
     discountSatang: discountOf(subtotal(b.lines), b.discount),
     discountKind: b.discount.kind,
@@ -288,7 +333,7 @@ export function customerUpsert(b: BillState): CustomerUpsert | null {
   if (!isCustomer(b)) return null;
   const licensePlate = b.plate.trim();
   if (!licensePlate) return null;
-  const phones = [...new Set(b.phones.map((p) => p.trim()).filter(Boolean))];
+  const phones = typedPhones(b);
   const fields: CustomerUpsert = { licensePlate };
   if (b.province.trim()) fields.plateProvince = b.province.trim();
   if (b.customerName.trim()) fields.customerName = b.customerName.trim();
@@ -331,6 +376,7 @@ export function nextQuoteNumber(
 }
 
 export interface DraftRowSource {
+  customer?: DraftCustomer | null;
   stage: "draft" | "quotation";
   saleNumber: string | null;
   licensePlate: string | null;
@@ -354,7 +400,7 @@ export function draftRowText(
       ? { th: `ใบเสนอราคา · ${d.saleNumber ?? ""}`, en: `Quotation · ${d.saleNumber ?? ""}` }
       : { th: "ฉบับร่าง", en: "Draft" };
   const car = [d.licensePlate, d.vehicle].filter((x) => x && x.trim()).join(" · ");
-  const main = car || d.buyerName?.trim() || null;
+  const main = car || d.buyerName?.trim() || d.customer?.name.trim() || null;
   const at = billDate(d.createdAt);
   const sameDay = new Date(d.createdAt).toDateString() === new Date(now).toDateString();
   const day = at.date.replace(/ \d{4}$/, "");

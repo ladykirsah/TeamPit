@@ -250,14 +250,14 @@ export function choiceBody(f: ChoiceForm, stored: Pricing | null, canPrice: bool
   };
 }
 
-/** The two stock numbers as ledger moves on THIS choice; a new one starts from 0. */
+/** The two stock numbers as ledger moves on THIS choice; a new one (null) starts from 0. */
 export function choiceMoves(
-  c: Choice | null,
+  before: { onHand: number; held: number } | null,
   variantId: string,
   f: Pick<ChoiceForm, "sellable" | "held">,
 ): { adjust: StockCount | null; hold: HoldLine | null } {
-  const before = { onHand: c?.onHand ?? 0, held: c?.held ?? 0 };
-  return twoNumberMoves(variantId, before, f, "edited on the phone's choice page");
+  const from = before ?? { onHand: 0, held: 0 };
+  return twoNumberMoves(variantId, from, f, "edited on the phone's choice page");
 }
 
 const REFUSALS: Record<string, Phrase> = {

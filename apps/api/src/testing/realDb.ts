@@ -25,11 +25,17 @@ export function migratedDb(): DatabaseSync {
   return raw;
 }
 
+/** D1 refuses a statement with more than 100 bound values; plain SQLite does not. */
+const D1_MAX_BINDS = 100;
+
 export function asD1(raw: DatabaseSync): D1Database {
   const make = (sql: string) => {
     let binds: unknown[] = [];
     const stmt = {
       bind(...args: unknown[]) {
+        if (args.length > D1_MAX_BINDS) {
+          throw new Error("D1_ERROR: too many SQL variables: SQLITE_ERROR");
+        }
         binds = args;
         return stmt;
       },
@@ -40,10 +46,12 @@ export function asD1(raw: DatabaseSync): D1Database {
         return (raw.prepare(sql).get(...(binds as never[])) as T | undefined) ?? null;
       },
       async run() {
-        return raw.prepare(sql).run(...(binds as never[]));
+        return stmt.__exec();
       },
+      /** D1 answers with the row count under `meta`; SQLite's own figure stays beside it. */
       __exec() {
-        return raw.prepare(sql).run(...(binds as never[]));
+        const done = raw.prepare(sql).run(...(binds as never[]));
+        return { ...done, meta: { changes: Number(done.changes) } };
       },
     };
     return stmt;

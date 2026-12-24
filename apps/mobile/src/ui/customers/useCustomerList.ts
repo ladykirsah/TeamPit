@@ -10,6 +10,7 @@ import {
   type CarRow,
   type CustomerSummary,
 } from "@/lib/customersApi";
+import { newestOnly } from "@/lib/newestOnly";
 import { readShopAccounts } from "@/lib/posApi";
 import { useAuth } from "../AppProviders";
 
@@ -33,6 +34,8 @@ export function useCustomerList() {
   const [shopName, setShopName] = useState("");
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A slow answer to what was typed before must not replace the newest one.
+  const [newest] = useState(newestOnly);
   const [toast, setToastState] = useState<{ title: Phrase; detail: Phrase } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -59,15 +62,24 @@ export function useCustomerList() {
   const loadRows = useCallback(
     async (which: Side, text: string) => {
       if (!token) return;
-      try {
-        if (which === "shop") setCars(await fetchCarList(fetch, API_BASE, token, text));
-        else setAccounts(await fetchAccounts(fetch, API_BASE, token, text));
-        setFailed(false);
-      } catch {
-        setFailed(true);
+      const answered = <T>(show: (rows: T) => void) => {
+        return (rows: T) => {
+          show(rows);
+          setFailed(false);
+        };
+      };
+      const failed = () => setFailed(true);
+      if (which === "shop") {
+        await newest(() => fetchCarList(fetch, API_BASE, token, text), answered(setCars), failed);
+      } else {
+        await newest(
+          () => fetchAccounts(fetch, API_BASE, token, text),
+          answered(setAccounts),
+          failed,
+        );
       }
     },
-    [token],
+    [token, newest],
   );
 
   useEffect(() => {

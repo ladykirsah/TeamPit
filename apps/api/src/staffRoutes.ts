@@ -31,9 +31,11 @@ import {
   leaveModeLabel,
   payoutProblem,
   settleMonth,
+  startDayOf,
+  type LeaveHalves,
 } from "@l-shopee/core";
 import type { StaffIdentity } from "./staffSession";
-import { revokeAllStaffSessions } from "./staffSession";
+import { revokeAllStaffSessions, revokeOtherStaffSessions } from "./staffSession";
 import { logActivity } from "./staffActivityLog";
 
 /**
@@ -104,6 +106,39 @@ const fieldError = (status: number, error: string, field: string | null, message
 
 /** A text box's value: trimmed, and blank stored as NULL rather than as an empty string. */
 const cleanText = (v: unknown): string | null => (typeof v === "string" ? v.trim() || null : null);
+
+/** A code or key exactly as typed; anything but text becomes blank, which every rule refuses. */
+const typed = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/** "2026-10-05", and a day the calendar has: 31 February is refused. */
+function isRealDay(day: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const at = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === day;
+}
+
+const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/**
+ * A PAID month is a record of what was handed over, not a running total: the payslip froze the days
+ * off and the advances at the moment of payment. Changing either afterwards would leave the payslip
+ * and the list disagreeing, with nothing to say which one lied.
+ */
+async function isMonthPaid(db: D1Database, userId: string, period: string): Promise<boolean> {
+  const row = await db
+    .prepare(`SELECT paid_at FROM staff_payslips WHERE user_id = ? AND period = ?`)
+    .bind(userId, period)
+    .first<{ paid_at: number | null }>();
+  return row?.paid_at != null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const monthPaid = () => json({ error: "that month has already been paid" }, 409);
+
+/** SQL: the person's start day as 'YYYY-MM-DD'; '' (before every day) with none, or a bad one. */
+const startDaySql = (users: string) =>
+  `COALESCE(strftime('%Y-%m-%d', ${users}.started_on / 1000, 'unixepoch'), '')`;
 
 /** Which unique index a failed write tripped, if any — the race the pre-checks cannot close. */
 const uniqueClash = (err: unknown): "email" | "pin" | null => {
@@ -197,12 +232,15 @@ export async function createStaff(
     );
   }
   const startedOn = input.startedOn ?? null;
-  if (startedOn !== null && !Number.isInteger(startedOn)) {
+  if (startedOn !== null && startDayOf(startedOn) === null) {
     return fieldError(400, "started_on_invalid", "startedOn", "Pick a start date.");
   }
 
   const email = cleanText(input.email)?.toLowerCase() ?? null;
   const pin = input.pin == null || input.pin === "" ? null : String(input.pin).trim();
+  if (input.password != null && typeof input.password !== "string") {
+    return fieldError(400, "password_too_short", "password", "The password must be text.");
+  }
   const password = input.password ?? "";
   if (!email && password) {
     return fieldError(
@@ -309,6 +347,7 @@ export async function createStaff(
     }
     throw err;
   }
+  await logActivity(db, actor.userId, "staff_added", nameTh ?? name, now);
   return json({ id, name, email, role, status: "active" }, 201);
 }
 
@@ -321,11 +360,11 @@ export async function setStaffPassword(
   key?: string,
 ): Promise<Response> {
   if (!canManageStaff(actor.role)) return forbidden();
-  const problem = passwordProblem(password);
+  const problem = passwordProblem(typed(password));
   if (problem) return json({ error: problem }, 400);
 
   const target = await db
-    .prepare(`SELECT id FROM users WHERE id = ?`)
+    .prepare(`SELECT id FROM users WHERE id = ? AND deleted_at IS NULL`)
     .bind(userId)
     .first<{ id: string }>();
   if (!target) return json({ error: "no such person" }, 404);
@@ -352,6 +391,7 @@ export async function setStaffPassword(
   // The old password is gone, so the sessions it opened go with it. Otherwise changing a password
   // to lock someone out would leave them logged in on the device that matters.
   await revokeAllStaffSessions(db, userId, now);
+  await logActivity(db, actor.userId, "password_reset", await nameOf(db, userId), now);
   return json({ ok: true });
 }
 
@@ -376,9 +416,18 @@ export async function updateStaff(
   if (!canManageStaff(actor.role)) return forbidden();
 
   const target = await db
-    .prepare(`SELECT id, role, status, email FROM users WHERE id = ?`)
+    .prepare(
+      `SELECT id, role, status, email, day_rate_satang AS dayRateSatang
+         FROM users WHERE id = ? AND deleted_at IS NULL`,
+    )
     .bind(userId)
-    .first<{ id: string; role: string; status: string; email: string | null }>();
+    .first<{
+      id: string;
+      role: string;
+      status: string;
+      email: string | null;
+      dayRateSatang: number | null;
+    }>();
   if (!target) return json({ error: "no such person" }, 404);
 
   const nextRole = input.role ?? target.role;
@@ -413,6 +462,18 @@ export async function updateStaff(
 
   // Switching someone off has to take effect now, not whenever their session happens to expire.
   if (nextStatus === "disabled") await revokeAllStaffSessions(db, userId, now);
+
+  const rateMoved =
+    input.dayRateSatang !== undefined && input.dayRateSatang !== target.dayRateSatang;
+  if (moves || rateMoved) {
+    const name = await nameOf(db, userId);
+    const log = (kind: string, detail: string) => logActivity(db, actor.userId, kind, detail, now);
+    if (nextRole !== target.role) await log("role_changed", `${name} · ${nextRole}`);
+    if (nextStatus !== target.status) {
+      await log(nextStatus === "active" ? "staff_on" : "staff_off", name);
+    }
+    if (rateMoved) await log("profile_edited", `Edited ${name}’s profile`);
+  }
   return json({ ok: true, role: nextRole, status: nextStatus });
 }
 
@@ -507,8 +568,10 @@ export async function changeOwnPassword(
   password: string,
   now: number,
   key: string,
+  /** The session that asked: it stays signed in, every other device is signed out. */
+  keepToken = "",
 ): Promise<Response> {
-  const problem = passwordProblem(password);
+  const problem = passwordProblem(typed(password));
   if (problem) return json({ error: problem }, 400);
 
   const stored = await hashPassword(password);
@@ -523,6 +586,7 @@ export async function changeOwnPassword(
     .bind(stored.hash, stored.salt, stored.iterations, now, cipher, actor.userId)
     .run();
 
+  await revokeOtherStaffSessions(db, actor.userId, keepToken, now);
   await logActivity(db, actor.userId, "password_changed", null, now);
   return json({ ok: true });
 }
@@ -543,7 +607,7 @@ async function writePin(
   pepper: string,
   key: string,
 ): Promise<Response | null> {
-  const prepared = await preparePin(db, userId, pin, pepper, key);
+  const prepared = await preparePin(db, userId, typed(pin), pepper, key);
   if (!prepared.ok) {
     // The wording these routes have always answered with — the old admin shows it as it is.
     if (prepared.code === "pin_unavailable") return json({ error: "pin_unavailable" }, 503);
@@ -656,7 +720,7 @@ export async function setOwnRecoveryKey(
 ): Promise<Response> {
   if (!canUseRecoveryKey(actor.role)) return json({ error: "forbidden" }, 403);
   if (!pepper) return json({ error: "recovery_unavailable" }, 503);
-  const problem = recoveryKeyProblem(key);
+  const problem = recoveryKeyProblem(typed(key));
   if (problem) return json({ error: problem }, 400);
 
   const trimmed = key.trim();
@@ -707,9 +771,12 @@ export async function setOwnPin(
   now: number,
   pepper: string,
   key = "",
+  /** As in `changeOwnPassword`: this session stays, every other device is signed out. */
+  keepToken = "",
 ): Promise<Response> {
   const failed = await writePin(db, actor.userId, pin, now, pepper, key);
   if (failed) return failed;
+  await revokeOtherStaffSessions(db, actor.userId, keepToken, now);
   await logActivity(db, actor.userId, "pin_changed", null, now);
   return json({ ok: true });
 }
@@ -739,6 +806,14 @@ export async function setStaffPin(
   const failed = await writePin(db, userId, pin, now, pepper, key);
   if (failed) return failed;
 
+  // The lock goes with the old PIN, as it does with a reset password: the wrong tries were against a
+  // code that no longer exists.
+  await db
+    .prepare(
+      `UPDATE users SET failed_attempts = 0, locked_until = NULL, last_failed_at = NULL WHERE id = ?`,
+    )
+    .bind(userId)
+    .run();
   await revokeAllStaffSessions(db, userId, now);
   await logActivity(
     db,
@@ -786,6 +861,36 @@ export async function recordDayOffFor(
   return writeDayOff(db, actor, userId, input, now);
 }
 
+/** The three things a day off says, checked in one place for a new one and an edited one. */
+function readDayOff(
+  input: DayOffInput,
+):
+  | { ok: true; day: string; halves: LeaveHalves; reason: string | null }
+  | { ok: false; response: Response } {
+  const refuse = (error: string) => ({ ok: false as const, response: json({ error }, 400) });
+  const day = typed(input.day).trim();
+  if (!isRealDay(day)) return refuse("Pick a date.");
+  // Validated against core's closed set, not an inline pair of comparisons: `halves` is subtracted
+  // straight from the month's wage, so an unexpected value here costs somebody real money.
+  if (!isLeaveHalves(input.halves)) return refuse("Choose how much of the day.");
+  if (input.reason != null && typeof input.reason !== "string") {
+    return refuse("The reason must be text.");
+  }
+  return { ok: true, day, halves: input.halves, reason: input.reason ?? null };
+}
+
+/** "2026-10-05 · เต็มวัน", and whose it is when somebody else wrote it down. */
+async function dayOffNote(
+  db: D1Database,
+  actor: StaffIdentity,
+  userId: string,
+  day: string,
+  halves: LeaveHalves,
+): Promise<string> {
+  const note = `${day} · ${leaveModeLabel(halves)}`;
+  return userId === actor.userId ? note : `${note} · ${await nameOf(db, userId)}`;
+}
+
 /**
  * The one writer both paths go through, so a day off recorded by the owner and one recorded by the
  * person are validated and stored identically.
@@ -801,12 +906,10 @@ async function writeDayOff(
   input: DayOffInput,
   now: number,
 ): Promise<Response> {
-  const day = (input.day ?? "").trim();
-  const halves = input.halves;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return json({ error: "Pick a date." }, 400);
-  // Validated against core's closed set, not an inline pair of comparisons: `halves` is subtracted
-  // straight from the month's wage, so an unexpected value here costs somebody real money.
-  if (!isLeaveHalves(halves)) return json({ error: "Choose how much of the day." }, 400);
+  const read = readDayOff(input);
+  if (!read.ok) return read.response;
+  const { day, halves, reason } = read;
+  if (await isMonthPaid(db, userId, day.slice(0, 7))) return monthPaid();
 
   await db
     .prepare(
@@ -819,17 +922,18 @@ async function writeDayOff(
       userId,
       day,
       halves,
-      input.reason ?? null,
+      reason,
       now,
       actor.userId,
       halves,
-      input.reason ?? null,
+      reason,
       now,
       actor.userId,
     )
     .run();
 
-  await logActivity(db, actor.userId, "day_off", `${day} · ${leaveModeLabel(halves)}`, now);
+  const note = await dayOffNote(db, actor, userId, day, halves);
+  await logActivity(db, actor.userId, "day_off", note, now);
   return json({ ok: true }, 201);
 }
 
@@ -858,10 +962,13 @@ export async function updateDayOff(
   if (!row) return json({ error: "not found" }, 404);
   if (row.userId !== actor.userId && !canManageStaff(actor.role)) return forbidden();
 
-  const day = (input.day ?? "").trim();
-  const halves = input.halves;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return json({ error: "Pick a date." }, 400);
-  if (!isLeaveHalves(halves)) return json({ error: "Choose how much of the day." }, 400);
+  const read = readDayOff(input);
+  if (!read.ok) return read.response;
+  const { day, halves, reason } = read;
+  // Both months: moving a day out of a paid month changes that month as much as moving one in.
+  for (const period of new Set([row.day.slice(0, 7), day.slice(0, 7)])) {
+    if (await isMonthPaid(db, row.userId, period)) return monthPaid();
+  }
 
   if (day !== row.day) {
     const clash = await db
@@ -875,10 +982,11 @@ export async function updateDayOff(
     .prepare(
       `UPDATE staff_days_off SET day = ?, halves = ?, reason = ?, created_at = ? WHERE id = ?`,
     )
-    .bind(day, halves, input.reason ?? null, now, id)
+    .bind(day, halves, reason, now, id)
     .run();
 
-  await logActivity(db, actor.userId, "day_off_edit", `${day} · ${leaveModeLabel(halves)}`, now);
+  const note = await dayOffNote(db, actor, row.userId, day, halves);
+  await logActivity(db, actor.userId, "day_off_edit", note, now);
   return json({ ok: true });
 }
 
@@ -966,6 +1074,8 @@ export async function listDaysOffFor(
  * about what counts as proof, and the sentence the screen shows is the same either way.
  */
 export interface AdvanceInput {
+  /** Made by the app once per opened form: the same id again answers as saved, and saves nothing. */
+  id?: string;
   period?: string;
   givenOn?: string;
   amountSatang?: number;
@@ -1015,14 +1125,38 @@ export async function recordAdvance(
 ): Promise<Response> {
   if (!canManageStaff(actor.role)) return forbidden();
 
-  const period = input.period ?? "";
-  const givenOn = input.givenOn ?? "";
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
-    return json({ error: "period must look like 2026-08" }, 400);
+  // A signal lost after the save must not make the second tap a second advance.
+  const id = input.id ?? null;
+  if (id !== null) {
+    if (typeof id !== "string" || !UUID.test(id)) return json({ error: "id must be a uuid" }, 400);
+    const saved = await db
+      .prepare(
+        `SELECT user_id AS userId, period, given_on AS givenOn, amount_satang AS amountSatang, method
+           FROM staff_advances WHERE id = ?`,
+      )
+      .bind(id)
+      .first<Record<"userId" | "period" | "givenOn" | "amountSatang" | "method", unknown>>();
+    if (saved) {
+      const isSame =
+        saved.userId === userId &&
+        (["period", "givenOn", "amountSatang", "method"] as const).every(
+          (k) => saved[k] === input[k],
+        );
+      // Changed since: "saved" would hide that the first version is what was kept.
+      if (!isSame) return json({ error: "that advance has already been saved" }, 409);
+      return json({ ok: true });
+    }
   }
-  // A plain Bangkok day, like staff_days_off.day — never parsed into a Date, so it cannot shift.
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(givenOn)) {
-    return json({ error: "givenOn must look like 2026-08-22" }, 400);
+
+  const period = typed(input.period);
+  const givenOn = typed(input.givenOn);
+  if (!PERIOD.test(period)) return json({ error: "period must look like 2026-08" }, 400);
+  // A plain Bangkok day, like staff_days_off.day.
+  if (!isRealDay(givenOn)) return json({ error: "givenOn must look like 2026-08-22" }, 400);
+  for (const key of ["note", "slipKey"] as const) {
+    if (input[key] != null && typeof input[key] !== "string") {
+      return json({ error: `${key} must be text` }, 400);
+    }
   }
   const amountSatang = input.amountSatang ?? 0;
   if (!Number.isInteger(amountSatang) || amountSatang <= 0) {
@@ -1041,26 +1175,19 @@ export async function recordAdvance(
     .first<{ name: string }>();
   if (!person) return json({ error: "no such person" }, 404);
 
-  // A PAID month is a record of what was handed over, not a running total. The payslip froze the
-  // advance figure at the moment of payment; letting another in afterwards would leave the payslip
-  // and the advance list disagreeing, with nothing to say which one lied.
-  const paid = await db
-    .prepare(`SELECT paid_at FROM staff_payslips WHERE user_id = ? AND period = ?`)
-    .bind(userId, period)
-    .first<{ paid_at: number | null }>();
-  if (paid?.paid_at != null) {
-    return json({ error: "that month has already been paid" }, 409);
-  }
+  if (await isMonthPaid(db, userId, period)) return monthPaid();
 
-  await db
+  const added = await db
     .prepare(
       `INSERT INTO staff_advances
          (id, user_id, period, given_on, amount_satang, method, slip_key, note, created_by,
           created_at, paid_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO NOTHING
+       RETURNING id`,
     )
     .bind(
-      crypto.randomUUID(),
+      id ?? crypto.randomUUID(),
       userId,
       period,
       givenOn,
@@ -1072,7 +1199,9 @@ export async function recordAdvance(
       now,
       payer.payerId,
     )
-    .run();
+    .first<{ id: string }>();
+  // The same form, sent twice at the same moment: the other one saved it and wrote the line.
+  if (!added) return json({ ok: true });
 
   // The person's NAME and the amount — this line is read by a human in the activity log, and
   // "an advance was recorded" without either is a line nobody can act on.
@@ -1151,13 +1280,7 @@ export async function deleteAdvance(
   if (!row) return json({ error: "no such advance" }, 404);
 
   // The same check, and the same 409, that recordAdvance makes on the way in — see the note above.
-  const paid = await db
-    .prepare(`SELECT paid_at FROM staff_payslips WHERE user_id = ? AND period = ?`)
-    .bind(row.userId, row.period)
-    .first<{ paid_at: number | null }>();
-  if (paid?.paid_at != null) {
-    return json({ error: "that month has already been paid" }, 409);
-  }
+  if (await isMonthPaid(db, row.userId, row.period)) return monthPaid();
 
   await db.prepare(`DELETE FROM staff_advances WHERE id = ?`).bind(id).run();
   await logActivity(
@@ -1188,13 +1311,14 @@ export async function deleteDayOff(
   // tells them nothing about whose day was removed.
   const row = await db
     .prepare(
-      `SELECT d.id, d.day, COALESCE(u.name_th, u.name) AS name
+      `SELECT d.id, d.user_id AS userId, d.day, COALESCE(u.name_th, u.name) AS name
          FROM staff_days_off d LEFT JOIN users u ON u.id = d.user_id
         WHERE d.id = ?`,
     )
     .bind(id)
-    .first<{ id: string; day: string; name: string | null }>();
+    .first<{ id: string; userId: string; day: string; name: string | null }>();
   if (!row) return json({ error: "not found" }, 404);
+  if (await isMonthPaid(db, row.userId, row.day.slice(0, 7))) return monthPaid();
   await db.prepare(`DELETE FROM staff_days_off WHERE id = ?`).bind(id).run();
   await logActivity(
     db,
@@ -1231,8 +1355,9 @@ export async function revealPassword(
  *
  * The owner chose (2026-08-03) that past bills and stock movements keep showing who made them. Those
  * rows carry a foreign key to this one, so the row has to survive; what goes is everything that
- * identifies the person or lets them back in: contact details, bank account, PIN, both copies of the
- * password. The name stays, and every staff list filters `deleted_at`.
+ * reaches the person or lets them back in: email, phone, emergency contact, photo, bank account, PIN,
+ * password and emergency key, readable copies included. The names stay, the months they were paid stay
+ * in the salary run, and every staff list filters `deleted_at`.
  *
  * `pin_lookup` is cleared for a practical reason as well as a privacy one: it is UNIQUE, so leaving
  * it behind would reserve those six digits forever against somebody who no longer works here.
@@ -1243,6 +1368,8 @@ export async function deleteStaff(
   userId: string,
   now: number,
   ownerEmails = "",
+  /** Where the photo lives, so it goes with them. */
+  bucket?: R2Bucket,
 ): Promise<Response> {
   if (!canManageStaff(actor.role)) return forbidden();
   // Deleting the account you are signed in with destroys your own session mid-request. If someone
@@ -1252,9 +1379,18 @@ export async function deleteStaff(
   }
 
   const target = await db
-    .prepare(`SELECT id, role, status, email FROM users WHERE id = ? AND deleted_at IS NULL`)
+    .prepare(
+      `SELECT id, role, status, email, photo_key AS photoKey
+         FROM users WHERE id = ? AND deleted_at IS NULL`,
+    )
     .bind(userId)
-    .first<{ id: string; role: string; status: string; email: string | null }>();
+    .first<{
+      id: string;
+      role: string;
+      status: string;
+      email: string | null;
+      photoKey: string | null;
+    }>();
   if (!target) return json({ error: "no such person" }, 404);
   if (isLockedOwner(target.email, ownerEmails)) return ownerLocked();
 
@@ -1268,17 +1404,23 @@ export async function deleteStaff(
     .prepare(
       `UPDATE users
           SET deleted_at = ?, status = 'disabled',
-              phone = NULL, emergency_phone = NULL, emergency_name = NULL,
+              email = NULL, phone = NULL, photo_key = NULL,
+              emergency_phone = NULL, emergency_name = NULL, emergency_relation = NULL,
               bank_name = NULL, bank_account_no = NULL, bank_account_name = NULL,
               pin_hash = NULL, pin_salt = NULL, pin_iterations = NULL, pin_lookup = NULL,
+              pin_cipher = NULL, pin_set_at = NULL,
               password_hash = NULL, password_salt = NULL, password_iterations = NULL,
-              password_cipher = NULL
+              password_cipher = NULL, password_set_at = NULL,
+              recovery_hash = NULL, recovery_salt = NULL, recovery_iterations = NULL,
+              recovery_lookup = NULL, recovery_set_at = NULL
         WHERE id = ?`,
     )
     .bind(now, userId)
     .run();
 
   await revokeAllStaffSessions(db, userId, now);
+  if (bucket && target.photoKey) await deleteImageQuietly(bucket, target.photoKey);
+  await logActivity(db, actor.userId, "staff_deleted", await nameOf(db, userId), now);
   return json({ ok: true });
 }
 
@@ -1291,7 +1433,8 @@ export async function deleteStaff(
  * them BY yet, and a zero in a wage table reads like a decision rather than a missing field.
  *
  * Paid months come from `staff_payslips`, which stores a SNAPSHOT — a raise next month must never
- * rewrite what this one paid.
+ * rewrite what this one paid, nor may deleting the person take it out of the month's total. A month
+ * before the person started is left out unless money moved in it.
  */
 export async function salaryMonth(
   db: D1Database,
@@ -1306,11 +1449,12 @@ export async function salaryMonth(
   const { results } = await db
     .prepare(
       `SELECT u.id AS userId, u.name AS name, u.name_th AS nameTh, u.role AS role,
-              u.day_rate_satang AS dayRateSatang,
+              u.day_rate_satang AS dayRateSatang, u.started_on AS startedOn,
               u.bank_name AS bankName, u.bank_account_no AS bankAccountNo,
               u.bank_account_name AS bankAccountName,
               COALESCE((SELECT SUM(d.halves) FROM staff_days_off d
-                         WHERE d.user_id = u.id AND substr(d.day, 1, 7) = ?), 0) AS offHalves,
+                         WHERE d.user_id = u.id AND substr(d.day, 1, 7) = ?
+                           AND d.day >= ${startDaySql("u")}), 0) AS offHalves,
               COALESCE((SELECT SUM(a.amount_satang) FROM staff_advances a
                          WHERE a.user_id = u.id AND a.period = ?), 0) AS advanceSatang,
               p.slip_key AS slipKey,
@@ -1324,8 +1468,8 @@ export async function salaryMonth(
          FROM users u
          LEFT JOIN staff_payslips p ON p.user_id = u.id AND p.period = ?
          LEFT JOIN users pb ON pb.id = p.paid_by
-        WHERE u.deleted_at IS NULL
-          AND u.day_rate_satang IS NOT NULL
+        WHERE (u.deleted_at IS NULL AND u.day_rate_satang IS NOT NULL)
+           OR p.paid_at IS NOT NULL
         ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, u.name`,
     )
     .bind(period, period, period)
@@ -1334,7 +1478,8 @@ export async function salaryMonth(
       name: string;
       nameTh: string | null;
       role: string;
-      dayRateSatang: number;
+      dayRateSatang: number | null;
+      startedOn: number | null;
       bankName: string | null;
       bankAccountNo: string | null;
       bankAccountName: string | null;
@@ -1350,7 +1495,13 @@ export async function salaryMonth(
       paidBy: string | null;
     }>();
 
-  const rows = (results ?? []).map((r) => {
+  const isBeforeStart = (startedOn: number | null) =>
+    (startDayOf(startedOn) ?? "").slice(0, 7) > period;
+  const counted = (results ?? []).filter(
+    (r) => r.paidAt !== null || r.advanceSatang > 0 || !isBeforeStart(r.startedOn),
+  );
+  const rows = counted.map((r) => {
+    const dayRateSatang = r.dayRateSatang ?? 0;
     // Where to send the money travels with the row, so paying someone never needs a second screen
     // (owner, 2026-08-04). `hasSlip` is false both before a slip is uploaded and after the image
     // has been swept, three months on — the payslip itself survives either way.
@@ -1371,7 +1522,7 @@ export async function salaryMonth(
       const advanceSatang = r.paidAdvance ?? 0;
       return {
         ...payee,
-        dayRateSatang: r.paidRate ?? r.dayRateSatang,
+        dayRateSatang: r.paidRate ?? dayRateSatang,
         offHalves: r.paidOff ?? 0,
         workingHalves: r.paidWorking ?? 0,
         amountSatang: r.paidAmount,
@@ -1382,13 +1533,14 @@ export async function salaryMonth(
       };
     }
     const pay = payForMonth({
-      dayRateSatang: r.dayRateSatang,
+      dayRateSatang,
       period,
       offHalves: r.offHalves,
+      startDay: startDayOf(r.startedOn),
     });
     return {
       ...payee,
-      dayRateSatang: r.dayRateSatang,
+      dayRateSatang,
       offHalves: r.offHalves,
       workingHalves: pay.workingHalves,
       amountSatang: pay.amountSatang,
@@ -1413,7 +1565,8 @@ export async function salaryMonth(
  * The payslip stores the day rate, the days off, the amount AND the advances as they stand right
  * now, rather than a pointer to anything live. A raise in September must never quietly rewrite what
  * August actually paid; a paid month is a record of a payment, not a live calculation. `recordAdvance`
- * refuses a paid month for the other half of the same reason.
+ * refuses a paid month for the other half of the same reason — and so does this: paying it again
+ * would write over the first payment, its amount and its slip.
  *
  * THE SLIP RULE CHANGED, 2026-08-24. It used to be required unconditionally, which is wrong for a
  * shop that mostly hands over cash: it pushed people into not recording the payment at all, or
@@ -1430,8 +1583,6 @@ export async function markSalaryPaid(
   payout: {
     method: unknown;
     slipKey: string | null;
-    /** The day the money actually changed hands — not necessarily today. "YYYY-MM-DD". */
-    paidOn?: string;
     /** คนจ่าย — an active super admin; defaults to whoever is signed in. */
     paidBy?: string | null;
   },
@@ -1442,18 +1593,16 @@ export async function markSalaryPaid(
   }
   const problem = payoutProblem({ method: payout.method, slipKey: payout.slipKey });
   if (problem) return json({ error: problem }, 400);
-  if (payout.paidOn && !/^\d{4}-\d{2}-\d{2}$/.test(payout.paidOn)) {
-    return json({ error: "paidOn must look like 2026-09-05" }, 400);
-  }
   const payer = await resolvePayer(db, actor, payout.paidBy);
   if (!payer.ok) return payer.response;
 
   const person = await db
     .prepare(
-      `SELECT day_rate_satang AS dayRateSatang,
+      `SELECT day_rate_satang AS dayRateSatang, started_on AS startedOn,
               COALESCE(name_th, name) AS name,
               COALESCE((SELECT SUM(d.halves) FROM staff_days_off d
-                         WHERE d.user_id = users.id AND substr(d.day, 1, 7) = ?), 0) AS offHalves,
+                         WHERE d.user_id = users.id AND substr(d.day, 1, 7) = ?
+                           AND d.day >= ${startDaySql("users")}), 0) AS offHalves,
               COALESCE((SELECT SUM(a.amount_satang) FROM staff_advances a
                          WHERE a.user_id = users.id AND a.period = ?), 0) AS advanceSatang
          FROM users WHERE id = ? AND deleted_at IS NULL`,
@@ -1461,6 +1610,7 @@ export async function markSalaryPaid(
     .bind(period, period, userId)
     .first<{
       dayRateSatang: number | null;
+      startedOn: number | null;
       name: string;
       offHalves: number;
       advanceSatang: number;
@@ -1469,18 +1619,24 @@ export async function markSalaryPaid(
   if (person.dayRateSatang == null) {
     return json({ error: "set a day rate for this person first" }, 400);
   }
+  if (await isMonthPaid(db, userId, period)) return monthPaid();
+  const startDay = startDayOf(person.startedOn);
+  if (startDay && startDay.slice(0, 7) > period) {
+    return json({ error: "they had not started work that month" }, 400);
+  }
 
   const pay = payForMonth({
     dayRateSatang: person.dayRateSatang,
     period,
     offHalves: person.offHalves,
+    startDay,
   });
   const settled = settleMonth({
     earnedSatang: pay.amountSatang,
     advanceSatang: person.advanceSatang,
   });
 
-  await db
+  const saved = await db
     .prepare(
       `INSERT INTO staff_payslips (id, user_id, period, day_rate_satang, days_in_month,
                                    off_halves, working_halves, amount_satang, advance_satang,
@@ -1497,7 +1653,9 @@ export async function markSalaryPaid(
          paid_at = excluded.paid_at,
          slip_key = excluded.slip_key,
          slip_uploaded_at = excluded.slip_uploaded_at,
-         paid_by = excluded.paid_by`,
+         paid_by = excluded.paid_by
+       WHERE staff_payslips.paid_at IS NULL
+       RETURNING id`,
     )
     .bind(
       crypto.randomUUID(),
@@ -1516,7 +1674,9 @@ export async function markSalaryPaid(
       payout.slipKey ? now : null,
       payer.payerId,
     )
-    .run();
+    .first<{ id: string }>();
+  // Two phones paid at the same moment, and the other one was first.
+  if (!saved) return monthPaid();
 
   // The person's NAME and what actually changed hands — this line is read by a human in the
   // activity log, and the gross would be the wrong number to remember a cash handover by.
@@ -1589,6 +1749,7 @@ export async function staffPayments(
   currentPeriod: string,
 ): Promise<Response> {
   if (!canManageStaff(actor.role) && actor.userId !== userId) return forbidden();
+  if (!PERIOD.test(currentPeriod)) return json({ error: "month must look like 2026-08" }, 400);
 
   const person = await db
     .prepare(
@@ -1596,12 +1757,13 @@ export async function staffPayments(
     )
     .bind(userId)
     .first<{ dayRateSatang: number | null; startedOn: number | null }>();
+  const startDay = startDayOf(person?.startedOn);
 
   const slips = await db
     .prepare(
       `SELECT p.period, p.amount_satang AS amountSatang, p.day_rate_satang AS dayRateSatang,
               p.working_halves AS workingHalves, p.off_halves AS offHalves,
-              p.advance_satang AS advanceSatang, p.method,
+              p.advance_satang AS advanceSatang, p.days_in_month AS daysInMonth, p.method,
               p.paid_at AS paidAt, p.slip_key AS slipKey,
               COALESCE(pb.name_th, pb.name) AS paidBy
          FROM staff_payslips p
@@ -1616,6 +1778,7 @@ export async function staffPayments(
       workingHalves: number;
       offHalves: number;
       advanceSatang: number;
+      daysInMonth: number;
       method: string | null;
       paidAt: number;
       slipKey: string | null;
@@ -1650,9 +1813,9 @@ export async function staffPayments(
   const daysOff = await db
     .prepare(
       `SELECT substr(day, 1, 7) AS period, SUM(halves) AS offHalves FROM staff_days_off
-        WHERE user_id = ? GROUP BY substr(day, 1, 7)`,
+        WHERE user_id = ? AND day >= ? GROUP BY substr(day, 1, 7)`,
     )
-    .bind(userId)
+    .bind(userId, startDay ?? "")
     .all<{ period: string; offHalves: number }>();
 
   const paidBy = new Map((slips.results ?? []).map((r) => [r.period, r]));
@@ -1693,9 +1856,9 @@ export async function staffPayments(
   // Every month worth a row: every month since the person started work, but not before the shop's
   // first pay in the app — a month nobody paid is still owed, so it must not drop off the list
   // (owner, 2 Nov 2026) — plus one that was paid or has an advance against it, and the month we are
-  // standing in. With no start date, or no pay recorded yet, only those last ones.
-  const startMonth =
-    person?.startedOn == null ? null : new Date(person.startedOn).toISOString().slice(0, 7);
+  // standing in unless they start later. With no start date, or no pay recorded yet, only those last
+  // ones.
+  const startMonth = startDay?.slice(0, 7) ?? null;
   const sinceStart =
     startMonth === null || !firstPay?.period
       ? []
@@ -1704,7 +1867,7 @@ export async function staffPayments(
     ...sinceStart,
     ...paidBy.keys(),
     ...advanceBy.keys(),
-    currentPeriod,
+    ...(startMonth !== null && startMonth > currentPeriod ? [] : [currentPeriod]),
   ]);
 
   const payments = [...periods]
@@ -1724,6 +1887,7 @@ export async function staffPayments(
           earnedSatang: slip.amountSatang,
           advanceSatang: slip.advanceSatang,
           ...settled,
+          daysInMonth: slip.daysInMonth,
           paidAt: slip.paidAt,
           method: slip.method,
           hasSlip: slip.slipKey !== null,
@@ -1736,6 +1900,7 @@ export async function staffPayments(
         dayRateSatang: rate,
         period,
         offHalves: offBy.get(period) ?? 0,
+        startDay,
       });
       const advanceSatang = advanceBy.get(period) ?? 0;
       return {
@@ -1746,6 +1911,7 @@ export async function staffPayments(
         earnedSatang: pay.amountSatang,
         advanceSatang,
         ...settleMonth({ earnedSatang: pay.amountSatang, advanceSatang }),
+        daysInMonth: pay.daysInMonth,
         paidAt: null,
         method: null,
         hasSlip: false,
@@ -1813,16 +1979,23 @@ const STAFF_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
  *
  * Any image a phone produces (JPEG, PNG, HEIC…) — but never SVG: it is a document that can carry
  * script, and these photos are served back with exactly the type they arrived with. Shared by a
- * person's photo and the optional photo of a cash wage payment.
+ * person's photo and every wage and advance slip.
  */
-export function photoUploadProblem(contentType: string, byteLength: number): Response | null {
+/** A slip is photographed straight off the camera and is never shrunk; a phone's can pass 5 MB. */
+export const SLIP_MAX_MB = 20;
+
+export function photoUploadProblem(
+  contentType: string,
+  byteLength: number,
+  maxMb: number = STAFF_PHOTO_MAX_BYTES / (1024 * 1024),
+): Response | null {
   const type = contentType.split(";")[0]!.trim().toLowerCase();
   if (!type.startsWith("image/") || type.startsWith("image/svg")) {
     return fieldError(400, "photo_type", "photo", "The photo must be an image (JPEG or PNG).");
   }
   if (!byteLength) return fieldError(400, "photo_required", "photo", "Choose a photo.");
-  if (byteLength > STAFF_PHOTO_MAX_BYTES) {
-    return fieldError(400, "photo_too_large", "photo", "The photo is too large (max 5 MB).");
+  if (byteLength > maxMb * 1024 * 1024) {
+    return fieldError(400, "photo_too_large", "photo", `The photo is too large (max ${maxMb} MB).`);
   }
   return null;
 }
@@ -1908,11 +2081,11 @@ export async function staffPhotoKey(
  * Delete an image nothing points at any more. A failure is logged, not thrown: the row is already
  * right, and failing the request now would tell the owner their new photo didn't save when it did.
  */
-async function deleteImageQuietly(bucket: R2Bucket, key: string): Promise<void> {
+export async function deleteImageQuietly(bucket: R2Bucket, key: string): Promise<void> {
   try {
     await bucket.delete(key);
   } catch (err) {
-    console.error("staff photo: old image left in R2:", key, err);
+    console.error("staff image left in R2:", key, err);
   }
 }
 
@@ -1946,6 +2119,9 @@ export async function purgeExpiredSalarySlips(
   return due.length;
 }
 
+/** The most history lines sent at once; `more` says when older ones were left out. */
+const ACTIVITY_MAX = 500;
+
 /** The owner's record of what staff changed. Newest first, optionally one person or one month. */
 export async function staffActivity(
   db: D1Database,
@@ -1966,8 +2142,9 @@ export async function staffActivity(
     }
     // Month boundaries in milliseconds — cheaper and index-friendlier than formatting every row.
     const [y, m] = filter.period.split("-").map(Number);
+    // The month as the shop lives it: it turns at midnight in Bangkok, 7 hours before UTC's.
     where.push("a.created_at >= ? AND a.created_at < ?");
-    binds.push(Date.UTC(y!, m! - 1, 1), Date.UTC(y!, m!, 1));
+    binds.push(Date.UTC(y!, m! - 1, 1, -7), Date.UTC(y!, m!, 1, -7));
   }
 
   const { results } = await db
@@ -1978,11 +2155,12 @@ export async function staffActivity(
          JOIN users u ON u.id = a.user_id
         ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
         ORDER BY a.created_at DESC
-        LIMIT 200`,
+        LIMIT ${ACTIVITY_MAX + 1}`,
     )
     .bind(...binds)
     .all();
-  return json({ activity: results ?? [] });
+  const lines = results ?? [];
+  return json({ activity: lines.slice(0, ACTIVITY_MAX), more: lines.length > ACTIVITY_MAX });
 }
 
 /** Everything the owner may change about a person. Anything omitted is left exactly as it was. */
@@ -2005,6 +2183,22 @@ export interface StaffProfileInput {
   bankAccountNo?: string | null;
   bankAccountName?: string | null;
 }
+
+/** Its text boxes: text, or null to clear. */
+const PROFILE_TEXT = [
+  "nameTh",
+  "nameEn",
+  "fullNameTh",
+  "fullNameEn",
+  "email",
+  "phone",
+  "emergencyName",
+  "emergencyRelation",
+  "emergencyPhone",
+  "bankName",
+  "bankAccountNo",
+  "bankAccountName",
+] as const satisfies readonly (keyof StaffProfileInput)[];
 
 /** The columns a profile view may show. Listed by hand — a SELECT * here would ship hashes. */
 const PROFILE_COLUMNS = `id, name, name_th AS nameTh, name_en AS nameEn,
@@ -2079,6 +2273,15 @@ export async function updateStaffProfile(
         "dayRateSatang",
         "day rate must be a whole number of satang",
       );
+    }
+  }
+
+  if (input.startedOn != null && startDayOf(input.startedOn) === null) {
+    return fieldError(400, "started_on_invalid", "startedOn", "Pick a start date.");
+  }
+  for (const key of PROFILE_TEXT) {
+    if (input[key] != null && typeof input[key] !== "string") {
+      return fieldError(400, "text_invalid", key, `${key} must be text.`);
     }
   }
 

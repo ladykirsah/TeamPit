@@ -41,6 +41,7 @@ Known, stated cost (printed on the tile): multi-day visitor counts are **sums of
 
 - **All window boundaries are Bangkok-anchored.** Workers run UTC, so `setHours(0)` there = 07:00 Bangkok and would drop pre-breakfast orders. Comparisons are like-for-like: an 18 h-old day vs the first 18 h of yesterday; month-to-date clamped.
 - **Profit ALWAYS goes through `orderMoney()`, never a SQL formula** (money model: [commerce](../commerce/index.md)). An order with no cost snapshot counts as sales but NOT profit, and the excluded count is surfaced.
+- **Sales = goods after the coupon, as การเงิน counts them (24 Dec 2026)**: no shipping fee, and a refunded order adds 0 to sales and units (it still counts as an order).
 - `storefront_events` is in `BACKUP_TABLES` (irreplaceable history) and is the one table that grows with traffic — if the daily dump gets heavy, add a **retention window on the table**, don't drop it from the backup.
 
 ## Verification-caught bug patterns (keep as review checklist)

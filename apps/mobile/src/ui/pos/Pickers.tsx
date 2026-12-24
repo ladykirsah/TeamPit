@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { typedSatang } from "@/lib/amount";
 import { API_BASE } from "@/lib/config";
 import { formatBaht } from "@/lib/money";
 import { searchParts } from "@/lib/posApi";
@@ -174,10 +175,18 @@ export function ServicePicker() {
   const [price, setPrice] = useState("");
   const [error, setError] = useState<string | null>(null);
   const addTyped = () => {
-    const baht = parseFloat(price.replace(/,/g, ""));
+    const priceSatang = typedSatang(price);
     if (!name.trim()) return setError(t({ th: "ใส่ชื่อรายการ", en: "Enter a name" }));
-    if (!(baht >= 0)) return setError(t({ th: "ใส่ราคา", en: "Enter a price" }));
-    pos.addService({ name: name.trim(), priceSatang: Math.round(baht * 100) });
+    if (priceSatang === null) {
+      return setError(
+        t(
+          price.trim()
+            ? { th: "ใส่ราคาเป็นตัวเลข", en: "Type the price as a number" }
+            : { th: "ใส่ราคา", en: "Enter a price" },
+        ),
+      );
+    }
+    pos.addService({ name: name.trim(), priceSatang });
     setName("");
     setPrice("");
     setError(null);

@@ -356,3 +356,30 @@ describe("getCustomerDetail > mileage and buyer name", () => {
     expect(detail.lastMileage).toBeNull();
   });
 });
+
+// Audit, 24 Dec 2026: a parked bill lost the customer's name and phones.
+describe("drafts > the customer typed on the bill", () => {
+  const customerOf = async (db: D1Database) =>
+    ((await listOpenDrafts(db)) as { customer: unknown }[])[0]?.customer;
+
+  it("given a name and phones > the draft list gives them back; clearing them clears them", async () => {
+    const { db } = fresh();
+    const draft = { draftId: "c-1", stage: "draft" as const, lines: [SERVICE_LINE] };
+    await saveDraftToDb(db, { ...draft, customer: { name: " คุณเอ ", phones: ["081", " "] } });
+    expect(await customerOf(db)).toEqual({ name: "คุณเอ", phones: ["081"] });
+
+    await saveDraftToDb(db, { ...draft, customer: null });
+    expect(await customerOf(db)).toBeNull();
+  });
+
+  it("given something that is not a name and phones > refuses with a plain reason", async () => {
+    const { db } = fresh();
+    const out = await saveDraftToDb(db, {
+      draftId: "c-2",
+      stage: "draft",
+      lines: [SERVICE_LINE],
+      customer: { name: 5, phones: "081" } as never,
+    });
+    expect(out).toEqual({ ok: false, error: "customer must be a name and a list of phones" });
+  });
+});

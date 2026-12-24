@@ -18,8 +18,19 @@ const removed = { state: "removed" as const };
 describe("checkJobMove > forward one step at a time", () => {
   it("given each step > then the next step is allowed", () => {
     expect(checkJobMove("in", "check", [])).toEqual({ ok: true, kind: "forward" });
-    expect(checkJobMove("check", "estimate", [])).toEqual({ ok: true, kind: "forward" });
+    expect(checkJobMove("check", "estimate", [estimate])).toEqual({
+      ok: true,
+      kind: "forward",
+    });
     expect(checkJobMove("estimate", "agreed", [estimate])).toEqual({ ok: true, kind: "forward" });
+  });
+
+  it("given nothing to price > then ประเมินราคา is refused, as the customer would be sent ฿0", () => {
+    const refused = { ok: false, error: "nothing_on_bill" };
+    expect(checkJobMove("check", "estimate", [])).toEqual(refused);
+    expect(checkJobMove("check", "estimate", [removed])).toEqual(refused);
+    // Going back to it is not a new price.
+    expect(checkJobMove("agreed", "estimate", [])).toEqual({ ok: true, kind: "back" });
   });
 
   it("given a jump over a step > then refused", () => {

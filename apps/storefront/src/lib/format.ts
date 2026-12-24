@@ -25,9 +25,12 @@ export function formatDateTime(ms: number): string {
   return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} · ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
 
-/** Normalize a Thai phone for comparison/storage: digits only ("081-234 5678" → "0812345678"). */
+/**
+ * Normalize a Thai phone for comparison/storage: digits only, the country code back to a 0
+ * ("081-234 5678" and "+66 81 234 5678" → "0812345678").
+ */
 export function normalizePhone(input: string): string {
-  return input.replace(/\D/g, "");
+  return input.replace(/\D/g, "").replace(/^(?:00)?660?(\d{8,9})$/, "0$1");
 }
 
 /** A countdown as "m:ss" (e.g. 65 → "1:05"). Floors fractions; clamps negatives to "0:00". */

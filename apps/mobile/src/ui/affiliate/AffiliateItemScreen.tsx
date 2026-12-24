@@ -1,9 +1,11 @@
+import type { Phrase } from "@l-shopee/shared/lang";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { deleteItem } from "@/lib/affiliateApi";
 import { SOURCE_LABEL, type AffiliateItem } from "@/lib/affiliatePage";
 import { API_BASE } from "@/lib/config";
+import { saveTrouble } from "@/lib/saveTrouble";
 import { useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
 import { Empty } from "../customers/parts";
@@ -126,12 +128,7 @@ export function AffiliateItemScreen() {
           item={item}
           token={list.token}
           onClose={() => setDeleting(false)}
-          onFailed={(why) =>
-            list.showToast(
-              { th: "ลบไม่สำเร็จ", en: "Not deleted" },
-              { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-            )
-          }
+          onFailed={(why) => list.showToast({ th: "ลบไม่สำเร็จ", en: "Not deleted" }, why)}
         />
       )}
     </View>
@@ -148,7 +145,7 @@ function DeleteSheet(props: {
   item: AffiliateItem;
   token: string;
   onClose: () => void;
-  onFailed: (why: string) => void;
+  onFailed: (why: Phrase) => void;
 }) {
   const { t } = useLang();
   const { theme } = useTheme();
@@ -162,7 +159,7 @@ function DeleteSheet(props: {
       router.canGoBack() ? router.back() : router.replace(BASE as never);
     } catch (e) {
       props.onClose();
-      props.onFailed(e instanceof Error ? e.message : "");
+      props.onFailed(saveTrouble(e));
     } finally {
       setBusy(false);
     }

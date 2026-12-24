@@ -168,6 +168,8 @@ function makeDb(canned: {
   available?: { variantId: string; available: number }[];
   existingOrders?: string[];
   existingProduct?: { id: string } | null;
+  /** The product a whole save writes to (findSaveTarget); absent = a new one. */
+  saveTarget?: { id: string; productRef: string; status: string } | null;
   sales?: unknown[];
   barcode?: unknown | null;
   productDetail?: unknown | null;
@@ -272,6 +274,13 @@ function makeDb(canned: {
         }
         // searchVariants (the campaign product picker) also selects FROM products — match its
         // unique LIKE predicate before the products branch below, or it answers with canned.products.
+        // A flash sale's check of its products: the variant exists, and its normal price.
+        if (sql.includes("FROM product_variants v WHERE v.id IN"))
+          return {
+            results: (canned.variantById
+              ? [{ ...canned.variantById, price: 1_000_000 }]
+              : []) as T[],
+          };
         if (sql.includes("p.name LIKE ?")) return { results: (canned.variantMatches ?? []) as T[] };
         if (sql.includes("FROM banners")) return { results: (canned.banners ?? []) as T[] };
         if (sql.includes("FROM coupons c")) return { results: (canned.coupons ?? []) as T[] };
@@ -361,6 +370,8 @@ function makeDb(canned: {
           return (canned.productRef ?? null) as T | null;
         if (sql.includes("SELECT id FROM products WHERE product_ref"))
           return (canned.existingProduct ?? null) as T | null;
+        if (sql.includes("v.barcode_primary FROM product_variants v WHERE v.product_id = p.id"))
+          return (canned.saveTarget ?? null) as T | null;
         if (sql.includes("product_ref =") || sql.includes("shopee_item_id ="))
           return (canned.identifierMatch ?? null) as T | null;
         // The held read is a SUM(quantity_delta) too, so match its movement_type filter FIRST.
@@ -378,7 +389,8 @@ function makeDb(canned: {
         if (sql.includes("FROM products p")) return (canned.productDetail ?? null) as T | null;
         if (sql.includes("FROM services WHERE name"))
           return (canned.serviceByName ?? null) as T | null;
-        if (sql.includes("COLLATE NOCASE")) return (canned.attrOption ?? null) as T | null;
+        if (sql.includes("COLLATE NOCASE") && !sql.includes("b.barcode_value AS barcode"))
+          return (canned.attrOption ?? null) as T | null;
         if (sql.includes("FROM product_variants WHERE product_id"))
           return (canned.variantRow ?? null) as T | null;
         if (sql.includes("FROM pricing_profiles")) return (canned.pricingRow ?? null) as T | null;
@@ -1432,14 +1444,14 @@ describe("AirPlus merchandising admin routes (banners / coupons / campaigns / af
     });
 
     it("DELETE /coupons/:id > deletes a coupon that was never redeemed", async () => {
-      const { env, runs } = makeDb({ couponRedemptions: 0 });
+      const { env, batched } = makeDb({ couponRedemptions: 0 });
       const res = await fetchAuthed(
         new Request("https://x/coupons/c1", { method: "DELETE" }),
         env,
         ctx,
       );
       expect(res.status).toBe(200);
-      expect(runs.some((r) => r.sql.includes("DELETE FROM coupons"))).toBe(true);
+      expect(batched.some((r) => r.sql.includes("DELETE FROM coupons"))).toBe(true);
     });
 
     it("DELETE /coupons/:id > 409 once redeemed — financial history is never deleted", async () => {
@@ -3108,7 +3120,7 @@ describe("api worker routes", () => {
 
   it("POST /products/full > recovers an existing Product ID (updates in place, no duplicate)", async () => {
     const { db, env } = makeDb({
-      existingProduct: { id: "p-existing" },
+      saveTarget: { id: "p-existing", productRef: "TG-1", status: "draft" },
       variantRow: { id: "v-existing" },
     });
     const batchSpy = vi.spyOn(db, "batch");
@@ -3134,7 +3146,10 @@ describe("api worker routes", () => {
   });
 
   it("POST /products/full with id > updates that row by id (edit; allows renaming the Product ID)", async () => {
-    const { db, env } = makeDb({ variantRow: { id: "v1" } });
+    const { db, env } = makeDb({
+      saveTarget: { id: "p1", productRef: "OLD-REF", status: "active" },
+      variantRow: { id: "v1" },
+    });
     const batchSpy = vi.spyOn(db, "batch");
     const res = await fetchAuthed(
       new Request("https://x/products/full", {
@@ -4153,7 +4168,7 @@ describe("getProductDetail / updateProduct / setVariantPricing", () => {
     const { db, runs } = makeDb({});
     await updateProduct(db, "p1", { name: "New", status: "active" });
     const upd = runs.find((r) => r.sql.startsWith("UPDATE products SET name"));
-    expect(upd?.sql).toContain("updated_at = ?");
+    expect(upd?.sql).toContain("updated_at = MAX(?");
     // updated_at is the second-to-last bind (before the id)
     expect(typeof upd?.binds.at(-2)).toBe("number");
   });
@@ -4216,7 +4231,11 @@ describe("getProductDetail / updateProduct / setVariantPricing", () => {
   it("setVariantBarcode updates the variant + upserts a scannable barcode", async () => {
     const { db, batched } = makeDb({});
     await setVariantBarcode(db, "v1", " 885000111 ");
-    expect(batched.length).toBe(2);
+    const sqls = batched.map((b) => b.sql);
+    expect(sqls.some((q) => q.startsWith("UPDATE product_variants SET barcode_primary"))).toBe(
+      true,
+    );
+    expect(sqls.some((q) => q.startsWith("INSERT INTO barcodes"))).toBe(true);
   });
 
   it("setVariantBarcode is a no-op for an empty value", async () => {
@@ -4732,10 +4751,11 @@ describe("storeGalleryImage", () => {
   }
 
   it("stores the first gallery image as the cover", async () => {
-    const { db } = makeDb({}); // COUNT(*) → null → 0 existing
+    const raw = migratedDb();
+    raw.exec(`INSERT INTO products (id, name, created_at) VALUES ('p1', 'x', 1)`);
     const { bucket, puts } = fakeBucket();
     const out = await storeGalleryImage(
-      db,
+      asD1(raw),
       bucket,
       "p1",
       new Uint8Array([1, 2]).buffer,
@@ -5509,6 +5529,13 @@ describe("campaigns > saved with their products in one go (real schema)", () => 
           `INSERT INTO product_variants (id, product_id, variant_name, created_at) VALUES (?, ?, ?, ?)`,
         )
         .run(v, p, "", SQLITE_NOW);
+      raw
+        .prepare(
+          `INSERT INTO pricing_profiles (id, product_variant_id, item_cost_satang,
+             target_price_satang, online_price_satang, b2b_price_satang, active_from)
+           VALUES (?, ?, 0, 0, 10000000, 0, 1)`,
+        )
+        .run(`pp-${v}`, v);
     }
     return raw;
   }
@@ -6380,6 +6407,13 @@ describe("recordRefund (failed-delivery refund)", () => {
           line_total_satang, created_at)
        VALUES ('l1','o1','v1',2,100000,70000,200000,?)`,
     ).run(NOW);
+    // What checkout took off the shelf: a refund gives back exactly this (24 Dec 2026).
+    db.prepare(
+      `INSERT INTO stock_ledger_entries
+         (id, product_variant_id, movement_type, quantity_delta, quantity_after, source_type,
+          source_id, created_at)
+       VALUES ('sold','v1','online_sale',-2,8,'sales_order','o1',?)`,
+    ).run(NOW);
     db.prepare(
       `INSERT INTO order_status_history
          (id, order_id, order_status, payment_status, event, actor_email, created_at)
@@ -6415,7 +6449,7 @@ describe("recordRefund (failed-delivery refund)", () => {
     const restock = db
       .prepare(
         `SELECT movement_type AS movementType, quantity_delta AS quantityDelta
-         FROM stock_ledger_entries WHERE product_variant_id='v1'`,
+         FROM stock_ledger_entries WHERE product_variant_id='v1' AND id <> 'sold'`,
       )
       .get() as { movementType: string; quantityDelta: number };
     expect(restock.movementType).toBe("refund_return");
@@ -6432,9 +6466,7 @@ describe("recordRefund (failed-delivery refund)", () => {
     ]);
     expect(outs.filter((o) => o.ok).length).toBe(1);
     const back = db
-      .prepare(
-        `SELECT SUM(quantity_delta) AS n FROM stock_ledger_entries WHERE product_variant_id='v1'`,
-      )
+      .prepare(`SELECT SUM(quantity_delta) AS n FROM stock_ledger_entries WHERE id <> 'sold'`)
       .get() as { n: number };
     expect(Number(back.n)).toBe(2);
     const steps = db
@@ -11679,7 +11711,13 @@ describe("product money: who may change a price, and who may see margin", () => 
       new Request("https://x/products/p1/pricing", {
         method: "PUT",
         headers: { "content-type": "application/json", "X-Staff-Session": token },
-        body: JSON.stringify({ itemCostSatang: 10, onlinePriceSatang: 999999 }),
+        body: JSON.stringify({
+          itemCostSatang: 10,
+          targetPriceSatang: 90000,
+          onlinePriceSatang: 999999,
+          b2bPriceSatang: 80000,
+          onlineCommissionBp: 0,
+        }),
       }),
       env,
       ctx,

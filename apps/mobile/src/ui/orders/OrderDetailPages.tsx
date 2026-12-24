@@ -1,6 +1,7 @@
 import { orderStages, trackingUrl } from "@l-shopee/core";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { copyText } from "@/lib/copyText";
 import { formatBaht } from "@/lib/money";
 import { stamp } from "@/lib/orderList";
 import { addressLine, itemCostText } from "@/lib/orderPage";
@@ -33,15 +34,15 @@ const TOAST_MS = 2600;
 function useSubPage(id: string) {
   const auth = useAuth();
   const token = auth.status === "signed-in" ? auth.token : null;
-  return useOrderDetail(id, token).load;
+  return useOrderDetail(id, token);
 }
 
 /** การชำระเงิน — the bill, the shipping fee behind it, and what the order made. */
 export function PaymentScreen({ id }: { id: string }) {
   const { t } = useLang();
-  const load = useSubPage(id);
+  const { load, reload } = useSubPage(id);
   useFilePage(id, t({ th: "การชำระเงิน", en: "Payment" }), load);
-  if (load.status !== "ready") return <LoadState load={load} />;
+  if (load.status !== "ready") return <LoadState load={load} onRetry={reload} />;
   const { order, money, viewerRole: role } = load.detail;
   const shortfall = money.shippingShortfallSatang;
   const shippingTotal =
@@ -163,7 +164,7 @@ export function PaymentScreen({ id }: { id: string }) {
 /** การจัดส่ง — where it goes, the parcel in full, and its timeline. */
 export function ShippingScreen({ id }: { id: string }) {
   const { t } = useLang();
-  const load = useSubPage(id);
+  const { load, reload } = useSubPage(id);
   const [toast, setToast] = useState<ChromeToast | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -173,14 +174,16 @@ export function ShippingScreen({ id }: { id: string }) {
     [],
   );
   useFilePage(id, t({ th: "การจัดส่ง", en: "Shipping" }), load, toast);
-  if (load.status !== "ready") return <LoadState load={load} />;
+  if (load.status !== "ready") return <LoadState load={load} onRetry={reload} />;
   const { order, address } = load.detail;
   const track = trackingUrl(order.carrier, order.trackingNo);
-  const copy = (text: string) => {
-    void globalThis.navigator?.clipboard?.writeText(text);
+  const copy = async (text: string) => {
+    const copied = await copyText(text);
     if (timer.current) clearTimeout(timer.current);
     setToast({
-      title: t({ th: "คัดลอกเลขพัสดุแล้ว", en: "Tracking number copied" }),
+      title: copied
+        ? t({ th: "คัดลอกเลขพัสดุแล้ว", en: "Tracking number copied" })
+        : t({ th: "คัดลอกไม่ได้", en: "Could not copy" }),
       detail: text,
     });
     timer.current = setTimeout(() => setToast(null), TOAST_MS);
@@ -201,7 +204,7 @@ export function ShippingScreen({ id }: { id: string }) {
               ? {
                   label: t({ th: "คัดลอกเลขพัสดุ", en: "Copy tracking number" }),
                   icon: ICON.copy,
-                  onPress: () => copy(order.trackingNo!),
+                  onPress: () => void copy(order.trackingNo!),
                 }
               : undefined
           }
@@ -290,11 +293,11 @@ function Timeline({ detail }: { detail: OrderDetail }) {
 export function CustomerScreen({ id }: { id: string }) {
   const { theme } = useTheme();
   const { t } = useLang();
-  const load = useSubPage(id);
+  const { load, reload } = useSubPage(id);
   const customer = load.status === "ready" ? load.detail.customer : null;
   const buyer = load.status === "ready" ? load.detail.order.buyerUsername : null;
   useFilePage(id, customer?.name ?? buyer ?? t({ th: "ลูกค้า", en: "Customer" }), load);
-  if (load.status !== "ready") return <LoadState load={load} />;
+  if (load.status !== "ready") return <LoadState load={load} onRetry={reload} />;
   if (!customer) {
     return (
       <View style={styles.body}>

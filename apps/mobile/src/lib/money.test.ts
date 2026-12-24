@@ -12,4 +12,10 @@ describe("formatBaht", () => {
     expect(formatBaht(129050)).toBe("฿1,290.50");
     expect(formatBaht(5)).toBe("฿0.05");
   });
+
+  it("given a loss > then the minus stands before ฿, as การเงิน writes it", () => {
+    expect(formatBaht(-6000)).toBe("−฿60");
+    expect(formatBaht(-5)).toBe("−฿0.05");
+    expect(formatBaht(-281410)).toBe("−฿2,814.10");
+  });
 });

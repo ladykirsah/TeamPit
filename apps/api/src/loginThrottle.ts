@@ -101,72 +101,9 @@ function windowStart(now: number): number {
   return now - (now % STAFF_LOGIN_WINDOW_MS);
 }
 
-/** Is this caller currently shut out? Reads only — a check must never cost an attempt. */
-export async function isLoginThrottled(
-  db: D1Database,
-  key: string,
-  now: number,
-  max: number = STAFF_LOGIN_MAX_FAILURES,
-): Promise<boolean> {
-  const row = await db
-    .prepare(`SELECT count, window_started_at AS windowStartedAt FROM auth_throttle WHERE key = ?`)
-    .bind(key)
-    .first<{ count: number; windowStartedAt: number }>();
-  if (!row) return false;
-  // A tally from a window that has passed is history, not evidence.
-  if (row.windowStartedAt !== windowStart(now)) return false;
-  return row.count >= max;
-}
-
-/** The same reading, against the emergency door's smaller allowance. */
-export async function isRecoveryThrottled(
-  db: D1Database,
-  key: string,
-  now: number,
-): Promise<boolean> {
-  return isLoginThrottled(db, key, now, RECOVERY_MAX_FAILURES);
-}
-
-/**
- * Record one failed sign-in.
- *
- * ONE statement, not a SELECT then an UPDATE: D1 serializes writes, so the increment is race-free
- * this way and quietly lossy the other way — which is exactly the shape an attacker sending
- * concurrent requests would exploit.
- */
-export async function recordLoginFailure(db: D1Database, key: string, now: number): Promise<void> {
-  await db
-    .prepare(
-      `INSERT INTO auth_throttle (key, count, window_started_at) VALUES (?, 1, ?)
-       ON CONFLICT(key) DO UPDATE SET
-         count = CASE WHEN auth_throttle.window_started_at = excluded.window_started_at
-                      THEN auth_throttle.count + 1 ELSE 1 END,
-         window_started_at = excluded.window_started_at`,
-    )
-    .bind(key, windowStart(now))
-    .run();
-}
-
 /** Wipe a caller's tally after they sign in successfully. Fumbling then succeeding is not an attack. */
 export async function clearLoginFailures(db: D1Database, key: string): Promise<void> {
   await db.prepare(`DELETE FROM auth_throttle WHERE key = ?`).bind(key).run();
-}
-
-/**
- * The 429 a shut-out caller gets, or null to carry on.
- *
- * A distinct status and a `Retry-After`, not another "email or password is wrong": someone who has
- * genuinely fumbled their way into this deserves to know they are waiting rather than failing, and
- * a guesser learns nothing from it that the wall itself does not already tell them.
- */
-export async function refuseIfThrottled(
-  db: D1Database,
-  key: string,
-  now: number,
-  max: number = STAFF_LOGIN_MAX_FAILURES,
-): Promise<Response | null> {
-  if (!(await isLoginThrottled(db, key, now, max))) return null;
-  return tooManyAttempts(now);
 }
 
 /**
@@ -174,6 +111,11 @@ export async function refuseIfThrottled(
  * miss only afterwards let a burst sent all at once be checked in full before any of it was counted.
  * One statement adds the attempt and reads the new tally, so each request sees its own number; a
  * correct sign-in then clears the tally (`clearLoginFailures`), so the count is misses in effect.
+ * Every door counts this way (email and the emergency key since 24 Dec 2026).
+ *
+ * The answer is a 429 with a `Retry-After`, not another "email or password is wrong": someone who has
+ * genuinely fumbled their way into this deserves to know they are waiting rather than failing, and a
+ * guesser learns nothing from it that the wall itself does not already tell them.
  */
 export async function takeLoginAttempt(
   db: D1Database,
@@ -195,7 +137,7 @@ export async function takeLoginAttempt(
   return (row?.count ?? 0) > max ? tooManyAttempts(now) : null;
 }
 
-/** The 429 both doors send: how long to wait, rather than leaving the caller guessing. */
+/** The 429 every door sends: how long to wait, rather than leaving the caller guessing. */
 function tooManyAttempts(now: number): Response {
   const retryAfter = Math.ceil((windowStart(now) + STAFF_LOGIN_WINDOW_MS - now) / 1000);
   return new Response(JSON.stringify({ error: "too_many_attempts", retryAfter }), {

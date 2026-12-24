@@ -431,8 +431,13 @@ export function saleLines(r: Costed, saleSatang: number, seesCost: boolean): She
   return seesCost ? [off, ...profitLines(r, saleSatang)] : [off];
 }
 
-export function priceProblem(sale: string): Phrase | null {
-  return toSatang(sale) > 0 ? null : { th: "ยังไม่ได้ใส่ราคาลด", en: "No sale price yet" };
+/** A sale price at or over the normal price is no sale: AirPlus would charge the normal price. */
+export function priceProblem(sale: string, normalSatang: number): Phrase | null {
+  const satang = toSatang(sale);
+  if (satang <= 0) return { th: "ยังไม่ได้ใส่ราคาลด", en: "No sale price yet" };
+  return satang >= normalSatang
+    ? { th: "ราคาลดต้องต่ำกว่าราคาปกติ", en: "Must be below the normal price" }
+    : null;
 }
 
 /** The add list: products on AirPlus with stock to sell (rulebook: 0 in stock never shows), Thai order. */

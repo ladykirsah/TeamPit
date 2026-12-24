@@ -6,9 +6,8 @@ import { fileURLToPath } from "node:url";
 /**
  * Structural guard on the one statement that creates every AirPlus order.
  *
- * The checkout route has no behavioural test in this repo — it needs D1, KV, a session and a live
- * rate card — so this does not pretend to exercise it. What it does cover is the failure mode that
- * statement actually has: it is a POSITIONAL insert of twenty-odd columns whose binds are a flat
+ * What the route does is tested in checkout.test.ts. This covers the failure mode that
+ * statement has of its own: it is a POSITIONAL insert of twenty-odd columns whose binds are a flat
  * argument list, and every money field is an integer. Swap two of them and nothing type-checks
  * differently, nothing throws, and orders quietly persist the shipping fee as the grand total.
  *

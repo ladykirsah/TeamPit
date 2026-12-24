@@ -38,9 +38,9 @@ Root cause of the "filled everything → couldn't save → data gone" bug: the A
 Fix (26 Jul 2026; owner chose "atomic + recover"):
 
 - `saveFullProduct(db, input)` writes product row + variant + barcode + pricing + fitments in **ONE `db.batch`** — D1 rolls back the whole batch on failure.
-- **Idempotent on `product_ref`**: an existing Product ID is filled via UPDATE, not rejected (the recovery path).
+- **A draft with the same `product_ref` is filled via UPDATE** (the recovery path). Since 24 Dec 2026 a finished product is never overwritten that way: 409 `code_taken`.
 - Exposed at `POST /products/full` (201 created / 200 recovered), registered **BEFORE** the `/products/:id` matcher so `full` isn't parsed as an id.
-- Serves BOTH pages: no id = Add (create-or-recover by product_ref); with id = Edit (updates that row, can rename the Product ID — a taken ref hits UNIQUE → the whole batch rolls back, no partial write).
+- Serves BOTH pages: no id = Add (create-or-recover by product_ref); with id = Edit (updates that row, can rename the Product ID — a code any other product, size or barcode uses is 409 `code_taken`, nothing written).
 - **Stock is NOT in the batch** — it is serialized through the StockLedger Durable Object and applied AFTER the atomic save, so a stock hiccup can't lose product data. Photos also upload after (R2). See [stock-full-track](stock-full-track.md).
 
 Add-page UX: auto-saves a draft in the background (debounced 1.5 s, `status:'draft'`). `shouldAutosaveDraft` (apps/admin/src/lib/newProduct.ts) gates it — required fields present, changed since last save, and the first save won't clobber an in-use Product ID; after the first save it saves by captured id (rename-safe). Buttons = Close + Publish. The **Edit** page keeps its explicit manual Save — auto-saving a live product per keystroke is riskier.
@@ -311,8 +311,17 @@ is what tempted the definition inside in the first place.
   left out, so `saveBody` starts from the stored product and only swaps what the form changed. Shopee's
   fee is kept as stored (it moves to a settings page later). An admin's body carries the stored sell
   prices and channels, so the server's owner-only checks never trip.
-- **A code clash is checked first** with `GET /products/identifier-check?kind=ref` — the save itself
-  answers a bare 500 on a duplicate code.
+- **A code clash is checked first** with `GET /products/identifier-check?kind=ref`, which also looks at
+  sizes' codes and scanned barcodes; the save itself answers 409 `code_taken` (24 Dec 2026).
+- **A page left open can't undo a later change (24 Dec 2026).** A save that sends the `updatedAt` it
+  loaded gets 409 `changed_since_opened` when the product has moved. Every door that changes prices,
+  sizes or switches bumps `updated_at` and answers the new `updatedAt`.
+- **Renaming a product frees its old code for another product** (`productCodes.ts`). Labels printed with
+  the old code still scan to the renamed product until another product takes that code.
+- **A retry repeats nothing (audit, 24 Dec 2026).** Stock, photos and the product each keep what they
+  have already done (`stockSave.ts`, `photoSave.ts`, `productSave.ts`), so บันทึก can be tapped again
+  after a failure. A save on a product changed since the page opened is refused (`updatedAt`, 409
+  `changed_since_opened`).
 - **"Add new" names are checked on the phone.** `POST /attributes/:kind` and the car-fitment adds are
   find-or-create and overwrite an existing row's Thai/English names, so a typed name that is already in
   the list is refused under the field ("มี … แล้ว").
@@ -331,8 +340,9 @@ is what tempted the definition inside in the first place.
 (`ui/products/ProductFields.tsx`), started empty with VAT on the cost and AirPlus on, as drawn; the rules
 are `apps/mobile/src/lib/productAdd.ts`.
 
-- **A first save without an id writes over the product with that code.** `saveFullProduct` finds the row
-  by `product_ref` when no id is sent. So the page checks the code as it is typed and saves nothing
+- **A first save without an id picks up a draft with that code**, and is refused (`code_taken`) when a
+  finished product has it. It may send `newId` (a uuid): the same save twice is one product. The page
+  still checks the code as it is typed and saves nothing
   until the check says it is free, and every save after the first carries the draft row's id.
 - **The draft saves itself** (`status: draft`) once there is a name and a free code, after typing stops;
   ปิด saves a pending change first. No connection shows "บันทึกร่างไม่ได้ · ลองใหม่เอง" and both the

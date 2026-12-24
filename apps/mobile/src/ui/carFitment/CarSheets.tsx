@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { plainDigits } from "@/lib/amount";
 import {
   modelDraft,
   modelProblems,
@@ -71,7 +72,7 @@ export function AddModelSheet(props: {
   const busy = useRef(false);
   const problems = tried ? modelProblems(d, props.brand.models) : {};
   const set = (patch: Partial<ModelDraft>) => setD((now) => ({ ...now, ...patch }));
-  const digits = (v: string) => v.replace(/\D/g, "").slice(0, 4);
+  const digits = (v: string) => plainDigits(v).replace(/\D/g, "").slice(0, 4);
 
   const save = async () => {
     setTried(true);

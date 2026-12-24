@@ -174,6 +174,17 @@ describe("model form", () => {
     });
   });
 
+  // Audit, 24 Dec 2026: "202" was saved as no year, and 2022–1999 was saved as typed.
+  it("given a year typed short, or an end before the start > says so, and saves nothing", () => {
+    const d = { ...modelDraft(), nameEn: "Yaris" };
+    const said = (yearFrom: string, yearTo: string) =>
+      modelProblems({ ...d, yearFrom, yearTo }, []).yearFrom?.en;
+    expect(said("202", "")).toBe("Years are 4 digits, e.g. 2022");
+    expect(said("2022", "20")).toBe("Years are 4 digits, e.g. 2022");
+    expect(said("2022", "1999")).toBe("The last year can't be before the first");
+    expect(said("2022", "2022")).toBeUndefined();
+  });
+
   it("given the same model and years as another > says it is there already", () => {
     const d = { ...modelDraft(), nameEn: "vigo", yearFrom: "2005", yearTo: "2014" };
     expect(modelProblems(d, TOYOTA.models).nameEn?.th).toBe("มีรุ่น Vigo 2005–2014 แล้ว");

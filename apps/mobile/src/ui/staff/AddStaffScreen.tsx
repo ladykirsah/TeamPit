@@ -3,7 +3,13 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { API_BASE } from "@/lib/config";
-import { blankDraft, newStaffBody, type PersonDraft } from "@/lib/staffForm";
+import {
+  blankDraft,
+  dayRateProblem,
+  hasPlace,
+  newStaffBody,
+  type PersonDraft,
+} from "@/lib/staffForm";
 import { addProblems, refusalWords } from "@/lib/staffPage";
 import { StaffRefusal, createStaff, uploadPhoto } from "@/lib/teamApi";
 import { useAuth, useLang } from "../AppProviders";
@@ -33,7 +39,8 @@ export function AddStaffScreen() {
   const [refused, setRefused] = useState<{ field: string; words: Phrase } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const missing: Problems = tried ? addProblems(draft) : {};
+  const toFix = { ...addProblems(draft), ...dayRateProblem(draft) };
+  const missing: Problems = tried ? toFix : {};
   const problems: Problems = refused ? { ...missing, [refused.field]: refused.words } : missing;
   const change = (patch: Partial<PersonDraft>) => {
     setDraft((d) => ({ ...d, ...patch }));
@@ -44,15 +51,17 @@ export function AddStaffScreen() {
 
   const save = async () => {
     setTried(true);
-    if (busy || Object.keys(addProblems(draft)).length > 0) return;
+    if (busy || Object.keys(toFix).length > 0) return;
     setBusy(true);
     try {
       const id = await createStaff(fetch, API_BASE, token, newStaffBody(draft));
       if (photo) await uploadPhoto(fetch, API_BASE, token, id, photo.blob).catch(() => undefined);
       router.replace(`${BASE}?added=${encodeURIComponent(draft.nameTh.trim())}` as never);
     } catch (e) {
-      if (e instanceof StaffRefusal && e.field) {
+      if (e instanceof StaffRefusal && e.field && hasPlace(e.field)) {
         setRefused({ field: e.field, words: refusalWords(e.code, e.message) });
+      } else if (e instanceof StaffRefusal) {
+        showToast({ th: "บันทึกไม่สำเร็จ", en: "Not saved" }, refusalWords(e.code, e.message));
       } else {
         showToast(
           { th: "บันทึกไม่สำเร็จ", en: "Not saved" },

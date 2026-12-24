@@ -28,7 +28,12 @@ describe("paymentApi", () => {
     const { calls, fetchFn } = recording(async () =>
       Response.json({ payment: saved }, { status: 201 }),
     );
-    const take = { methodLabel: "ร้าน", promptpayId: "0812344421", amountSatang: 125_000 };
+    const take = {
+      id: "qr-1",
+      methodLabel: "ร้าน",
+      promptpayId: "0812344421",
+      amountSatang: 125_000,
+    };
     expect(await takePayment(fetchFn, "http://api", "tok", take)).toEqual(saved);
     expect(calls[0]?.url).toBe("http://api/payments");
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual(take);

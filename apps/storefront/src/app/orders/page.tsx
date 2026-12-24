@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
+  CANCELLABLE_ORDER_STATUSES,
   normalizeOrderStatus,
   normalizePaymentStatus,
   orderStatusLabel,
@@ -804,13 +805,17 @@ function OrdersContent() {
                   </p>
                 </div>
               )}
-            {normalizePaymentStatus(result.paymentStatus) === "cod_denied" && (
-              <CodRejectedActions
-                orderRef={result.ref}
-                phone={phoneInput}
-                onChanged={() => void lookup(result.ref, phoneInput)}
-              />
-            )}
+            {/* Only while the order is open: a cancelled one can't be paid for any more. */}
+            {normalizePaymentStatus(result.paymentStatus) === "cod_denied" &&
+              CANCELLABLE_ORDER_STATUSES.includes(
+                normalizeOrderStatus(result.orderStatus) ?? "",
+              ) && (
+                <CodRejectedActions
+                  orderRef={result.ref}
+                  phone={phoneInput}
+                  onChanged={() => void lookup(result.ref, phoneInput)}
+                />
+              )}
             {/* Money we owe back: a bounced parcel we were paid for, or a paid order the shop
                 cancelled. Submit a bank account → wait → see the refund slip; the component picks
                 its state (form / waiting / refunded evidence) from the props. */}

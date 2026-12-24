@@ -138,3 +138,13 @@ describe("posDraft", () => {
     expect(posDraftRoute("d 1/x")).toBe("/pos?draft=d%201%2Fx");
   });
 });
+
+describe("a parked bill's customer", () => {
+  it("given a name and phones on the draft > they are back on the bill", () => {
+    const d = draft({ customer: { name: "คุณเอ", phones: ["081", "082"] } });
+    expect(billFromDraft(d, products, key).bill).toMatchObject({
+      customerName: "คุณเอ",
+      phones: ["081", "082"],
+    });
+  });
+});

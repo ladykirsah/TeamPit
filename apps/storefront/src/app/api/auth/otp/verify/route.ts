@@ -3,6 +3,7 @@ import { OTP_MAX_ATTEMPTS, SESSION_COOKIE, hashOtp } from "@/lib/authCore";
 import { createSession, guardMutation, sessionCookieOptions } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { normalizePhone } from "@/lib/format";
+import { jsonObject, text } from "@/lib/requestBody";
 import { generateCustomerCode } from "@l-shopee/core";
 
 /**
@@ -18,13 +19,9 @@ export async function POST(req: Request): Promise<Response> {
   try {
     const guarded = guardMutation(req);
     if (guarded) return guarded;
-    const body = (await req.json().catch(() => ({}))) as {
-      phone?: string;
-      code?: string;
-      pdpaConsent?: boolean;
-    };
-    const phone = normalizePhone(body.phone ?? "");
-    const code = (body.code ?? "").trim();
+    const body = (await jsonObject(req)) ?? {};
+    const phone = normalizePhone(text(body.phone));
+    const code = text(body.code).trim();
     if (phone.length < 9 || phone.length > 10 || !/^\d{6}$/.test(code))
       return Response.json({ error: "รหัสไม่ถูกต้อง" }, { status: 400 });
 

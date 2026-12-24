@@ -70,6 +70,7 @@ export type JobMoveCheck = { ok: true; kind: JobMoveKind } | { ok: false; error:
  *  · start_work (agreed → the work): the estimate goes onto the job's bill — parts in stock are
  *    taken into งานนอก, missing ones wait. Asked as working or รออะไหล่, the lines decide which.
  *  · end_wait (รออะไหล่ → working): every waiting part must now be in stock.
+ *  · estimate, going forward: at least one line — the customer's LINE card carries the total.
  *  · ready: every line is on the bill (none waiting, none estimate-only) and there is at least one.
  *  · รออะไหล่ is never chosen by hand otherwise — a part missing puts the job there.
  */
@@ -89,9 +90,11 @@ export function checkJobMove(
 
   if (RANK[to] < RANK[from]) return { ok: true, kind: "back" };
   if (RANK[to] !== RANK[from] + 1) return { ok: false, error: "skip" };
+  // ประเมินราคา sends the customer the price, so there has to be one to send.
+  const live = lines.filter((l) => l.state !== "removed");
+  if (to === "estimate" && live.length === 0) return { ok: false, error: "nothing_on_bill" };
   if (to !== "ready") return { ok: true, kind: "forward" };
 
-  const live = lines.filter((l) => l.state !== "removed");
   if (live.length === 0) return { ok: false, error: "nothing_on_bill" };
   if (live.some((l) => l.state !== "taken")) return { ok: false, error: "lines_not_taken" };
   return { ok: true, kind: "ready" };

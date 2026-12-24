@@ -164,14 +164,24 @@ export const modelDraft = (m?: CarModel): ModelDraft => ({
 
 const year = (s: string) => (YEAR.test(s.trim()) ? Number(s.trim()) : null);
 
-/** Said under the box after บันทึก: an empty English name or start year, or the same model twice. */
+/** Said under the box after บันทึก: an empty English name, a missing or wrong year, or the same model twice. */
 export function modelProblems(
   d: ModelDraft,
   siblings: CarModel[],
 ): Partial<Record<"nameEn" | "yearFrom", Phrase>> {
   const out: Partial<Record<"nameEn" | "yearFrom", Phrase>> = {};
   if (!d.nameEn.trim()) out.nameEn = { th: "ยังไม่ได้ใส่ชื่ออังกฤษ", en: "Add the English name" };
-  if (!d.yearFrom.trim()) out.yearFrom = { th: "ยังไม่ได้ใส่ปีเริ่ม", en: "Add the start year" };
+  const typed = [d.yearFrom, d.yearTo].map((y) => y.trim());
+  if (!typed[0]) out.yearFrom = { th: "ยังไม่ได้ใส่ปีเริ่ม", en: "Add the start year" };
+  // A year typed short was saved as no year at all (audit, 24 Dec 2026).
+  else if (typed.some((y) => y && year(y) === null)) {
+    out.yearFrom = { th: "ปีใส่เป็นตัวเลข 4 หลัก เช่น 2022", en: "Years are 4 digits, e.g. 2022" };
+  } else if (typed[1] && Number(typed[1]) < Number(typed[0])) {
+    out.yearFrom = {
+      th: "ปีสิ้นสุดต้องไม่ก่อนปีเริ่ม",
+      en: "The last year can't be before the first",
+    };
+  }
   if (out.nameEn) return out;
   // The server's add finds-or-creates on name + years: the same pair would quietly merge.
   const from = year(d.yearFrom);

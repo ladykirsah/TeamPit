@@ -162,7 +162,7 @@ export function valueText(key: MetricKey, value: number): string {
   if (format === "percent") return `${value.toFixed(2)}%`;
   if (format === "count") return Math.round(value).toLocaleString("en-US");
   const satang = AVERAGES.includes(key) ? Math.round(value / 100) * 100 : Math.round(value);
-  return satang < 0 ? `−${formatBaht(-satang)}` : formatBaht(satang);
+  return formatBaht(satang);
 }
 
 /** ▲ / ▼ against the comparison period, and whether that is good for the shop. */

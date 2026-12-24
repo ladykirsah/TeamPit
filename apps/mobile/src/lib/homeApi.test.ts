@@ -39,19 +39,31 @@ describe("fetchShopeeWorklist", () => {
 });
 
 describe("markShopeeSynced", () => {
-  it("given ticked products > then it posts their ids", async () => {
+  it("given ticked products > then it posts each with the last change the page showed", async () => {
     const { calls, fetchFn } = recording(async () => Response.json({ ok: true, updated: 2 }));
 
-    await markShopeeSynced(fetchFn, "http://api", "tok", ["p1", "p2"]);
+    await markShopeeSynced(fetchFn, "http://api", "tok", [
+      { id: "p1", lastChangedAt: 5 },
+      { id: "p2", lastChangedAt: 9 },
+    ]);
 
     expect(calls[0]?.url).toBe("http://api/stock/shopee-synced");
     expect(calls[0]?.init.method).toBe("POST");
-    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ productIds: ["p1", "p2"] });
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      // A server from before 24 Dec 2026 reads only the ids.
+      productIds: ["p1", "p2"],
+      items: [
+        { id: "p1", lastChangedAt: 5 },
+        { id: "p2", lastChangedAt: 9 },
+      ],
+    });
   });
 
   it("given the server refuses > then it throws so the ticks stay", async () => {
     const { fetchFn } = recording(async () => new Response("no", { status: 503 }));
 
-    await expect(markShopeeSynced(fetchFn, "http://api", "tok", ["p1"])).rejects.toThrow();
+    await expect(
+      markShopeeSynced(fetchFn, "http://api", "tok", [{ id: "p1", lastChangedAt: 5 }]),
+    ).rejects.toThrow();
   });
 });

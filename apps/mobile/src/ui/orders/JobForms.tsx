@@ -11,6 +11,7 @@ import { CameraBox } from "../scan/CameraBox";
 import { RADIUS, SPACE, TYPE } from "../theme";
 import { ICON } from "./icons";
 import { Group, Row, Say } from "./parts";
+import type { RunAnswer } from "./Jobs";
 import { Sheet } from "./Sheet";
 
 /** The pieces every job box shares: the grey detail rows, the error line and both sheets. */
@@ -73,6 +74,18 @@ export function ErrorLine({ text }: { text: string }) {
   );
 }
 
+/** A sheet's save: it stays open, with why, until the save has gone through. */
+function useSheetSave(onClose: () => void) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const send = async (save: () => Promise<RunAnswer>) => {
+    setFailed(null);
+    const answer = await save();
+    if (answer.saved) onClose();
+    else setFailed(answer.why);
+  };
+  return { failed, send };
+}
+
 /** A required reason, then a red confirm. An empty reason is named after the tap, not greyed out. */
 export function ReasonSheet(props: {
   title: string;
@@ -82,12 +95,14 @@ export function ReasonSheet(props: {
   confirm: string;
   busy: boolean;
   onClose: () => void;
-  onConfirm: (reason: string) => void;
+  /** Answers once the save has; the sheet closes itself only when it is saved. */
+  onConfirm: (reason: string) => Promise<RunAnswer>;
 }) {
   const { theme } = useTheme();
   const { t } = useLang();
   const [reason, setReason] = useState("");
   const [empty, setEmpty] = useState(false);
+  const { failed, send } = useSheetSave(props.onClose);
   return (
     <Sheet title={props.title} onClose={props.onClose}>
       <Text style={[TYPE.subhead, { color: theme.text, fontWeight: "600", marginHorizontal: 4 }]}>
@@ -107,15 +122,17 @@ export function ReasonSheet(props: {
         style={[styles.area, { backgroundColor: theme.surface, color: theme.text }]}
       />
       {empty && <ErrorLine text={t({ th: "ใส่เหตุผลก่อน", en: "Add a reason first" })} />}
+      {failed && <ErrorLine text={failed} />}
       <Say quiet text={props.note} />
       <BigButton
         label={props.busy ? t(SAVING) : props.confirm}
         onPress={() => {
+          if (props.busy) return;
           if (!reason.trim()) {
             setEmpty(true);
             return;
           }
-          props.onConfirm(reason.trim());
+          void send(() => props.onConfirm(reason.trim()));
         }}
       />
     </Sheet>
@@ -135,7 +152,12 @@ export function DropOffSheet(props: {
   after: string | null;
   busy: boolean;
   onClose: () => void;
-  onSave: (value: { carrier: string; trackingNo: string; shippingRealSatang: number }) => void;
+  /** Answers once the save has; the sheet closes itself only when it is saved. */
+  onSave: (value: {
+    carrier: string;
+    trackingNo: string;
+    shippingRealSatang: number;
+  }) => Promise<RunAnswer>;
 }) {
   const { theme } = useTheme();
   const { t } = useLang();
@@ -145,6 +167,7 @@ export function DropOffSheet(props: {
   const [fee, setFee] = useState("");
   const [scanning, setScanning] = useState(false);
   const [missing, setMissing] = useState<"tracking" | "fee" | null>(null);
+  const { failed, send } = useSheetSave(props.onClose);
   const bad = (field: "tracking" | "fee") =>
     missing === field && { borderColor: theme.danger, borderWidth: 1.5 };
   return (
@@ -300,6 +323,7 @@ export function DropOffSheet(props: {
           })}
         />
       )}
+      {failed && <ErrorLine text={failed} />}
       {props.after && <Say small quiet text={props.after} />}
       <BigButton
         label={props.busy ? t(SAVING) : props.title}
@@ -310,7 +334,7 @@ export function DropOffSheet(props: {
             setMissing(read.missing);
             return;
           }
-          props.onSave(read.value);
+          void send(() => props.onSave(read.value));
         }}
       />
     </Sheet>

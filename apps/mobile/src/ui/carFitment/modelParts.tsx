@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Phrase } from "@l-shopee/shared/lang";
+import { plainDigits } from "@/lib/amount";
 import {
   coolantWords,
   modelHead,
@@ -102,7 +103,7 @@ export function ModelEdit(props: {
   const { t } = useLang();
   const { theme } = useTheme();
   const d = props.draft;
-  const digits = (v: string) => v.replace(/\D/g, "").slice(0, 4);
+  const digits = (v: string) => plainDigits(v).replace(/\D/g, "").slice(0, 4);
   const setOring = (i: number, patch: Partial<{ size: string; qty: string }>) =>
     props.onChange({ orings: d.orings.map((o, j) => (j === i ? { ...o, ...patch } : o)) });
   const box = [styles.box, { backgroundColor: theme.segBg }];

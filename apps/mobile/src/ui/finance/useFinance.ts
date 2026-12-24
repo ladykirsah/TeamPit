@@ -17,6 +17,7 @@ import {
   type Range,
   type Shop,
 } from "@/lib/financePage";
+import { newestOnly } from "@/lib/newestOnly";
 import { placedAt, type DatePreset } from "@/lib/orderList";
 import { useAuth } from "../AppProviders";
 
@@ -39,21 +40,25 @@ export function useBooks(range: Range, preset: DatePreset) {
   const key = `${preset}:${range.from}-${range.to}`;
   const [books, setBooks] = useState<Books | null>(null);
   const [failed, setFailed] = useState(false);
+  // Tapping through the periods: only the last one tapped may fill the page.
+  const [newest] = useState(newestOnly);
   const load = useCallback(async () => {
     if (!token) return;
     const before = previousRange(range, preset === "month" ? "lastmonth" : preset);
-    try {
-      const [bills, prev, orders, expenses] = await Promise.all([
-        fetchBills(fetch, API_BASE, token, range),
-        before ? fetchBills(fetch, API_BASE, token, before) : Promise.resolve([]),
-        fetchMoneyOrders(fetch, API_BASE, token),
-        fetchExpenses(fetch, API_BASE, token),
-      ]);
-      setBooks({ key, bills, before: prev, orders, expenses });
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
+    await newest(
+      () =>
+        Promise.all([
+          fetchBills(fetch, API_BASE, token, range),
+          before ? fetchBills(fetch, API_BASE, token, before) : Promise.resolve([]),
+          fetchMoneyOrders(fetch, API_BASE, token),
+          fetchExpenses(fetch, API_BASE, token),
+        ]),
+      ([bills, prev, orders, expenses]) => {
+        setBooks({ key, bills, before: prev, orders, expenses });
+        setFailed(false);
+      },
+      () => setFailed(true),
+    );
     // range is read through its key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, key]);

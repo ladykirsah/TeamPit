@@ -282,6 +282,7 @@ describe("recordPayment", () => {
   it("records the PromptPay payment on the shop's payment list", async () => {
     const { calls, fetchFn } = recording([async () => Response.json({ payment: { id: "pay-1" } })]);
     const payment = {
+      id: "sale-1",
       methodLabel: "ร้าน",
       promptpayId: "0812345678",
       amountSatang: 426000,
@@ -299,6 +300,7 @@ describe("recordPayment", () => {
 
     await expect(
       recordPayment(fetchFn, "http://api", "tok", {
+        id: "sale-1",
         methodLabel: "ร้าน",
         promptpayId: "0812345678",
         amountSatang: 1,

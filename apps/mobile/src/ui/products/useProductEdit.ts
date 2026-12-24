@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE } from "@/lib/config";
 import {
   formFrom,
-  saveBody,
   stockMoves,
   validateForm,
   type FormErrors,
@@ -13,23 +12,22 @@ import {
 } from "@/lib/productEdit";
 import {
   codeTakenBy,
-  countStock,
-  deleteProductImage,
   fetchAttributes,
   fetchCarBrands,
   fetchProductDetail,
   imageProblem,
   saveProduct,
-  setImageOrder,
-  uploadProductImage,
   type Attributes,
   type CarBrand,
   type CodeOwner,
 } from "@/lib/productsApi";
-import { moveHold } from "@/lib/scanApi";
+import { moveItem } from "@/lib/photoOrder";
+import { photoSaver } from "@/lib/photoSave";
+import { isCodeTaken, partlySaved, productSaver, saveProblem } from "@/lib/productSave";
+import { stockSaver, type StockSaver } from "@/lib/stockSave";
 import { useAuth } from "../AppProviders";
-import { moveItem, orderChanged } from "@/lib/photoOrder";
 import { photoPreview, pickPhoto } from "./pickPhoto";
+import { photoCalls, stockCalls, storedPhotos } from "./saveCalls";
 import { useRights } from "./useRights";
 
 const TOAST_MS = 3500;
@@ -93,6 +91,12 @@ export function useProductEdit(id: string) {
   const [busy, setBusy] = useState(false);
   const [toast, setToastState] = useState<{ title: Phrase; detail: Phrase } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** What each part of บันทึก has already done, so tapping it again repeats nothing. */
+  const savers = useRef<{
+    product: ReturnType<typeof productSaver>;
+    stock: StockSaver | null;
+    photos: ReturnType<typeof photoSaver<EditPhoto>>;
+  } | null>(null);
 
   const showToast = useCallback((title: Phrase, detail: Phrase = { th: "", en: "" }) => {
     if (timer.current) clearTimeout(timer.current);
@@ -114,6 +118,26 @@ export function useProductEdit(id: string) {
         if (!d) return setFailed(true);
         setDetail(d);
         setForm(formFrom(d));
+        savers.current = {
+          product: productSaver(
+            {
+              save: (body) => saveProduct(fetch, API_BASE, token, body),
+              reload: () => fetchProductDetail(fetch, API_BASE, token, id),
+            },
+            d,
+            rights,
+          ),
+          // A product with sizes keeps its stock on each size, not here.
+          stock:
+            d.variantId && !d.choices?.length
+              ? stockSaver({
+                  calls: stockCalls(token, id, d.variantId),
+                  before: d,
+                  plan: (before, typed) => stockMoves(d, typed, before),
+                })
+              : null,
+          photos: photoSaver(photoCalls(token, id), storedPhotos(d)),
+        };
         setPhotos(
           [...d.images]
             .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -139,29 +163,6 @@ export function useProductEdit(id: string) {
     if ("code" in next) setCodeOwner(null);
   };
 
-  /** Photos: the removed ones go, the new ones go up in the order they were picked. */
-  const savePhotos = async (productId: string) => {
-    const kept = new Set(photos.filter((p) => p.kind === "saved").map((p) => p.id));
-    for (const old of detail!.images) {
-      if (!kept.has(old.id)) await deleteProductImage(fetch, API_BASE, token, productId, old.id);
-    }
-    // Uploads land at the end; then the whole set is put in the order on screen.
-    const ids: string[] = [];
-    for (const p of photos) {
-      if (p.kind === "new") {
-        ids.push((await uploadProductImage(fetch, API_BASE, token, productId, p.blob)).id);
-      } else ids.push(p.id);
-    }
-    const stored = [...detail!.images]
-      .filter((i) => kept.has(i.id))
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map((i) => i.id);
-    const uploadsLast = [...stored, ...ids.filter((id) => !kept.has(id))];
-    if (orderChanged(uploadsLast, ids)) {
-      await setImageOrder(fetch, API_BASE, token, productId, ids);
-    }
-  };
-
   const save = async () => {
     if (!detail || !form || busy) return;
     const found = validateForm(form);
@@ -182,21 +183,29 @@ export function useProductEdit(id: string) {
           return;
         }
       }
-      await saveProduct(fetch, API_BASE, token, saveBody(detail, form, rights));
-      const moves = stockMoves(detail, form);
-      if (moves.adjust) await countStock(fetch, API_BASE, token, moves.adjust);
-      if (moves.hold) await moveHold(fetch, API_BASE, token, [moves.hold]);
-      await savePhotos(detail.product.id);
+      const { product, stock, photos: album } = savers.current!;
+      await product(form);
+      const refused = stock ? await stock.save(form) : [];
+      await album.save(photos);
+      if (refused.length > 0) return await sayPartly(refused);
       leave();
     } catch (e) {
-      const why = e instanceof Error ? e.message : "";
-      showToast(
-        { th: "บันทึกไม่สำเร็จ", en: "Not saved" },
-        { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-      );
+      if (isCodeTaken(e)) {
+        const owner = codeTakenBy(fetch, API_BASE, token, form.code, detail.product.id);
+        setCodeOwner(await owner.catch(() => null));
+      }
+      showToast({ th: "บันทึกไม่สำเร็จ", en: "Not saved" }, saveProblem(e));
     } finally {
       setBusy(false);
     }
+  };
+
+  /** The rest is saved; the stock was refused, so the page stays with the numbers the shop has. */
+  const sayPartly = async (refused: string[]) => {
+    const said = partlySaved(refused);
+    showToast(said.title, said.detail);
+    const now = await fetchProductDetail(fetch, API_BASE, token, id).catch(() => null);
+    if (now) set({ sellable: now.onHand, held: now.held });
   };
 
   const leave = () =>

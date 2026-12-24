@@ -12,6 +12,7 @@ import {
 } from "@/lib/couponPage";
 import { createCoupon, fetchCoupons, updateCoupon } from "@/lib/couponsApi";
 import { API_BASE } from "@/lib/config";
+import { saveTrouble } from "@/lib/saveTrouble";
 import { fetchAttributes, fetchCarBrands, fetchProductRows } from "@/lib/productsApi";
 import { useAuth } from "../AppProviders";
 import type { RuleLists } from "./RuleSheets";
@@ -107,11 +108,7 @@ export function useCouponForm(id: string | null) {
       }
       leave();
     } catch (e) {
-      const why = e instanceof Error ? e.message : "";
-      showToast(
-        { th: "บันทึกไม่สำเร็จ", en: "Not saved" },
-        { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-      );
+      showToast({ th: "บันทึกไม่สำเร็จ", en: "Not saved" }, saveTrouble(e));
     } finally {
       setBusy(false);
     }

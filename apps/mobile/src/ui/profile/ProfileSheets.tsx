@@ -6,7 +6,7 @@ import { API_BASE } from "@/lib/config";
 import { dayField, dayPill, startOfDay } from "@/lib/orderList";
 import { OwnRefusal, recordOwnDayOff, removeOwnKey, saveOwnCode } from "@/lib/profileApi";
 import { ACCESS_LABEL, newCodeProblem, refusedWords, type Access } from "@/lib/profilePage";
-import { halvesWord, randomPassword, thisMonth } from "@/lib/staffPage";
+import { halvesWord, knownWords, randomPassword, thisMonth } from "@/lib/staffPage";
 import { useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
 import { DateBox } from "../orders/DateBox";
@@ -213,8 +213,8 @@ export function OwnDayOffSheet(props: {
           reason: reason.trim(),
         });
         props.onDone(SAVED);
-      } catch {
-        setProblem(NOT_SAVED);
+      } catch (e) {
+        setProblem((e instanceof OwnRefusal ? knownWords(e.message) : null) ?? NOT_SAVED);
       }
     });
 

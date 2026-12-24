@@ -1,17 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { API_BASE } from "@/lib/config";
 import {
-  formFrom,
-  saveBody,
   stockMoves,
+  formFrom,
   validateForm,
   type ProductDetail,
   type ProductForm,
 } from "@/lib/productEdit";
 import type { ProductRow } from "@/lib/productList";
-import { countStock, fetchProductDetail, saveProduct } from "@/lib/productsApi";
-import { moveHold } from "@/lib/scanApi";
+import { partlySaved, productSaver, saveProblem } from "@/lib/productSave";
+import { fetchProductDetail, saveProduct } from "@/lib/productsApi";
+import { stockSaver, type StockSaver } from "@/lib/stockSave";
 import { useAuth, useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
 import { Group } from "../orders/parts";
@@ -19,6 +19,7 @@ import { Sheet } from "../orders/Sheet";
 import { FieldError } from "../pos/fields";
 import { SPACE, TYPE } from "../theme";
 import { InputRow, Line, Photo, SmallHeading, Stepper } from "./parts";
+import { stockCalls } from "./saveCalls";
 import { SizeStockSheet } from "./SizeStockSheet";
 import type { ProductList } from "./useProductList";
 
@@ -42,6 +43,11 @@ export function StockPriceSheet({ list, row }: { list: ProductList; row: Product
   const [form, setForm] = useState<ProductForm | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** What each part of บันทึก has already done, so tapping it again repeats nothing. */
+  const savers = useRef<{
+    product: ReturnType<typeof productSaver>;
+    stock: StockSaver | null;
+  } | null>(null);
   const close = () => list.setStockFor(null);
 
   useEffect(() => {
@@ -52,6 +58,23 @@ export function StockPriceSheet({ list, row }: { list: ProductList; row: Product
         if (!d) return setFailed(true);
         setDetail(d);
         setForm(formFrom(d));
+        savers.current = {
+          product: productSaver(
+            {
+              save: (body) => saveProduct(fetch, API_BASE, token, body),
+              reload: () => fetchProductDetail(fetch, API_BASE, token, row.id),
+            },
+            d,
+            list.rights,
+          ),
+          stock: d.variantId
+            ? stockSaver({
+                calls: stockCalls(token, row.id, d.variantId),
+                before: d,
+                plan: (before, typed) => stockMoves(d, typed, before),
+              })
+            : null,
+        };
       })
       .catch(() => live && setFailed(true));
     return () => {
@@ -67,32 +90,17 @@ export function StockPriceSheet({ list, row }: { list: ProductList; row: Product
       // This form only moves the prices and the stock, so the rest of the product goes back as it was.
       const stored = formFrom(detail);
       if (list.rights.prices && PRICES.some((p) => form[p.key] !== stored[p.key])) {
-        await saveProduct(fetch, API_BASE, token, saveBody(detail, form, list.rights));
+        await savers.current!.product(form);
       }
-      const moves = stockMoves(detail, form);
-      const refused: string[] = [];
-      if (moves.adjust) {
-        const res = await countStock(fetch, API_BASE, token, moves.adjust);
-        if (!res.applied && res.reason) refused.push(res.reason);
-      }
-      if (moves.hold) {
-        const [res] = await moveHold(fetch, API_BASE, token, [moves.hold]);
-        if (res && !res.applied && res.reason) refused.push(res.reason);
-      }
+      const refused = (await savers.current!.stock?.save(form)) ?? [];
       close();
       await list.load();
       list.showToast(
-        refused.length
-          ? { th: "บันทึกบางส่วน", en: "Partly saved" }
-          : { th: "บันทึกแล้ว", en: "Saved" },
-        refused.length ? { th: refused.join(" · "), en: refused.join(" · ") } : undefined,
+        refused.length ? partlySaved(refused).title : { th: "บันทึกแล้ว", en: "Saved" },
+        refused.length ? partlySaved(refused).detail : undefined,
       );
     } catch (e) {
-      const why = e instanceof Error ? e.message : "";
-      list.showToast(
-        { th: "บันทึกไม่สำเร็จ", en: "Not saved" },
-        { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-      );
+      list.showToast({ th: "บันทึกไม่สำเร็จ", en: "Not saved" }, saveProblem(e));
     } finally {
       setBusy(false);
     }

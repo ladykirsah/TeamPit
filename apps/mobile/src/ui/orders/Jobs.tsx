@@ -4,6 +4,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { API_BASE } from "@/lib/config";
 import { formatBaht } from "@/lib/money";
+import type { ChangeAnswer } from "@/lib/orderChange";
 import { stamp } from "@/lib/orderList";
 import { canDo } from "@/lib/orderPage";
 import {
@@ -24,12 +25,18 @@ import { pickImage } from "./pickImage";
 import { PrivateImage } from "./PrivateImage";
 import { LabelPreview, SaveButtons, useLabelFile } from "./ShippingLabel";
 
+/** `why` is null when another save was still running and this one never started. */
+export type RunAnswer = ChangeAnswer | { saved: false; why: null };
+
 /** What every job box needs from the page: the order, the session, and one way to do things. */
 export interface JobContext {
   detail: OrderDetail;
   token: string;
-  /** Runs one save; on success the page shows `done` as a message and reloads the order. */
-  run: (work: () => Promise<void>, done: { title: string; detail: string }) => void;
+  /**
+   * Runs one save: on success the page shows `done`, on failure the reason; either way it reloads the
+   * order. A form's sheet waits for the answer and closes only once saved, so nothing typed is lost.
+   */
+  run: (work: () => Promise<void>, done: { title: string; detail: string }) => Promise<RunAnswer>;
   busy: boolean;
 }
 
@@ -142,15 +149,14 @@ export function PayJob({ ctx }: { ctx: JobContext }) {
           confirm={t({ th: "ยืนยันการปฏิเสธ", en: "Confirm rejection" })}
           busy={ctx.busy}
           onClose={() => setRejecting(false)}
-          onConfirm={(reason) => {
-            setRejecting(false);
+          onConfirm={(reason) =>
             ctx.run(() => reviewPayment(fetch, API_BASE, ctx.token, order.id, "reject", reason), {
               title: t({ th: "ปฏิเสธการชำระเงินแล้ว", en: "Payment rejected" }),
               detail: cancelled
                 ? t({ th: "ออเดอร์ยังเป็นยกเลิก", en: "The order stays cancelled" })
                 : t({ th: "ออเดอร์กลับไปที่ รอชำระเงิน", en: "The order is back to Unpaid" }),
-            });
-          }}
+            })
+          }
         />
       )}
     </>
@@ -297,8 +303,7 @@ export function ShipJob({ ctx }: { ctx: JobContext }) {
           })}
           busy={ctx.busy}
           onClose={() => setRecording(false)}
-          onSave={(v) => {
-            setRecording(false);
+          onSave={(v) =>
             ctx.run(
               () =>
                 recordDropOff(fetch, API_BASE, ctx.token, order.id, {
@@ -313,8 +318,8 @@ export function ShipJob({ ctx }: { ctx: JobContext }) {
                   en: `${v.carrier} · ${v.trackingNo}`,
                 }),
               },
-            );
-          }}
+            )
+          }
         />
       )}
     </>

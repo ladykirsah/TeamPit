@@ -25,6 +25,7 @@ import {
   openRepairJob,
   payRepairJob,
   removeJobLine,
+  repairJobActionFor,
   runRepairJobAction,
   setJobMechanics,
   type JobResult,
@@ -168,7 +169,12 @@ async function agreedJob(db: D1Database) {
     ),
   );
   ok(await moveRepairJob(db, job.id, "check", at(1)));
+  // Nothing to price is refused, so a line is there for the move; each test then adds its own.
+  const line = { lineType: "service", description: "ตรวจ", quantity: 1, unitPriceSatang: 100 };
+  const priced = ok(await addJobLine(db, job.id, line, at(1)));
   ok(await moveRepairJob(db, job.id, "estimate", at(2)));
+  await db.prepare("DELETE FROM repair_job_events WHERE kind = 'line_added'").bind().run();
+  await db.prepare("DELETE FROM repair_job_lines WHERE id = ?").bind(priced.lines[0]!.id).run();
   return job;
 }
 
@@ -749,9 +755,7 @@ describe("runRepairJobAction > the StockLedger object's one door", () => {
     const job = ok(
       await run({ kind: "open", input: { licensePlate: "กข1234", plateProvince: "ขอนแก่น" } }, 0),
     );
-    for (const [i, to] of (["check", "estimate"] as const).entries()) {
-      ok(await run({ kind: "move", jobId: job.id, to }, i + 1));
-    }
+    ok(await run({ kind: "move", jobId: job.id, to: "check" }, 1));
     ok(
       await run(
         {
@@ -768,11 +772,60 @@ describe("runRepairJobAction > the StockLedger object's one door", () => {
         3,
       ),
     );
-    for (const [i, to] of (["agreed", "working", "ready"] as const).entries()) {
+    for (const [i, to] of (["estimate", "agreed", "working", "ready"] as const).entries()) {
       ok(await run({ kind: "move", jobId: job.id, to }, i + 4));
     }
     const paid = ok(await run({ kind: "pay", jobId: job.id, input: { paymentMethod: "cash" } }, 9));
     expect(paid.status).toBe("paid");
     expect(stockOf(raw, "comp")).toEqual({ sellable: 0, held: 0 });
+  });
+});
+
+describe("found by the deep check of 24 Dec 2026", () => {
+  const service = {
+    lineType: "service",
+    description: "ล้างแอร์",
+    quantity: 1,
+    unitPriceSatang: 50_000,
+  };
+  const opened = async (db: D1Database) =>
+    ok(await openRepairJob(db, { licensePlate: "กข1234", plateProvince: "ขอนแก่น" }, kae));
+
+  it("given a job with no price line > then ประเมินราคา is refused, and no update is made for the customer", async () => {
+    const { db } = shop();
+    const job = await opened(db);
+    ok(await moveRepairJob(db, job.id, "check", at(1)));
+    expect(await moveRepairJob(db, job.id, "estimate", at(2))).toMatchObject({
+      ok: false,
+      status: 409,
+      error: "nothing_on_bill",
+    });
+    ok(await addJobLine(db, job.id, service, at(3)));
+    expect(ok(await moveRepairJob(db, job.id, "estimate", at(4))).status).toBe("estimate");
+  });
+
+  it("given a mechanic on the job was switched off > then others can still be added and they stay; a new pick must be active", async () => {
+    const { raw, db } = shop();
+    for (const id of ["m1", "m2", "m3"]) {
+      raw
+        .prepare(
+          "INSERT INTO users (id, name, email, role, status, created_at) VALUES (?, ?, ?, 'mechanic', 'active', 0)",
+        )
+        .run(id, id, `${id}@shop.test`);
+    }
+    const job = await opened(db);
+    ok(await setJobMechanics(db, job.id, ["m1"], at(1)));
+    raw.prepare("UPDATE users SET status = 'disabled' WHERE id IN ('m1', 'm3')").run();
+    const both = ok(await setJobMechanics(db, job.id, ["m1", "m2"], at(2)));
+    expect(both.mechanics.map((m) => m.userId).sort()).toEqual(["m1", "m2"]);
+    expect(await setJobMechanics(db, job.id, ["m1", "m3"], at(3))).toMatchObject({
+      ok: false,
+      error: "no_such_staff",
+    });
+  });
+
+  it("given a job address that can't be read > then no action, not a crash", () => {
+    expect(repairJobActionFor("POST", "/repair-jobs/%E0/status", { to: "check" })).toBeNull();
+    expect(repairJobActionFor("DELETE", "/repair-jobs/j1/lines/%E0", null)).toBeNull();
   });
 });

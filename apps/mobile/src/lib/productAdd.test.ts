@@ -130,8 +130,9 @@ describe("carryFrom / carryLine", () => {
 });
 
 describe("addBody", () => {
-  it("given a draft save > then a draft with no id, the code as the barcode, and every price typed", () => {
-    expect(addBody(FILLED, OWNER, null, false)).toEqual({
+  it("given a draft save > then a draft under the form's own new id, the code as the barcode, and every price typed", () => {
+    expect(addBody(FILLED, OWNER, null, false, "n1")).toEqual({
+      newId: "n1",
       productRef: "DN-447220",
       barcode: "DN-447220",
       name: "คอมเพรสเซอร์ Toyota Vigo",
@@ -165,26 +166,28 @@ describe("addBody", () => {
   });
 
   it("given the draft row exists > then later saves go to that row, never by code", () => {
-    expect(addBody(FILLED, OWNER, "p9", false).id).toBe("p9");
+    expect(addBody(FILLED, OWNER, "p9", false, "n1").id).toBe("p9");
   });
 
   it("given the owner saves with AirPlus on > then it goes live, Shopee as switched", () => {
-    const body = addBody({ ...FILLED, onShopee: true }, OWNER, "p9", true);
+    const body = addBody({ ...FILLED, onShopee: true }, OWNER, "p9", true, "n1");
     expect([body.status, body.shopeeListed]).toEqual(["active", true]);
   });
 
   it("given the owner saves with Lazada and ThaiMart on > then both as switched (6 Dec 2026)", () => {
-    const body = addBody({ ...FILLED, onLazada: true, onThaimart: true }, OWNER, "p9", true);
+    const body = addBody({ ...FILLED, onLazada: true, onThaimart: true }, OWNER, "p9", true, "n1");
     expect([body.lazadaListed, body.thaimartListed]).toEqual([true, true]);
-    expect(addBody({ ...FILLED, onLazada: true }, OWNER, "p9", false).lazadaListed).toBe(false);
+    expect(addBody({ ...FILLED, onLazada: true }, OWNER, "p9", false, "n1").lazadaListed).toBe(
+      false,
+    );
   });
 
   it("given the owner saves with AirPlus off > then it is kept off sale, not left a draft", () => {
-    expect(addBody({ ...FILLED, onAirplus: false }, OWNER, "p9", true).status).toBe("paused");
+    expect(addBody({ ...FILLED, onAirplus: false }, OWNER, "p9", true, "n1").status).toBe("paused");
   });
 
   it("given an admin saves > then it waits off sale for the owner, sell prices not set", () => {
-    const body = addBody({ ...FILLED, onShopee: true, onLazada: true }, ADMIN, "p9", true);
+    const body = addBody({ ...FILLED, onShopee: true, onLazada: true }, ADMIN, "p9", true, "n1");
     expect([body.status, body.shopeeListed, body.lazadaListed]).toEqual(["draft", false, false]);
     expect(body.pricing).toMatchObject({
       itemCostSatang: 240000,

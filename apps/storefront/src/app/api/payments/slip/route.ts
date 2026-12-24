@@ -7,6 +7,7 @@ import {
 } from "@l-shopee/core";
 import { getDb, getEnv } from "@/lib/db";
 import { normalizePhone } from "@/lib/format";
+import { imageProblem } from "@/lib/uploads";
 
 /**
  * POST /api/payments/slip — customer submits a bank-transfer slip's QR payload for their order.
@@ -124,11 +125,37 @@ export async function POST(req: Request): Promise<Response> {
     // the customer is told to send the slip again.
     if (!(slipFile instanceof File) || slipFile.size === 0)
       return Response.json({ error: "กรุณาแนบรูปสลิปโอนเงิน" }, { status: 400 });
+    const problem = imageProblem(slipFile);
+    if (problem) return Response.json({ error: problem }, { status: 400 });
     if (!env.IMAGES)
       return Response.json(
         { error: "ระบบรับสลิปขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง" },
         { status: 503 },
       );
+
+    // One transfer pays one order (bug hunt, 24 Dec 2026: checked by hand, the same slip was taken for
+    // several). Sending it again for its own order is always fine, and an
+    // order that was rejected or expired holds no money, so its slip is free for the next order. A slip sent for the wrong order
+    // is the shop's to sort out, so the words point to LINE OA.
+    if (!slipVerificationConfigured(env)) {
+      const used = await db
+        .prepare(
+          `SELECT 1 AS used FROM payments p
+           JOIN sales_orders o ON o.id = p.sales_order_id
+           WHERE p.sales_order_id <> ?
+             AND o.payment_status IN ('verifying', 'paid', 'refunded')
+             AND CASE WHEN json_valid(p.note) THEN json_extract(p.note, '$.slipQr') END = ? LIMIT 1`,
+        )
+        .bind(order.id, qrData)
+        .first<{ used: number }>();
+      if (used)
+        return Response.json(
+          {
+            error: "สลิปนี้ใช้กับคำสั่งซื้ออื่นแล้ว หากส่งผิดคำสั่งซื้อ กรุณาติดต่อเราทาง LINE OA",
+          },
+          { status: 409 },
+        );
+    }
 
     const slipImageKey = `slip/${order.id}/${crypto.randomUUID()}.jpg`;
     await env.IMAGES.put(slipImageKey, await slipFile.arrayBuffer(), {

@@ -1,9 +1,9 @@
 ---
 type: feature
-title: Coupons — real system, mock wallet, latent redemption bug
-description: Admin coupons (typed code at checkout) vs the hardcoded storefront wallet mock; max_uses_per_customer >1 silently pinned to 1 by migration 0052's unique index
+title: Coupons — real system, mock wallet, how a use is counted
+description: Admin coupons (typed code at checkout) vs the hardcoded storefront wallet mock, and how checkout counts a use within its limits
 tags: [coupons, storefront, admin, mock, bug]
-timestamp: 2026-11-17
+timestamp: 2026-12-24
 status: live
 sources: [kira-coupon-overhaul-and-date-field.md, kira-coupon-wallet-is-a-mock.md, kira-onsite-branch-holds-bugs.md, plan 8.7 (17 Nov 2026)]
 ---
@@ -26,15 +26,16 @@ Consequence: a no-code coupon cannot flow through this at all. "No-code / click-
 - Expired coupon (end passed) → toggle off + disabled + greyed via `isCouponExpired`.
 - **Status caveat**: the memory body says NOT deployed at write time; the memory index later records it live Jul 27 — verify against prod before relying on either. Deploy path when needed: migration 0065 first → API `kiraoffice` → admin `kiraoffice-admin` (no storefront). See [operations](../operations/index.md).
 
-## Latent bug: max_uses_per_customer > 1 silently pinned to 1
+## How a coupon use is counted (24 Dec 2026)
 
-The admin coupon field allows `max_uses_per_customer` with min=1 and no max, and core honours values >1 — but **migration 0052's UNIQUE index on `coupon_redemptions` pins the effective cap to 1**, so a legitimate 2nd redemption wrongly returns "already used". Prod had 0 coupons when checked, so the index applied cleanly — fix before the owner creates multi-use coupons.
-
-Related trap: `isDuplicateRedemptionError` (`apps/storefront/src/lib/db.ts`) is a substring match on `/coupon_redemptions/i` that returns BEFORE the only `console.error` — during migration drift, a "no such column/table: coupon_redemptions" error silently becomes a friendly Thai "you already used this coupon" 409 with nothing logged. Fix: match `/UNIQUE constraint failed:.*coupon_redemptions\.customer_id/i` and log unconditionally.
+`POST /api/checkout` writes the `coupon_redemptions` row in the order's own batch, right after the
+`sales_orders` row it points at. (It was written before it, so the foreign key refused every coupon
+order.) `max_uses` and `max_uses_per_customer` are counted again inside that insert: past a limit the
+order id comes out NULL, the table refuses it, nothing is saved, and the customer reads
+"คูปองถูกใช้ครบจำนวนแล้ว". Limits above 1 per customer work: the repo has no "migration 0052", the
+one-use index this page used to warn about. Real-database tests: `app/api/checkout/checkout.test.ts`.
 
 (The same bug-hunt branch flagged non-coupon items — `staff_name_uq` UNIQUE-on-name, PATCH /staff treating omitted fields as values, `fetchStaff().catch(() => {})` silently unattributing holds — those belong to the staff/holds work; see [back-office](../back-office/index.md) and [auth](../auth/index.md).)
-
-Also note the coupon usage-cap race (read-then-insert) tracked on the parked returns branch — [refunds-and-returns](refunds-and-returns.md).
 
 ## The real coupon list for the website + แสดงบนเว็บ (plan 8.7, 17 Nov 2026)
 
@@ -56,7 +57,7 @@ Server side only; the website's coupon pages stay the mock above until the AirPl
 
 ## References
 
-- migrations 0044, 0052, 0061, 0065
+- migrations 0044, 0061, 0065
 - `apps/admin/src/app/settings/coupons/page.tsx`
 - `apps/storefront/src/lib/coupons.ts`, `apps/storefront/src/lib/db.ts`
 - Shared `DateTimeField` shipped with the same overhaul (see [conventions](../conventions/index.md))

@@ -1,4 +1,5 @@
 import type { Phrase } from "@l-shopee/shared/lang";
+import { plainDigits, plainNumber } from "./amount";
 import { formatBaht } from "./money";
 import type { Choice, GroupMember } from "./productChoices";
 import type { HoldLine } from "./scanTabs";
@@ -96,6 +97,8 @@ export interface EditRights {
 
 export interface SaveBody {
   id: string;
+  /** แก้ไขล่าสุด as the page opened it, so a save never writes over someone else's newer one. */
+  updatedAt?: number | null;
   productRef: string;
   /** Left out for a product with choices: each choice has its own code. */
   barcode?: string;
@@ -143,7 +146,7 @@ export function bahtText(satang: number): string {
 
 /** Typed baht → satang; empty is 0 (not set). Null when it is not an amount. */
 export function parseBaht(text: string): number | null {
-  const raw = text.replace(/,/g, "").trim();
+  const raw = plainNumber(text);
   if (!raw) return 0;
   if (!/^\d+(\.\d{1,2})?$/.test(raw)) return null;
   return Math.round(Number(raw) * 100);
@@ -164,14 +167,14 @@ const cmText = (mm: number | null) => (mm ? String(Math.round(mm) / 10) : "");
 
 /** Empty → null (not set); a positive number of centimetres → millimetres; anything else → NaN. */
 function cmToMm(text: string): number | null {
-  const raw = text.trim();
+  const raw = plainDigits(text).trim();
   if (!raw) return null;
   const cm = Number(raw);
   return Number.isFinite(cm) && cm > 0 ? Math.round(cm * 10) : Number.NaN;
 }
 
 function kgToGrams(text: string): number {
-  const raw = text.trim();
+  const raw = plainDigits(text).trim();
   if (!raw) return 0;
   const kg = Number(raw);
   return Number.isFinite(kg) && kg >= 0 ? Math.round(kg * 1000) : Number.NaN;
@@ -332,12 +335,14 @@ export function twoNumberMoves(
   return { adjust, hold };
 }
 
+/** None for a product with sizes: each size keeps its own count. `before`: the stock to start from. */
 export function stockMoves(
   d: ProductDetail,
   f: Pick<ProductForm, "sellable" | "held">,
+  before: { onHand: number; held: number } = d,
 ): { adjust: StockCount | null; hold: HoldLine | null } {
   if (!d.variantId || withChoices(d)) return { adjust: null, hold: null };
-  return twoNumberMoves(d.variantId, d, f, "edited on the phone's product page");
+  return twoNumberMoves(d.variantId, before, f, "edited on the phone's product page");
 }
 
 const sameCar = (a: Fitment, b: Fitment) =>

@@ -254,8 +254,17 @@ listing the rows while taking its Total from the frozen figure, so the column st
 
 The failing test measured exactly that before the fix: after deleting, the visible rows summed to ฿0
 while the payslip still reported ฿2,000. Both calls now make the same check and return the same 409.
+Since 24 Dec 2026 so do days off (add, edit from or into, delete) and paying the month a second time.
 A paid month is a record of what was handed over, not a running total; correcting one means
 correcting the payment.
+
+## First month, and people who left (24 Dec 2026)
+
+- The month a person starts counts **days from the start day on** (`payForMonth`'s `startDay`), and
+  days off recorded before it take nothing. Unpaid months before it are not listed, unless an advance
+  was recorded against one.
+- A deleted person keeps their names only. The months they were **paid** stay in the salary run and
+  its total; a month still unpaid when they are deleted can no longer be paid, so pay first.
 
 ## The Record section (owner, 2026-08-24)
 

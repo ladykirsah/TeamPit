@@ -10,6 +10,7 @@ import {
   defaultPaymentMethod,
   jobTotalSatang,
   parsePaymentMethods,
+  retryRead,
   shopKey,
   waitUntil,
   type JobStatus,
@@ -61,7 +62,7 @@ export interface JobPageView {
 async function payQr(env: JobPageEnv, amountSatang: number): Promise<JobPageView["pay"]> {
   if (amountSatang <= 0) return null;
   const method = defaultPaymentMethod(
-    parsePaymentMethods(await env.KV.get(shopKey("denair", "paymentMethods"))),
+    parsePaymentMethods(await retryRead(() => env.KV.get(shopKey("denair", "paymentMethods")))),
   );
   if (!method) return null;
   try {
@@ -76,10 +77,19 @@ async function payQr(env: JobPageEnv, amountSatang: number): Promise<JobPageView
   }
 }
 
+/** The shop's name as its customers know it; its TeamPit name when none is set or it can't be read. */
+async function shopNameOf(env: JobPageEnv): Promise<string> {
+  const set = await retryRead(() => env.KV.get(shopKey("denair", "name"))).catch((err) => {
+    console.error("[job-page] the shop's name could not be read:", err);
+    return null;
+  });
+  return set?.trim() || (env.SHOP ?? DEN_AIR).name;
+}
+
 async function viewOf(env: JobPageEnv, job: RepairJobDetail): Promise<JobPageView> {
   const total = jobTotalSatang(job.lines);
   return {
-    shopName: (await env.KV.get(shopKey("denair", "name")))?.trim() || (env.SHOP ?? DEN_AIR).name,
+    shopName: await shopNameOf(env),
     jobNumber: job.jobNumber,
     plate: job.licensePlate,
     province: job.plateProvince || null,

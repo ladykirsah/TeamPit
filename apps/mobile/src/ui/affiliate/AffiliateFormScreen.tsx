@@ -21,7 +21,7 @@ import { Heading, SwitchRow } from "../products/parts";
 import { Segmented } from "../Segmented";
 import { RADIUS, SPACE, TYPE } from "../theme";
 import { CategorySheet } from "./CategorySheet";
-import { CAMERA_ICON, CardPhoto } from "./parts";
+import { CAMERA_ICON, CardPhoto, Retry } from "./parts";
 import { useAffiliateForm, type AffiliateFormState } from "./useAffiliateForm";
 import { MenuModal } from "../motion";
 
@@ -53,9 +53,7 @@ export function AffiliateFormScreen() {
             detail={t({ th: "อาจถูกลบไปแล้ว", en: "It may have been deleted" })}
           />
         ) : edit.problem === "failed" ? (
-          <Text style={[TYPE.subhead, { color: theme.text }]}>
-            {t({ th: "โหลดไม่ได้ ลองอีกครั้ง", en: "It did not load. Try again" })}
-          </Text>
+          <Retry onPress={() => void edit.load()} />
         ) : (
           <ActivityIndicator color={theme.textMuted} style={{ marginTop: SPACE.xxxl }} />
         )}

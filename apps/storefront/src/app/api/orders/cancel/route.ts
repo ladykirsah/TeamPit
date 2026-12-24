@@ -1,5 +1,6 @@
 import { getDb, getEnv } from "@/lib/db";
 import { normalizePhone } from "@/lib/format";
+import { jsonObject } from "@/lib/requestBody";
 import { cancelCodDenied, type CancelLedger, type CodCancelOrder } from "@/lib/codCancel";
 
 /**
@@ -14,12 +15,8 @@ const NOT_FOUND = "ไม่พบคำสั่งซื้อ กรุณา
 
 export async function POST(req: Request): Promise<Response> {
   try {
-    let b: Record<string, unknown>;
-    try {
-      b = (await req.json()) as Record<string, unknown>;
-    } catch {
-      return Response.json({ error: "คำขอไม่ถูกต้อง" }, { status: 400 });
-    }
+    const b = await jsonObject(req);
+    if (!b) return Response.json({ error: "คำขอไม่ถูกต้อง" }, { status: 400 });
     const ref = typeof b.ref === "string" ? b.ref.trim().toUpperCase() : "";
     const phone = normalizePhone(typeof b.phone === "string" ? b.phone : "");
     if (!ref || !phone) return Response.json({ error: NOT_FOUND }, { status: 404 });

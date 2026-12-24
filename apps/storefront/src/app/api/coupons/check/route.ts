@@ -8,9 +8,10 @@ import {
 } from "@l-shopee/core";
 import { getSession, guardMutation, takeThrottle } from "@/lib/auth";
 import { couponReasonThai, type CouponCheckResponse } from "@/lib/checkoutApi";
-import { couponLinesOf, parseCartLines } from "@/lib/couponCart";
+import { CART_LINES_ERROR, MAX_CART_LINES, couponLinesOf, parseCartLines } from "@/lib/couponCart";
 import { getCheckoutPricing, getCouponWithUsage, getDb } from "@/lib/db";
 import { baht } from "@/lib/format";
+import { jsonObject } from "@/lib/requestBody";
 
 /**
  * POST /api/coupons/check — live "does this coupon work for my cart?" feedback for the checkout
@@ -34,13 +35,19 @@ export async function POST(req: Request): Promise<Response> {
         { status: 401 },
       );
 
-    const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const b = (await jsonObject(req)) ?? {};
     const code = typeof b.code === "string" ? b.code.trim() : "";
     const lines = parseCartLines(b.lines);
     const postcode = typeof b.postcode === "string" ? b.postcode.trim() : "";
     if (!code || !lines)
       return Response.json(
         { valid: false, message: "กรุณากรอกรหัสคูปอง" } satisfies CouponCheckResponse,
+        { status: 400 },
+      );
+
+    if (lines.length > MAX_CART_LINES)
+      return Response.json(
+        { valid: false, message: CART_LINES_ERROR } satisfies CouponCheckResponse,
         { status: 400 },
       );
 

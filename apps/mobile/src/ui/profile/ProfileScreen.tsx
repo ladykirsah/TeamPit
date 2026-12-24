@@ -32,7 +32,7 @@ import { Group } from "../orders/parts";
 import { AddRow, Heading, Line, SwitchRow } from "../products/parts";
 import { useScreenChrome } from "../ScreenChrome";
 import { Segmented } from "../Segmented";
-import { Chevron, CopyIcon, ValueRow } from "../staff/parts";
+import { Chevron, CopyIcon, LoadingRow, ValueRow } from "../staff/parts";
 import { usePayments } from "../staff/useStaffData";
 import { useToast } from "../staff/useTeam";
 import { RADIUS, SPACE, TYPE } from "../theme";
@@ -386,6 +386,7 @@ function PayRows({ id, stamp }: { id: string; stamp: number }) {
   const months = (pay.months ?? []).slice(0, MONTHS_ON_PAGE);
   return (
     <>
+      {!pay.months && <LoadingRow failed={pay.failed} onRetry={() => void pay.load()} />}
       {months.map((m) => (
         <ValueRow
           key={m.period}
@@ -414,7 +415,9 @@ function DayOffRows({ stamp, onAdd }: { stamp: number; onAdd: () => void }) {
   const days = daysInOrder(off.days ?? []);
   return (
     <>
-      {days.length === 0 ? (
+      {!off.days ? (
+        <LoadingRow failed={off.failed} onRetry={() => void off.load()} />
+      ) : days.length === 0 ? (
         <Line label={t({ th: "ไม่มีวันหยุดเดือนนี้", en: "No days off this month" })} />
       ) : (
         days.map((d) => {

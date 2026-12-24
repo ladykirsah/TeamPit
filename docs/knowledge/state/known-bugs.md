@@ -72,3 +72,13 @@ The 2026-07-26 adversarial hunt's six findings are also all fixed and deployed
 **rejected** findings (do not re-chase: RBAC "not enforced", `requireAccess` fail-open,
 plate normalization on `onsite_sales`, `updateProduct` full-row null) live under
 [operations](../operations/index.md).
+
+The 2026-12-24 whole-system hunt (orders and money, stock, products, bills, staff pay, sign-in,
+store checkout) fixed 72 findings in one PR, with migration 0115 (four speed indexes). What it left
+open on purpose:
+
+- A wage month marked paid by mistake has no undo.
+- The order page does not show the PromptPay QR again after checkout.
+- An advance cannot be recorded for someone whose first day is next month.
+- Rows damaged by the old bugs are not repaired; only new writes are right.
+- The remaining `npm audit` items (11 moderate, 2 high) need breaking upgrades; none of them reads anything a customer sends.

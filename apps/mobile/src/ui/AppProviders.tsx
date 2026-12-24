@@ -7,6 +7,7 @@ import { signIn, type Credentials, type SignedInStaff, type SignInResult } from 
 import { currentStaff, signOut } from "@/lib/staffApi";
 import { migratePrefs, readPref, readToken, writePref, writeToken } from "./prefs";
 import { PREF } from "@/lib/prefNames";
+import { workingBillKey } from "@/lib/workingBill";
 import { moveFromOldAddress } from "./oldAddressMove";
 import { DARK, LIGHT, PHONE_MAX_WIDTH, forScreen, raised, type Theme } from "./theme";
 
@@ -32,12 +33,18 @@ type AuthValue =
   | { status: "loading"; staff: null }
   /** `byChoice`: signed out with ออกจากระบบ, so the next sign-in starts at หน้าหลัก (plan 8.6). */
   | { status: "signed-out"; staff: null; byChoice?: boolean }
+  /** A saved session that could not be checked: no internet, or the server is down. */
+  | { status: "unreachable"; staff: null }
   /** `token` is what each screen sends with its own API calls; the API checks it every time. */
   | { status: "signed-in"; staff: SignedInStaff; token: string };
 
 interface AuthActions {
   signInWith: (c: Credentials) => Promise<SignInResult>;
   signOutNow: () => Promise<void>;
+  /** ลองอีกครั้ง on the can't-reach-the-server page. */
+  checkAgain: () => void;
+  /** เข้าสู่ระบบใหม่ on the same page: back to the sign-in page. */
+  signInAgain: () => void;
 }
 
 const LangContext = createContext<LangValue | null>(null);
@@ -106,20 +113,24 @@ function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [auth, setAuth] = useState<AuthValue>({ status: "loading", staff: null });
 
-  // On launch: a saved session is only as good as the API says it is.
-  useEffect(() => {
+  // On launch: a saved session is only as good as the API says it is. It is forgotten when the API
+  // refuses it, never because the API could not be asked.
+  const checkAgain = useCallback(() => {
+    setAuth({ status: "loading", staff: null });
     void (async () => {
       const saved = await readToken();
-      const staff = saved ? await currentStaff(fetch, API_BASE, saved) : null;
-      if (saved && staff) {
+      if (!saved) return setAuth({ status: "signed-out", staff: null });
+      const check = await currentStaff(fetch, API_BASE, saved);
+      if (check.kind === "signed-in") {
         setToken(saved);
-        setAuth({ status: "signed-in", staff, token: saved });
-      } else {
-        if (saved) await writeToken(null);
+        setAuth({ status: "signed-in", staff: check.staff, token: saved });
+      } else if (check.kind === "refused") {
+        await writeToken(null);
         setAuth({ status: "signed-out", staff: null });
-      }
+      } else setAuth({ status: "unreachable", staff: null });
     })();
   }, []);
+  useEffect(checkAgain, [checkAgain]);
 
   const signInWith = useCallback(async (c: Credentials) => {
     const result = await signIn(fetch, API_BASE, c);
@@ -131,16 +142,24 @@ function AuthProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
 
+  /** The way out of "can't reach the server". The bill being made stays on the phone. */
+  const signInAgain = useCallback(() => {
+    void writeToken(null).then(() => setAuth({ status: "signed-out", staff: null }));
+  }, []);
+
+  const staffId = auth.staff?.userId;
   const signOutNow = useCallback(async () => {
     if (token) await signOut(fetch, API_BASE, token);
     await writeToken(null);
+    // The bill they were making goes with them; the next person starts with an empty one.
+    if (staffId) await writePref(workingBillKey(staffId), null);
     setToken(null);
     setAuth({ status: "signed-out", staff: null, byChoice: true });
-  }, [token]);
+  }, [token, staffId]);
 
   const value = useMemo(
-    () => ({ ...auth, signInWith, signOutNow }),
-    [auth, signInWith, signOutNow],
+    () => ({ ...auth, signInWith, signOutNow, checkAgain, signInAgain }),
+    [auth, signInWith, signOutNow, checkAgain, signInAgain],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

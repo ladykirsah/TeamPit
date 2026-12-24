@@ -22,7 +22,7 @@ Owner decision 2026-07-03: store plate (+ province), owner name, phone; **phone 
 
 ## Legacy service history is MEMORY NOT MONEY
 
-The owner explicitly rejected back-dating old bills through the POS (verified: the POS date field only prints; `created_at` is server-now; back-dating would corrupt stock + revenue). Instead:
+The owner explicitly rejected back-dating old bills through the POS (verified: the POS date field only prints; `created_at` is server-now, except a bill that waited on a phone with no internet, which keeps its own `issuedAt` for up to 7 days; back-dating would corrupt stock + revenue). Instead:
 
 - Table `customer_history_entries` (migration 0033, prod; `UNIQUE(plate,happened_at,description)` → idempotent `INSERT OR IGNORE` re-imports) via `POST /import/customer-history`. It never touches stock, revenue, or bill numbering.
 - Migration 0035 added `note` + `lines_json` (additive/nullable; old text-only entries fall back to splitting description by newline).

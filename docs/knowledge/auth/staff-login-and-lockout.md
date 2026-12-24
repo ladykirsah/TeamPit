@@ -37,7 +37,10 @@ Current behaviour, per `apps/api/src/lockout.test.ts`:
 - every role: three wrong tries → 24-hour lock, and the RIGHT password is refused while it stands;
 - below the limit, misses are counted and a clean sign-in wipes the tally;
 - a standing lock from before this change now holds (nobody was mid-lock when it shipped — the only prod row had `failed_attempts = 0`);
-- an expired lock lets the right password through again.
+- an expired lock lets the right password through again;
+- strikes are added by the database in one statement, so guesses sent at the same moment each count, and a right password is refused if the account was locked while it was being checked (24 Dec 2026);
+- a new password **or PIN** set by the owner clears the lock;
+- changing your own password or PIN signs out every other device, not the one in hand.
 
 ## The per-caller throttle — what the account lock CANNOT do
 
@@ -46,7 +49,7 @@ The account lock is keyed to an **account**, and PIN sign-in has no account unti
 `apps/api/src/loginThrottle.ts` counts failures against the CALLER instead — 20 per 15-minute window, then 429 with `Retry-After`. Notes that matter:
 
 - Storage is **`auth_throttle`**, the same table and the same single-statement fixed-window upsert the storefront's OTP limits use (`takeThrottle` in `apps/storefront/src/lib/auth.ts`). Keys are namespaced `staff-login:ip:` so neither flow can spend the other's budget. The two implementations are still separate code in separate apps.
-- **Count first, then decide** (bug hunt 15 Nov 2026). PIN sign-in calls `takeLoginAttempt`: one statement adds the attempt and reads back the new tally, so each request sees its own number and a burst of 30 sent at once gets exactly 20 answers and 10 refusals. The old order — check "too many?", count only after a miss — let a whole burst through the check before any of it was counted.
+- **Count first, then decide** (bug hunt 15 Nov 2026). Every door calls `takeLoginAttempt` before it reads the body (PIN since 15 Nov; email and the emergency key since 24 Dec 2026): one statement adds the attempt and reads back the new tally, so each request sees its own number and a burst of 30 sent at once gets exactly 20 answers and 10 refusals. The old order — check "too many?", count only after a miss — let a whole burst through the check before any of it was counted.
 - **In effect only misses count.** A correct PIN clears the tally (`clearLoginFailures`), so a busy counter machine sharing one address is never charged for its normal day.
 - **Shop-wide brake on PINs** (owner, 16 Nov 2026: *"6 wrong is max"*). The per-address limit cannot see a guesser who changes address every try (cheap with IPv6), so PIN sign-in also counts in one bucket shared by everyone, `staff-login:pin:shop` (`PIN_SHOP_MAX_MISSES` = 6). After six wrong PINs anywhere, PIN sign-in answers 429 for everybody until the 15-minute window ends — even a right PIN. A right PIN before that clears it, so it is six wrong in a row. Email and password and the emergency key have their own buckets and stay open: that is how the team still gets in. The trade-off the owner accepted: a stranger can pause PIN sign-in with six wrong tries.
 - **`cf-connecting-ip` first, always** — the edge stamps it and a caller cannot forge it, so somebody hitting the API directly can never choose their bucket. `x-kira-client-ip`, forwarded by the admin's `/api/staff/login` route, is consulted **only** when the edge header is absent, which happens for that server-to-server proxy and never for a request off the internet. Without that fallback the API would be counting the admin *Worker* and every member of staff would share one bucket.

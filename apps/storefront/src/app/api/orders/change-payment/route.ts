@@ -1,7 +1,8 @@
-import { EXPIRY_MS } from "@l-shopee/core";
+import { CANCELLABLE_ORDER_STATUSES, EXPIRY_MS } from "@l-shopee/core";
 import { airplusBankAccount } from "@/lib/bankAccount";
 import { getEnv } from "@/lib/db";
 import { normalizePhone } from "@/lib/format";
+import { jsonObject } from "@/lib/requestBody";
 
 /**
  * POST /api/orders/change-payment — a COD-rejected customer switches to bank transfer.
@@ -11,16 +12,13 @@ import { normalizePhone } from "@/lib/format";
  * order never had, so the normal slip-upload flow (SlipUpload → verifying → admin review) works.
  * That row keeps AirPlus's bank account, which the reply sends back (plan 8.7).
  */
+const CANNOT_CHANGE = "คำสั่งซื้อนี้เปลี่ยนวิธีชำระเงินไม่ได้";
 const NOT_FOUND = "ไม่พบคำสั่งซื้อ กรุณาตรวจสอบเบอร์โทรและเลขที่คำสั่งซื้อ";
 
 export async function POST(req: Request): Promise<Response> {
   try {
-    let b: Record<string, unknown>;
-    try {
-      b = (await req.json()) as Record<string, unknown>;
-    } catch {
-      return Response.json({ error: "คำขอไม่ถูกต้อง" }, { status: 400 });
-    }
+    const b = await jsonObject(req);
+    if (!b) return Response.json({ error: "คำขอไม่ถูกต้อง" }, { status: 400 });
     const ref = typeof b.ref === "string" ? b.ref.trim().toUpperCase() : "";
     const phone = normalizePhone(typeof b.phone === "string" ? b.phone : "");
     if (!ref || !phone) return Response.json({ error: NOT_FOUND }, { status: 404 });
@@ -44,40 +42,54 @@ export async function POST(req: Request): Promise<Response> {
       }>();
     if (!order || normalizePhone(order.phone) !== phone)
       return Response.json({ error: NOT_FOUND }, { status: 404 });
-    // Only a COD-rejected order offers this switch.
-    if (order.paymentStatus !== "cod_denied")
-      return Response.json({ error: "คำสั่งซื้อนี้เปลี่ยนวิธีชำระเงินไม่ได้" }, { status: 409 });
+    // Only a COD-rejected order offers this switch, and only while it is open: a cancelled one kept
+    // its payment status and could be brought back to pay (bug hunt, 24 Dec 2026).
+    if (
+      order.paymentStatus !== "cod_denied" ||
+      !CANCELLABLE_ORDER_STATUSES.includes(order.orderStatus ?? "")
+    )
+      return Response.json({ error: CANNOT_CHANGE }, { status: 409 });
 
     const now = Date.now();
     const bankAccount = await airplusBankAccount(KV);
-    await db.batch([
-      db
-        .prepare(
-          `UPDATE sales_orders SET payment_status = 'pending', payment_expires_at = ? WHERE id = ?`,
-        )
-        .bind(now + EXPIRY_MS, order.id),
-      db
-        .prepare(
-          `INSERT INTO payments (id, method_label, promptpay_id, amount_satang, status, created_at,
-                                 sales_order_id, bank_account)
-           VALUES (?, ?, '', ?, 'pending', ?, ?, ?)`,
-        )
-        .bind(
-          crypto.randomUUID(),
-          `AirPlus ${ref}`,
-          order.grand,
-          now,
-          order.id,
-          bankAccount ? JSON.stringify(bankAccount) : null,
-        ),
-      db
-        .prepare(
-          `INSERT INTO order_status_history
-             (id, order_id, order_status, payment_status, event, actor_email, note, created_at)
-           VALUES (?, ?, ?, 'pending', 'updated', NULL, ?, ?)`,
-        )
-        .bind(crypto.randomUUID(), order.id, order.orderStatus, "ลูกค้าเปลี่ยนเป็นโอนเงิน", now),
-    ]);
+    const open = CANCELLABLE_ORDER_STATUSES.map((s) => `'${s}'`).join(", ");
+    try {
+      await db.batch([
+        // First, and checked again as it is written: when a second press (or the shop's cancel) got
+        // here before, the order id reads NULL, the table refuses it, and nothing below is saved.
+        db
+          .prepare(
+            `INSERT INTO order_status_history
+               (id, order_id, order_status, payment_status, event, actor_email, note, created_at)
+             VALUES (?, (SELECT id FROM sales_orders WHERE id = ? AND payment_status = 'cod_denied'
+                           AND order_status IN (${open})), ?, 'pending', 'updated', NULL, ?, ?)`,
+          )
+          .bind(crypto.randomUUID(), order.id, order.orderStatus, "ลูกค้าเปลี่ยนเป็นโอนเงิน", now),
+        db
+          .prepare(
+            `UPDATE sales_orders SET payment_status = 'pending', payment_expires_at = ? WHERE id = ?`,
+          )
+          .bind(now + EXPIRY_MS, order.id),
+        db
+          .prepare(
+            `INSERT INTO payments (id, method_label, promptpay_id, amount_satang, status, created_at,
+                                   sales_order_id, bank_account)
+             VALUES (?, ?, '', ?, 'pending', ?, ?, ?)`,
+          )
+          .bind(
+            crypto.randomUUID(),
+            `AirPlus ${ref}`,
+            order.grand,
+            now,
+            order.id,
+            bankAccount ? JSON.stringify(bankAccount) : null,
+          ),
+      ]);
+    } catch (err) {
+      if (String(err).includes("NOT NULL constraint failed: order_status_history.order_id"))
+        return Response.json({ error: CANNOT_CHANGE }, { status: 409 });
+      throw err;
+    }
     return Response.json({ ok: true, bankAccount });
   } catch (err) {
     console.error("POST /api/orders/change-payment failed", err);

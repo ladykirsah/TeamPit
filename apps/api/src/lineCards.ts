@@ -20,6 +20,7 @@ import {
   lineLinkUrl,
   readApproveData,
   readLinkCode,
+  retryRead,
   shopKey,
   type JobCardStep,
   type LineFlexMessage,
@@ -57,7 +58,8 @@ const pageUrlFor = (env: CardEnv, code: string) => `${shopOf(env).origins[0]}/j/
 
 /** The shop's name as its customers know it (ข้อมูลร้าน), else its TeamPit name. */
 async function shopNameOf(env: CardEnv): Promise<string> {
-  return (await env.KV.get(shopKey("denair", "name")))?.trim() || shopOf(env).name;
+  const set = await retryRead(() => env.KV.get(shopKey("denair", "name")));
+  return set?.trim() || shopOf(env).name;
 }
 
 interface JobCar {

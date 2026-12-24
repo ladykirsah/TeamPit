@@ -25,7 +25,8 @@ export function ReorderButton({ lines }: { lines: ReorderLine[] }) {
 
   function reorder() {
     if (added) return;
-    for (const { qty, ...line } of lines) addToCart(line, qty);
+    // Stops at a full cart, which says so once; the cart page then shows what fitted.
+    lines.every(({ qty, ...line }) => addToCart(line, qty));
     setAdded(true);
     setTimeout(() => router.push("/cart"), 600);
   }

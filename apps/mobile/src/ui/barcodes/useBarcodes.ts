@@ -71,8 +71,10 @@ export function useBarcodes() {
   }, []);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
 
-  const load = useCallback(async () => {
-    if (!token) return;
+  /** The catalogue on its way, for a code scanned before it is here; null when it did not load. */
+  const coming = useRef<Promise<ProductRow[] | null>>(Promise.resolve(null));
+  const loadNow = useCallback(async (): Promise<ProductRow[] | null> => {
+    if (!token) return null;
     try {
       const [list, lists, brands, shopNow] = await Promise.all([
         fetchProductRows(fetch, API_BASE, token, { bySize: true }),
@@ -81,15 +83,22 @@ export function useBarcodes() {
         readLabelShop(fetch, API_BASE, token),
       ]);
       // Each size is a label of its own, carrying its own code (7 Nov 2026).
-      setRows(labelRows(list));
+      const labels = labelRows(list);
+      setRows(labels);
       setAttrs(lists);
       setCars(brands);
       setShop(shopNow);
       setFailed(false);
+      return labels;
     } catch {
       setFailed(true);
+      return null;
     }
   }, [token]);
+  const load = useCallback(async () => {
+    coming.current = loadNow();
+    await coming.current;
+  }, [loadNow]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -121,8 +130,9 @@ export function useBarcodes() {
     try {
       const hit = await findCodeHit(fetch, API_BASE, token, typed);
       // A size's code opens that size; a product without sizes is its own row.
-      const row =
-        hit && (rows ?? []).find((r) => r.variantId === hit.variantId || r.id === hit.productId);
+      const all = rows ?? (await coming.current);
+      if (!all) throw new Error("the catalogue did not load");
+      const row = hit && all.find((r) => r.variantId === hit.variantId || r.id === hit.productId);
       if (row) setSheet({ kind: "add", productId: row.id });
       else setSheet({ kind: "add", query: typed, notFound: typed });
     } catch {

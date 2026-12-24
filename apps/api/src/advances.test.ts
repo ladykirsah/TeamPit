@@ -427,7 +427,6 @@ describe("markSalaryPaid > cash needs no slip, a transfer does", () => {
     const res = await markSalaryPaid(d1, boss, "u1", "2026-08", NOW, {
       method: "cash",
       slipKey: null,
-      paidOn: "2026-09-05",
     });
     expect(res.status).toBe(200);
     const ps = db.prepare(`SELECT * FROM staff_payslips`).get() as Record<string, number | string>;
@@ -445,7 +444,6 @@ describe("markSalaryPaid > cash needs no slip, a transfer does", () => {
     const res = await markSalaryPaid(asD1(db), who("boss", "super_admin"), "u1", "2026-08", NOW, {
       method: "transfer",
       slipKey: null,
-      paidOn: "2026-09-05",
     });
     expect(res.status).toBe(400);
     expect((await body(res)).error).toBe("a transfer needs its slip attached");
@@ -461,7 +459,6 @@ describe("markSalaryPaid > cash needs no slip, a transfer does", () => {
     const res = await markSalaryPaid(asD1(db), who("boss", "super_admin"), "u1", "2026-08", NOW, {
       method: "transfer",
       slipKey: "slips/x.jpg",
-      paidOn: "2026-09-05",
     });
     expect(res.status).toBe(200);
     expect(
@@ -478,7 +475,6 @@ describe("markSalaryPaid > cash needs no slip, a transfer does", () => {
         await markSalaryPaid(asD1(db), who("a1", "admin"), "u1", "2026-08", NOW, {
           method: "cash",
           slipKey: null,
-          paidOn: "2026-09-05",
         })
       ).status,
     ).toBe(403);

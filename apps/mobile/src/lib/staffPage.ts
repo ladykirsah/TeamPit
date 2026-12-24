@@ -77,6 +77,8 @@ export interface PaymentMonth {
   advanceSatang: number;
   dueSatang: number;
   owedSatang: number;
+  /** The days the month counted: fewer than the calendar's in the month they started. */
+  daysInMonth: number;
   paidAt: number | null;
   method: string | null;
   hasSlip: boolean;
@@ -414,13 +416,25 @@ function notePay(detail: string): Phrase {
   return { th: `${who} ${month.th} ${amount}`, en: `${who} ${month.en} ${amount}` };
 }
 
-/** "2026-10-28 · เต็มวัน" → "28 ต.ค. เต็มวัน". */
+/** "2026-10-28 · เต็มวัน" → "28 ต.ค. เต็มวัน", with ของเอก when somebody else wrote it down. */
 function noteDayOff(detail: string): Phrase {
-  const [day = "", mode = ""] = detail.split(" · ");
+  const [day = "", mode = "", who = ""] = detail.split(" · ");
   const when = noteDay(day);
   const found = LEAVE_MODES.find((m) => m.th === mode);
-  return { th: `${when.th} ${mode}`, en: `${when.en} ${found ? found.en.toLowerCase() : mode}` };
+  return {
+    th: `${when.th} ${mode}${who && ` ของ${who}`}`,
+    en: `${when.en} ${found ? found.en.toLowerCase() : mode}${who && `, ${who}`}`,
+  };
 }
+
+/** "เอก · admin" → "เอก เป็นผู้ดูแล". */
+function noteRole(detail: string): Phrase {
+  const [who = "", role = ""] = detail.split(" · ");
+  const word = roleWord(role);
+  return { th: `${who} เป็น${word.th}`, en: `${who}, now ${word.en}` };
+}
+
+const asWritten = (detail: string): Phrase => ({ th: detail, en: detail });
 
 const FIXED: Record<string, Phrase> = {
   password_changed: { th: "เปลี่ยนรหัสผ่านของตัวเอง", en: "Changed their password" },
@@ -443,6 +457,12 @@ const ABOUT_SOMEONE: Record<string, { pattern: RegExp; th: (who: string) => stri
 };
 
 const HEADS: Record<string, { head: Phrase; read: (d: string) => Phrase }> = {
+  staff_added: { head: { th: "เพิ่มพนักงาน", en: "Added a person" }, read: asWritten },
+  staff_deleted: { head: { th: "ลบพนักงาน", en: "Deleted a person" }, read: asWritten },
+  staff_off: { head: { th: "ปิดใช้", en: "Switched off" }, read: asWritten },
+  staff_on: { head: { th: "เปิดใช้", en: "Switched on" }, read: asWritten },
+  password_reset: { head: { th: "ตั้งรหัสผ่านใหม่", en: "Set a new password" }, read: asWritten },
+  role_changed: { head: { th: "เปลี่ยนตำแหน่ง", en: "Changed position" }, read: noteRole },
   day_off: { head: { th: "บันทึกวันหยุด", en: "Recorded a day off" }, read: noteDayOff },
   day_off_edit: { head: { th: "แก้ไขวันหยุด", en: "Edited a day off" }, read: noteDayOff },
   day_off_delete: {
@@ -543,12 +563,28 @@ const REFUSALS: Record<string, Phrase> = {
   pin_taken: { th: "มีคนใช้รหัสนี้แล้ว เลือกใหม่", en: "Someone uses this code. Choose another" },
   pin_unavailable: { th: "ตั้งรหัส 6 หลักไม่ได้ตอนนี้", en: "Codes can't be set right now" },
   photo_type: { th: "รูปต้องเป็น JPG หรือ PNG", en: "Use a JPG or PNG" },
-  photo_too_large: { th: "รูปใหญ่เกิน 5MB", en: "The photo is over 5MB" },
+  photo_too_large: { th: "รูปใหญ่เกินไป", en: "The photo is too large" },
+  // The pay routes answer with a sentence rather than a code; these are the ones a page can meet.
+  "that month has already been paid": {
+    th: "เดือนนี้จ่ายเงินเดือนแล้ว",
+    en: "That month has already been paid",
+  },
+  "that advance has already been saved": {
+    th: "เงินเบิกนี้บันทึกไปแล้ว ปิดหน้านี้แล้วดูที่เงินเดือน",
+    en: "This advance was already saved. Close this and look under Salary",
+  },
+  "they had not started work that month": {
+    th: "เดือนนี้ยังไม่เริ่มงาน",
+    en: "They had not started work that month",
+  },
 };
+
+/** The words for a refusal the app knows, or null for one it does not. */
+export const knownWords = (code: string): Phrase | null => REFUSALS[code] ?? null;
 
 /** What a refused box says: the drawn words, or the server's own sentence for anything new. */
 export function refusalWords(code: string, message: string): Phrase {
-  return REFUSALS[code] ?? { th: message, en: message };
+  return knownWords(code) ?? { th: message, en: message };
 }
 
 const periodOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
