@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { blankDraft, draftOf, newStaffBody, profileChanges, type PersonDraft } from "./staffForm";
+import {
+  blankDraft,
+  dayRateProblem,
+  draftOf,
+  hasPlace,
+  newStaffBody,
+  profileChanges,
+  type PersonDraft,
+} from "./staffForm";
 import type { StaffProfile } from "./teamApi";
 
 const localDay = (y: number, m: number, d: number) => new Date(y, m - 1, d).getTime();
@@ -101,5 +109,30 @@ describe("draftOf and profileChanges", () => {
     expect(profileChanges(profile, { ...draftOf(profile), dayRate: "" })).toEqual({
       dayRateSatang: null,
     });
+  });
+});
+
+describe("dayRateProblem", () => {
+  it("given an amount, however people write it, or nothing > then no problem", () => {
+    for (const ok of ["", "  ", "500", "500.-", "฿500", "500 บาท", "1,200"]) {
+      expect(dayRateProblem({ dayRate: ok }), ok).toEqual({});
+    }
+  });
+  it("given something that isn't an amount > then the box says so instead of dropping it", () => {
+    for (const bad of ["5oo", "600/วัน", "ห้าร้อย"]) {
+      expect(dayRateProblem({ dayRate: bad }).dayRateSatang?.th, bad).toBe(
+        "ค่าแรงต้องเป็นตัวเลข เช่น 450",
+      );
+    }
+  });
+});
+
+describe("hasPlace", () => {
+  it("given a refused box > then whether the form has somewhere to show it", () => {
+    for (const f of ["nameTh", "phone", "email", "pin", "dayRateSatang", "startedOn"]) {
+      expect(hasPlace(f), f).toBe(true);
+    }
+    expect(hasPlace("photo")).toBe(false);
+    expect(hasPlace("bankName")).toBe(false);
   });
 });

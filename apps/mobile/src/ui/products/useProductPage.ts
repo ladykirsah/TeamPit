@@ -2,12 +2,15 @@ import type { Phrase } from "@l-shopee/shared/lang";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { API_BASE } from "@/lib/config";
+import { copyText } from "@/lib/copyText";
 import type { ProductDetail } from "@/lib/productEdit";
 import { nameLabel } from "@/lib/productPickers";
 import {
   fetchAttributes,
   fetchProductDetail,
+  onlineOf,
   setOnline,
+  withOnline,
   type Attributes,
   type OnlineShop,
 } from "@/lib/productsApi";
@@ -70,9 +73,9 @@ export function useProductPage(id: string) {
   const label = (kind: keyof Attributes, name: string | null): string =>
     t(nameLabel(attrs?.[kind] ?? [], name));
 
-  const copy = (code: string) => {
-    void globalThis.navigator?.clipboard?.writeText(code);
-    showToast({ th: `คัดลอก ${code} แล้ว`, en: `${code} copied` });
+  const copy = async (code: string) => {
+    if (await copyText(code)) showToast({ th: `คัดลอก ${code} แล้ว`, en: `${code} copied` });
+    else showToast({ th: "คัดลอกไม่ได้ ลองอีกครั้ง", en: "Not copied, try again" });
   };
 
   /**
@@ -81,22 +84,16 @@ export function useProductPage(id: string) {
    */
   const toggleOnline = async (shop: OnlineShop, on: boolean) => {
     if (!detail) return;
-    const before = detail;
-    const p = before.product;
-    const flag = on ? 1 : 0;
-    const product =
-      shop === "airplus"
-        ? { ...p, status: on ? "active" : p.status === "active" ? "paused" : p.status }
-        : shop === "shopee"
-          ? { ...p, shopeeListed: flag }
-          : shop === "lazada"
-            ? { ...p, lazadaListed: flag }
-            : { ...p, thaimartListed: flag };
-    setDetail({ ...before, product });
+    const before = detail.product;
+    // Only this switch moves, and only it goes back: another may have been tapped meanwhile.
+    const put = (part: Partial<ProductDetail["product"]>) =>
+      setDetail((d) => d && { ...d, product: { ...d.product, ...part } });
+    put(withOnline(before, shop, on));
     try {
-      await setOnline(fetch, API_BASE, token, p.id, shop, on);
+      const updatedAt = await setOnline(fetch, API_BASE, token, before.id, shop, on);
+      if (updatedAt !== null) put({ updatedAt });
     } catch {
-      setDetail(before);
+      put(onlineOf(before, shop));
       showToast({ th: "บันทึกไม่ได้ ลองอีกครั้ง", en: "Not saved, try again" });
     }
   };

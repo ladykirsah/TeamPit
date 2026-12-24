@@ -112,7 +112,8 @@ export function PersonFields(props: {
           { keyboard: "email-address", last: true, fixed: props.locked },
         )}
       </Block>
-      {errors("phone", "email")}
+      {/* On แก้ไข the codes have no boxes: "no email needs a PIN" belongs to the emptied email. */}
+      {errors("phone", "email", ...(props.codes ? [] : ["pin"]))}
     </>
   );
   const emergency = (

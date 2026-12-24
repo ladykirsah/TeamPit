@@ -10,14 +10,17 @@ import {
   refusalText,
   validateChoiceForm,
   type Choice,
+  type ChoiceBody,
   type ChoiceErrors,
   type ChoiceForm,
 } from "@/lib/productChoices";
 import type { ProductDetail } from "@/lib/productEdit";
-import { countStock, fetchProductDetail, imageProblem } from "@/lib/productsApi";
-import { moveHold } from "@/lib/scanApi";
+import { fetchProductDetail, imageProblem } from "@/lib/productsApi";
+import { partlySaved, saveProblem } from "@/lib/productSave";
+import { stockSaver, type StockSaver } from "@/lib/stockSave";
 import { useAuth } from "../AppProviders";
 import { photoPreview, pickPhoto } from "./pickPhoto";
+import { stockCalls } from "./saveCalls";
 import { useRights } from "./useRights";
 
 const TOAST_MS = 3500;
@@ -38,6 +41,11 @@ export function useChoiceForm(productId: string, variantId: string | null) {
   const [photo, setPhoto] = useState<{ blob: Blob; uri: string } | null>(null);
   const [toast, setToastState] = useState<{ title: Phrase; detail: Phrase } | null>(null);
   const busy = useRef(false);
+  /** This size on the server: the one opened, or the new one once it is added. */
+  const made = useRef<string | null>(variantId);
+  const addUnsure = useRef(false);
+  const stock = useRef<StockSaver | null>(null);
+  const photoUp = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((title: Phrase, detail: Phrase = { th: "", en: "" }) => {
@@ -97,29 +105,58 @@ export function useChoiceForm(productId: string, variantId: string | null) {
     busy.current = true;
     try {
       const body = choiceBody(form, choice?.pricing ?? null, rights.prices);
-      let id = choice?.variantId ?? "";
-      if (choice) {
-        const out = await updateChoice(fetch, API_BASE, token, productId, choice.variantId, body);
+      const known = made.current ?? (await lostChoice(body));
+      if (known) {
+        const out = await updateChoice(fetch, API_BASE, token, productId, known, body);
         if (!out.ok) return refused(out.reason);
       } else {
+        addUnsure.current = true;
         const out = await addChoice(fetch, API_BASE, token, productId, body);
+        addUnsure.current = false;
         if (!out.ok) return refused(out.reason);
-        id = out.variantId;
+        made.current = out.variantId;
       }
-      const moves = choiceMoves(choice, id, form);
-      if (moves.adjust) await countStock(fetch, API_BASE, token, moves.adjust);
-      if (moves.hold) await moveHold(fetch, API_BASE, token, [moves.hold]);
-      if (photo) await uploadChoicePhoto(fetch, API_BASE, token, productId, id, photo.blob);
+      const id = known ?? made.current!;
+      made.current = id;
+      stock.current ??= stockSaver({
+        calls: stockCalls(token, productId, id),
+        before: { onHand: choice?.onHand ?? 0, held: choice?.held ?? 0 },
+        plan: (before, typed) => choiceMoves(before, id, typed),
+      });
+      const refusedMoves = await stock.current.save(form);
+      if (photo && photo.uri !== photoUp.current) {
+        await uploadChoicePhoto(fetch, API_BASE, token, productId, id, photo.blob);
+        photoUp.current = photo.uri;
+      }
+      if (refusedMoves.length > 0) {
+        const said = partlySaved(refusedMoves);
+        showToast(said.title, said.detail);
+        const now = await stockCalls(token, productId, id)
+          .reload()
+          .catch(() => null);
+        if (now) set({ sellable: now.onHand, held: now.held });
+        return;
+      }
       leave();
     } catch (e) {
-      const why = e instanceof Error ? e.message : "";
-      showToast(
-        { th: "บันทึกไม่สำเร็จ", en: "Not saved" },
-        { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-      );
+      showToast({ th: "บันทึกไม่สำเร็จ", en: "Not saved" }, saveProblem(e));
     } finally {
       busy.current = false;
     }
+  };
+
+  /**
+   * A new size whose answer was lost may be there already. Then it has this name and this code and
+   * was not there when the page opened, and บันทึก carries on with it instead of adding it again.
+   */
+  const lostChoice = async (body: ChoiceBody): Promise<string | null> => {
+    if (!addUnsure.current) return null;
+    const now = await fetchProductDetail(fetch, API_BASE, token, productId);
+    const before = new Set(detail?.choices?.map((c) => c.variantId));
+    const found = now?.choices?.find(
+      (c) => !before.has(c.variantId) && c.value === body.value && c.code === body.code,
+    );
+    return found?.variantId ?? null;
   };
 
   /** A taken name or code goes under its own box; anything else is a toast. */

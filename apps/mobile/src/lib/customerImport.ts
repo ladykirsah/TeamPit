@@ -133,11 +133,16 @@ export function readImport(rows: string[][]): ImportPlan {
   return plan(plateCount(rows, m["license_plate"]), 0);
 }
 
+export interface ImportResult {
+  cars: number;
+  visits: number;
+  failedRows: number;
+  /** The cars are saved but their history did not go in (the second of the two sends failed). */
+  historyFailed: boolean;
+}
+
 /** Send the file the way its kind needs; answers how many cars and visits went in, and rows that did not. */
-export async function runImport(
-  calls: ImportCalls,
-  rows: string[][],
-): Promise<{ cars: number; visits: number; failedRows: number }> {
+export async function runImport(calls: ImportCalls, rows: string[][]): Promise<ImportResult> {
   const kind = kindOf(rows);
   if (kind === "rich" || kind === "combined") {
     const rich = kind === "rich" ? parseRichSheet(rows) : null;
@@ -146,30 +151,64 @@ export async function runImport(
     const cust =
       customers.length > 1 ? await calls.customers(rowsToCsv(customers), CUSTOMER_TEMPLATE) : null;
     let hist: (RowErrors & { imported: number }) | null = null;
-    if (rich && rich.visits.length > 0) {
-      hist = await calls.visits(
-        rich.visits.map((v) => ({
-          licensePlate: v.licensePlate,
-          plateProvince: v.plateProvince,
-          happenedAt: v.date,
-          note: v.note,
-          lines: v.lines,
-        })),
-      );
-    } else if (combined && combined.history.length > 1) {
-      hist = await calls.history(rowsToCsv(combined.history), HISTORY_TEMPLATE);
+    const cars = (cust?.created ?? 0) + (cust?.updated ?? 0);
+    let historyFailed = false;
+    try {
+      if (rich && rich.visits.length > 0) {
+        hist = await calls.visits(
+          rich.visits.map((v) => ({
+            licensePlate: v.licensePlate,
+            plateProvince: v.plateProvince,
+            happenedAt: v.date,
+            note: v.note,
+            lines: v.lines,
+          })),
+        );
+      } else if (combined && combined.history.length > 1) {
+        hist = await calls.history(rowsToCsv(combined.history), HISTORY_TEMPLATE);
+      }
+    } catch (e) {
+      if (cars === 0) throw e;
+      historyFailed = true;
     }
     const sheetErrors = (rich ?? combined!).errors.length;
     return {
-      cars: (cust?.created ?? 0) + (cust?.updated ?? 0),
+      cars,
       visits: hist?.imported ?? 0,
       failedRows: sheetErrors + (cust?.errors.length ?? 0) + (hist?.errors.length ?? 0),
+      historyFailed,
     };
   }
   if (kind === "history") {
     const out = await calls.history(rowsToCsv(rows), guessHistoryMapping(rows[0] ?? []));
-    return { cars: 0, visits: out.imported, failedRows: out.errors.length };
+    return { cars: 0, visits: out.imported, failedRows: out.errors.length, historyFailed: false };
   }
   const out = await calls.customers(rowsToCsv(rows), guessCustomerMapping(rows[0] ?? []));
-  return { cars: out.created + out.updated, visits: 0, failedRows: out.errors.length };
+  return {
+    cars: out.created + out.updated,
+    visits: 0,
+    failedRows: out.errors.length,
+    historyFailed: false,
+  };
+}
+
+/** What the page says after an import: the counts, or that only the cars went in. */
+export function importToast(out: ImportResult): { title: Phrase; detail: Phrase } {
+  if (out.historyFailed) {
+    return {
+      title: { th: "นำเข้ารถแล้ว แต่ประวัติไม่เข้า", en: "Cars imported, history was not" },
+      detail: {
+        th: `รถ ${out.cars} คัน · นำเข้าไฟล์เดิมอีกครั้งเพื่อเพิ่มประวัติ`,
+        en: `${out.cars} cars · import the same file again for the history`,
+      },
+    };
+  }
+  const failed = out.failedRows;
+  return {
+    title: { th: "นำเข้าแล้ว", en: "Imported" },
+    detail: {
+      th: `รถ ${out.cars} คัน · ประวัติ ${out.visits} ครั้ง${failed ? ` · ${failed} แถวนำเข้าไม่ได้` : ""}`,
+      en: `${out.cars} cars · ${out.visits} visits${failed ? ` · ${failed} rows failed` : ""}`,
+    },
+  };
 }

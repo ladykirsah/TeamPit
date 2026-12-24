@@ -81,13 +81,15 @@ describe("financeApi", () => {
       occurredAt: 1,
     };
     const { calls, fetchFn } = replying(ok({ ok: true, expense: { id: "e1" } }));
-    await saveExpense(fetchFn, "https://api", "t", null, body);
-    await saveExpense(fetchFn, "https://api", "t", "e1", body);
+    await saveExpense(fetchFn, "https://api", "t", null, body, "form-1");
+    await saveExpense(fetchFn, "https://api", "t", "e1", body, "form-1");
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
       "POST https://api/finance/expenses",
       "PUT https://api/finance/expenses/e1",
     ]);
-    expect(calls[0]!.body).toEqual(body);
+    // The form's own id goes with a new one, so a second บันทึก after a lost answer books it once.
+    expect(calls[0]!.body).toEqual({ ...body, id: "form-1" });
+    expect(calls[1]!.body).toEqual(body);
   });
 
   it("saveExpense > given the server refuses > then it throws so the page can say so", async () => {
@@ -95,12 +97,19 @@ describe("financeApi", () => {
       async () => new Response(JSON.stringify({ ok: false, error: "x" }), { status: 400 }),
     );
     await expect(
-      saveExpense(fetchFn, "https://api", "t", null, {
-        channel: "onsite",
-        conversion: "",
-        amountSatang: 0,
-        occurredAt: 1,
-      }),
+      saveExpense(
+        fetchFn,
+        "https://api",
+        "t",
+        null,
+        {
+          channel: "onsite",
+          conversion: "",
+          amountSatang: 0,
+          occurredAt: 1,
+        },
+        "form-1",
+      ),
     ).rejects.toThrow();
   });
 

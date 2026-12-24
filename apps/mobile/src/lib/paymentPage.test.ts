@@ -15,6 +15,7 @@ import {
   todayAccounts,
   todaySummary,
   type PaymentRow,
+  qrId,
 } from "./paymentPage";
 
 const NOW = new Date(2026, 9, 30, 15, 0).getTime();
@@ -181,5 +182,22 @@ describe("paymentPage", () => {
     expect(paymentTrouble(new Error("this slip was already used")).th).toBe(
       "this slip was already used",
     );
+  });
+});
+
+describe("qrId", () => {
+  const ids = () => {
+    let n = 0;
+    return () => `id-${++n}`;
+  };
+  it("given the same QR saved again after a lost answer > then the same id: the money goes on once", () => {
+    const newId = ids();
+    const first = qrId(null, "acc:125000", newId);
+    expect(qrId(first, "acc:125000", newId)).toBe(first);
+  });
+  it("given another amount or account > then another id: it is another payment", () => {
+    const newId = ids();
+    const first = qrId(null, "acc:125000", newId);
+    expect(qrId(first, "acc:130000", newId)).toEqual({ of: "acc:130000", id: "id-2" });
   });
 });

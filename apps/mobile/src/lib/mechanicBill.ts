@@ -16,6 +16,8 @@ export interface BillDeps {
   saleNumbers: () => Promise<(string | null)[]>;
   sendSale: (sale: SaleRecord) => Promise<SyncResult>;
   recordPayment: (payment: {
+    /** The sale's id: a payment sent twice is listed once. */
+    id: string;
     methodLabel: string;
     promptpayId: string;
     amountSatang: number;
@@ -101,6 +103,8 @@ export async function issueMechanicBill(
   const lines = saleLines(input.cards, "mechanic");
   const totalSatang = saleTotal(input.cards, "mechanic");
   let current = attempt;
+  // Only a bill tried before carries its own day; a first try takes the server's, not this phone's.
+  const triedAt = attempt.at;
   try {
     if (current.saleNumber === null || current.at === null) {
       const at = deps.now();
@@ -108,9 +112,10 @@ export async function issueMechanicBill(
       current = { ...current, saleNumber: nextSaleNumber(known, at), at };
     }
     const saleNumber = current.saleNumber as string;
-    const result = await deps.sendSale(
-      buildSale({ clientUuid: current.clientUuid, saleNumber, paymentMethod: input.pay, lines }),
-    );
+    const result = await deps.sendSale({
+      ...buildSale({ clientUuid: current.clientUuid, saleNumber, paymentMethod: input.pay, lines }),
+      ...(triedAt === null ? {} : { issuedAt: triedAt }),
+    });
     if (!saleSaved(result)) {
       return {
         ok: false,
@@ -120,7 +125,7 @@ export async function issueMechanicBill(
     }
     const warning =
       input.account && input.pay === "promptpay"
-        ? await listPayment(deps, input.account, totalSatang, saleNumber)
+        ? await listPayment(deps, input.account, totalSatang, saleNumber, current.clientUuid)
         : null;
     return {
       ok: true,
@@ -156,9 +161,11 @@ async function listPayment(
   account: PayAccount,
   amountSatang: number,
   saleNumber: string,
+  id: string,
 ): Promise<Phrase | null> {
   try {
     await deps.recordPayment({
+      id,
       methodLabel: account.label,
       promptpayId: account.promptpayId,
       amountSatang,

@@ -71,10 +71,21 @@ export function sendJson(token: string, body: unknown): RequestInit {
   };
 }
 
+/** What the API refused, with its HTTP status for a page that answers one refusal differently. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 /** The API's own refusal sentence when it gives one, else the status — never a silent failure. */
-export async function failure(res: Response, what: string): Promise<Error> {
+export async function failure(res: Response, what: string): Promise<ApiError> {
   const body = (await res.json().catch(() => ({}))) as { error?: unknown };
-  return new Error(typeof body.error === "string" ? body.error : `${what} (HTTP ${res.status})`);
+  const said = typeof body.error === "string" ? body.error : `${what} (HTTP ${res.status})`;
+  return new ApiError(said, res.status);
 }
 
 /**
@@ -137,8 +148,10 @@ export async function moveHold(
   base: string,
   token: string,
   lines: HoldLine[],
+  /** The same moves sent again with the same id count once. */
+  requestId?: string,
 ): Promise<HoldResult[]> {
-  const res = await fetchFn(`${base}/stock/hold`, sendJson(token, { lines }));
+  const res = await fetchFn(`${base}/stock/hold`, sendJson(token, { lines, requestId }));
   if (!res.ok) throw await failure(res, "Hold failed");
   return ((await res.json()) as { results: HoldResult[] }).results;
 }
@@ -201,7 +214,14 @@ export async function recordPayment(
   fetchFn: FetchFn,
   base: string,
   token: string,
-  payment: { methodLabel: string; promptpayId: string; amountSatang: number; saleNumber?: string },
+  payment: {
+    /** The sale's own id, so sending it twice lists it once. */
+    id: string;
+    methodLabel: string;
+    promptpayId: string;
+    amountSatang: number;
+    saleNumber?: string;
+  },
 ): Promise<void> {
   const res = await fetchFn(`${base}/payments`, sendJson(token, payment));
   if (!res.ok) throw await failure(res, "Payment was not recorded");

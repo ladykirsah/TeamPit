@@ -3,27 +3,30 @@ import { readStaff, type FetchFn, type SignedInStaff } from "./signIn";
 /** The header the API reads the raw session token from (apps/api/src/staffSession.ts). */
 export const STAFF_SESSION_HEADER = "X-Staff-Session";
 
+/** "unreachable": no internet, a server in trouble or an answer that makes no sense. */
+export type SessionCheck =
+  { kind: "signed-in"; staff: SignedInStaff } | { kind: "refused" } | { kind: "unreachable" };
+
 /**
- * Who is signed in, asked of the API rather than decided here.
- *
- * Null for every kind of "nobody": an expired or revoked session, a garbled reply, or no network.
- * Treating an unreachable API as signed out is the safe direction — the worst case is being asked to
- * sign in again, never seeing a screen you shouldn't.
+ * Who is signed in, asked of the API rather than decided here. Only the API's own no (401 or 403)
+ * ends a session. When it cannot be asked, the session is neither good nor over: no page opens, and
+ * the phone keeps it to ask again.
  */
 export async function currentStaff(
   fetchFn: FetchFn,
   base: string,
   token: string,
-): Promise<SignedInStaff | null> {
+): Promise<SessionCheck> {
   try {
     const res = await fetchFn(`${base}/staff/me`, {
       headers: { [STAFF_SESSION_HEADER]: token },
     });
-    if (!res.ok) return null;
-    const body = (await res.json()) as { staff?: unknown };
-    return readStaff(body.staff);
+    if (res.status === 401 || res.status === 403) return { kind: "refused" };
+    if (!res.ok) return { kind: "unreachable" };
+    const staff = readStaff(((await res.json()) as { staff?: unknown }).staff);
+    return staff ? { kind: "signed-in", staff } : { kind: "unreachable" };
   } catch {
-    return null;
+    return { kind: "unreachable" };
   }
 }
 

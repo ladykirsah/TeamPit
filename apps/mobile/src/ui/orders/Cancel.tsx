@@ -7,6 +7,7 @@ import { formatBaht } from "@/lib/money";
 import { stamp } from "@/lib/orderList";
 import { cancelInfo, refundOnCancel } from "@/lib/orderPage";
 import { cancelOrder, type OrderDetail } from "@/lib/ordersApi";
+import { saveTrouble } from "@/lib/saveTrouble";
 import { useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
 import { LineIcon } from "../LineIcon";
@@ -47,6 +48,8 @@ export function CancelSheet(props: {
   token: string;
   onClose: () => void;
   onDone: (toast: ChromeToast) => void;
+  /** Refused, often because the order moved on meanwhile: the page says why and reads it again. */
+  onRefused: (why: string) => void;
 }) {
   const { theme } = useTheme();
   const { t } = useLang();
@@ -77,7 +80,11 @@ export function CancelSheet(props: {
               : t({ th: "คืนสต็อกและคูปองแล้ว", en: "Stock and coupon are back" }),
         }),
       )
-      .catch((e: unknown) => setFailed(e instanceof Error ? e.message : String(e)))
+      .catch((e: unknown) => {
+        const why = t(saveTrouble(e));
+        setFailed(why);
+        props.onRefused(why);
+      })
       .finally(() => setBusy(false));
   };
 

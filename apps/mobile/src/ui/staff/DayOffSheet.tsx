@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { API_BASE } from "@/lib/config";
 import { dayField, parseDayField, shortDate, startOfDay } from "@/lib/orderList";
 import { halvesWord, roleWord, thisMonth } from "@/lib/staffPage";
-import { deleteDayOff, recordDayOff, updateDayOff, type DayOff } from "@/lib/teamApi";
+import { deleteDayOff, failedWords, recordDayOff, updateDayOff, type DayOff } from "@/lib/teamApi";
 import { useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
 import { DateBox } from "../orders/DateBox";
@@ -42,7 +42,7 @@ export function DayOffSheet(props: {
   const [reason, setReason] = useState(editing?.reason ?? "");
   const [picking, setPicking] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused] = useState<Phrase | null>(null);
   const [busy, setBusy] = useState(false);
   const personId = person?.id ?? editing?.userId ?? "";
   const theirs = useDaysOff(thisMonth(day ?? Date.now()), 0, personId || undefined);
@@ -60,7 +60,7 @@ export function DayOffSheet(props: {
       else await recordDayOff(fetch, API_BASE, props.token, personId, input);
       props.onDone({ th: "บันทึกแล้ว", en: "Saved" });
     } catch (e) {
-      setRefused(e instanceof Error ? e.message : t({ th: "ลองอีกครั้ง", en: "Try again" }));
+      setRefused(failedWords(e));
     } finally {
       setBusy(false);
     }
@@ -74,7 +74,7 @@ export function DayOffSheet(props: {
       props.onDone({ th: "ลบวันหยุดแล้ว", en: "Day off deleted" });
     } catch (e) {
       setAsking(false);
-      setRefused(e instanceof Error ? e.message : t({ th: "ลองอีกครั้ง", en: "Try again" }));
+      setRefused(failedWords(e));
     } finally {
       setBusy(false);
     }
@@ -164,7 +164,7 @@ export function DayOffSheet(props: {
             </Pressable>
           </Group>
         )}
-        {refused ? <FieldError text={refused} /> : null}
+        {refused ? <FieldError text={t(refused)} /> : null}
         <BigButton label={t({ th: "บันทึก", en: "Save" })} onPress={() => void save()} />
       </Sheet>
       {picking && (

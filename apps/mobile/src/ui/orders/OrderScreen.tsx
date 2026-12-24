@@ -13,8 +13,10 @@ import {
   View,
 } from "react-native";
 import { API_BASE } from "@/lib/config";
+import { copyText } from "@/lib/copyText";
 import { initials } from "@/lib/initials";
 import { formatBaht } from "@/lib/money";
+import { changeOrder } from "@/lib/orderChange";
 import { stamp } from "@/lib/orderList";
 import {
   addressLine,
@@ -30,6 +32,7 @@ import {
   type PageSection,
 } from "@/lib/orderPage";
 import { saveNote, type OrderDetail } from "@/lib/ordersApi";
+import { saveTrouble } from "@/lib/saveTrouble";
 import { useAuth, useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
 import { Columns } from "../desk/Columns";
@@ -44,6 +47,7 @@ import { ClaimSummary } from "./ClaimSummary";
 import { ICON } from "./icons";
 import { CodJob, PayJob, RefundJob, ShipJob, type JobContext } from "./Jobs";
 import { isCodOrder } from "./OrderDetailPages";
+import { LoadState } from "./OrderFilePages";
 import { Group, Row, SectionTitle } from "./parts";
 import { PinProvider } from "./pin";
 import { PrivateImage } from "./PrivateImage";
@@ -103,25 +107,27 @@ export function OrderScreen({ id }: { id: string }) {
     toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
   };
 
-  const copyTracking = (text: string) => {
-    void globalThis.navigator?.clipboard?.writeText(text);
+  const copyTracking = async (text: string) => {
+    const copied = await copyText(text);
     showToast({
-      title: t({ th: "คัดลอกเลขพัสดุแล้ว", en: "Tracking number copied" }),
+      title: copied
+        ? t({ th: "คัดลอกเลขพัสดุแล้ว", en: "Tracking number copied" })
+        : t({ th: "คัดลอกไม่ได้", en: "Could not copy" }),
       detail: text,
     });
   };
 
-  const run: JobContext["run"] = (work, done) => {
-    if (busy) return;
+  const run: JobContext["run"] = async (work, done) => {
+    if (busy) return { saved: false, why: null };
     setBusy(true);
     setProblem(null);
-    work()
-      .then(() => {
-        showToast(done);
-        reload();
-      })
-      .catch((e: unknown) => setProblem(e instanceof Error ? e.message : String(e)))
-      .finally(() => setBusy(false));
+    const answer = await changeOrder(work, (e) => t(saveTrouble(e)), {
+      onSaved: () => showToast(done),
+      onRefused: setProblem,
+      reload,
+    });
+    setBusy(false);
+    return answer;
   };
 
   const detail = load.status === "ready" ? load.detail : null;
@@ -154,25 +160,19 @@ export function OrderScreen({ id }: { id: string }) {
     return <ActivityIndicator color={theme.textMuted} style={{ marginTop: SPACE.xxxl }} />;
   }
   if (load.status !== "ready" || !token) {
-    return (
-      <View style={[s.card, s.padded]}>
-        <Text style={[TYPE.body, { color: theme.text }]}>
-          {load.status === "missing"
-            ? t({ th: "ไม่พบออเดอร์", en: "Order not found" })
-            : t({ th: "โหลดออเดอร์ไม่สำเร็จ", en: "Could not load the order" })}
-        </Text>
-        {load.status === "failed" && (
-          <Text style={[TYPE.subhead, { color: theme.textMuted }]}>{load.message}</Text>
-        )}
-      </View>
-    );
+    return <LoadState load={load} onRetry={reload} />;
   }
 
   const d = load.detail;
   const sectionProps = {
     detail: d,
     token,
+    onRefused: (why: string) => {
+      setProblem(why);
+      reload();
+    },
     onSaved: (toast: ChromeToast) => {
+      setProblem(null);
       showToast(toast);
       reload();
     },
@@ -195,13 +195,28 @@ export function OrderScreen({ id }: { id: string }) {
           <Text style={[TYPE.subhead, { color: theme.danger }]}>{problem}</Text>
         </View>
       )}
+      {load.stale && (
+        <View style={[s.card, s.padded, { marginTop: SPACE.l }]} accessibilityRole="alert">
+          <Text style={[TYPE.subhead, { color: theme.text }]}>
+            {t({
+              th: "โหลดข้อมูลล่าสุดไม่ได้ · หน้านี้ยังเป็นข้อมูลเดิม",
+              en: "Could not load the latest · this page shows the order as it was",
+            })}
+          </Text>
+          <Pressable onPress={reload} accessibilityRole="button">
+            <Text style={[TYPE.body, { color: theme.primary }]}>
+              {t({ th: "ลองอีกครั้ง", en: "Try again" })}
+            </Text>
+          </Pressable>
+        </View>
+      )}
       {job === "pay" && <PayJob ctx={ctx} />}
       {job === "cod" && <CodJob ctx={ctx} />}
       {job === "ship" && <ShipJob ctx={ctx} />}
       {job === "refund" && <RefundJob ctx={ctx} />}
       {job === "claim" && <ClaimJob ctx={ctx} />}
       {job == null && <CancelledCard detail={d} />}
-      <ClaimSummary detail={d} onCopy={copyTracking} />
+      <ClaimSummary detail={d} onCopy={(text) => void copyTracking(text)} />
     </>
   );
 
@@ -317,6 +332,7 @@ function Sections(props: {
   detail: OrderDetail;
   token: string;
   onSaved: (toast: ChromeToast) => void;
+  onRefused: (why: string) => void;
   /** A message only, nothing saved (the cancel button on an order with a slip to check). */
   onToast: (toast: ChromeToast) => void;
   onOpen: (page: SubPage) => void;
@@ -639,6 +655,7 @@ function Sections(props: {
             setCancelling(false);
             props.onSaved(toast);
           }}
+          onRefused={props.onRefused}
         />
       )}
 

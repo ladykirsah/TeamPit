@@ -23,6 +23,7 @@ import {
   type PriceLookup,
 } from "@/lib/affiliatePage";
 import { API_BASE } from "@/lib/config";
+import { saveTrouble } from "@/lib/saveTrouble";
 import { imageProblem } from "@/lib/productsApi";
 import { useAuth } from "../AppProviders";
 import { photoPreview, pickPhoto } from "../products/pickPhoto";
@@ -172,11 +173,7 @@ export function useAffiliateForm(id: string | null) {
       );
       leave();
     } catch (e) {
-      const why = e instanceof Error ? e.message : "";
-      showToast(
-        { th: "บันทึกไม่สำเร็จ", en: "Not saved" },
-        { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-      );
+      showToast({ th: "บันทึกไม่สำเร็จ", en: "Not saved" }, saveTrouble(e));
     } finally {
       setBusy(false);
     }

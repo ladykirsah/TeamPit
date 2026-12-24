@@ -1,3 +1,4 @@
+import { retryRead } from "@l-shopee/core";
 import { getRepairJob, type JobActor, type JobResult } from "./repairJobs";
 
 /**
@@ -98,7 +99,8 @@ export async function getJobPhoto(
 ): Promise<{ body: ArrayBuffer; contentType: string } | null> {
   const row = await photoRow(db, jobId, photoId);
   if (!row) return null;
-  const object = await bucket.get(row.r2Key);
+  // The bucket now and then fails once and asks to be tried again (see retryRead).
+  const object = await retryRead(() => bucket.get(row.r2Key));
   if (!object) return null;
   return { body: await object.arrayBuffer(), contentType: row.contentType };
 }

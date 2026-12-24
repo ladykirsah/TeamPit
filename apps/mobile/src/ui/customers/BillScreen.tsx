@@ -5,7 +5,7 @@ import { reprintBill } from "@/lib/billReprint";
 import { carPath, lineSub, longDate, payWord } from "@/lib/customerPage";
 import { formatBaht } from "@/lib/money";
 import { useLang, useTheme } from "../AppProviders";
-import { Group, Row, SectionTitle } from "../orders/parts";
+import { Group, Row, SectionTitle, SmallButton } from "../orders/parts";
 import { BillDoc } from "../pos/BillDoc";
 import { usePos } from "../pos/PosSessionProvider";
 import { shareDoc } from "../pos/saveDoc";
@@ -52,7 +52,20 @@ export function BillScreen() {
   );
 
   if (!sale) {
-    return page.detail || page.failed ? (
+    if (page.failed && !page.detail) {
+      return (
+        <View style={styles.retry}>
+          <Text style={[TYPE.subhead, { flex: 1, color: theme.text }]}>
+            {t({ th: "โหลดบิลนี้ไม่ได้", en: "This bill did not load" })}
+          </Text>
+          <SmallButton
+            label={t({ th: "ลองอีกครั้ง", en: "Try again" })}
+            onPress={() => void page.load()}
+          />
+        </View>
+      );
+    }
+    return page.detail ? (
       <Text style={[TYPE.subhead, styles.gone, { color: theme.textMuted }]}>
         {t({ th: "ไม่พบบิลนี้", en: "This bill was not found" })}
       </Text>
@@ -131,6 +144,7 @@ export function BillScreen() {
 }
 
 const styles = StyleSheet.create({
+  retry: { flexDirection: "row", alignItems: "center", gap: SPACE.s, marginTop: SPACE.l },
   title: { marginTop: SPACE.s, marginHorizontal: 2 },
   sub: { marginHorizontal: 2 },
   gone: { marginTop: SPACE.xxl, textAlign: "center" },

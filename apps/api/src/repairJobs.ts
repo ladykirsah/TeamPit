@@ -585,10 +585,16 @@ async function done(db: D1Database, jobId: string): Promise<JobResult> {
   return job ? { ok: true, job } : fail(404, "not_found");
 }
 
-async function staffProblem(db: D1Database, ids: unknown): Promise<string | null> {
+/** `onJob` stay even when switched off since: only somebody newly picked has to be active. */
+async function staffProblem(
+  db: D1Database,
+  ids: unknown,
+  onJob: readonly string[] = [],
+): Promise<string | null> {
   if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string")) return "no_such_staff";
   if (new Set(ids).size > MAX_MECHANICS) return "too_many_mechanics";
   for (const id of new Set(ids as string[])) {
+    if (onJob.includes(id)) continue;
     const row = await db
       .prepare("SELECT id FROM users WHERE id = ? AND status = 'active'")
       .bind(id)
@@ -986,7 +992,15 @@ export async function setJobMechanics(
   const job = await readJob(db, jobId);
   if (!job) return fail(404, "not_found");
   if (isClosedJob(job.status)) return fail(409, "closed");
-  const staff = await staffProblem(db, userIds);
+  const { results } = await db
+    .prepare("SELECT user_id AS userId FROM repair_job_mechanics WHERE job_id = ?")
+    .bind(jobId)
+    .all<{ userId: string }>();
+  const staff = await staffProblem(
+    db,
+    userIds,
+    results.map((m) => m.userId),
+  );
   if (staff) return fail(400, staff);
   await db.batch([
     ...mechanicStmts(db, jobId, userIds as string[]),
@@ -1369,6 +1383,15 @@ export function runRepairJobAction(
   }
 }
 
+/** An id out of the address; null when it can't be read ("%E0"), which names no job. */
+function readId(part: string): string | null {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Read a job route into its action; null when the path isn't a job write. `body` is the parsed
  * JSON (an object), or null for a DELETE.
@@ -1384,8 +1407,9 @@ export function repairJobActionFor(
     /^\/repair-jobs\/([^/]+)(?:\/(status|lines|mechanics|cancel|pay|warranty)(?:\/([^/]+))?)?$/,
   );
   if (!m) return null;
-  const jobId = decodeURIComponent(m[1]!);
-  const lineId = m[3] ? decodeURIComponent(m[3]) : null;
+  const jobId = readId(m[1]!);
+  const lineId = m[3] ? readId(m[3]) : null;
+  if (jobId === null || (m[3] && lineId === null)) return null;
   const what = m[2];
   if (what === "status" && method === "POST" && !lineId) return { kind: "move", jobId, to: b.to };
   if (what === "lines" && method === "POST" && !lineId) return { kind: "addLine", jobId, input: b };

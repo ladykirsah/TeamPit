@@ -1,6 +1,14 @@
+import { daysInMonth } from "@l-shopee/core";
+import type { Phrase } from "@l-shopee/shared/lang";
 import { failure, sendJson, session } from "./scanApi";
 import type { FetchFn } from "./signIn";
-import type { PayRow, PaymentMonth, SlipRef, StaffPerson } from "./staffPage";
+import {
+  knownWords,
+  type PayRow,
+  type PaymentMonth,
+  type SlipRef,
+  type StaffPerson,
+} from "./staffPage";
 
 /**
  * พนักงาน's calls — the staff endpoints the web back office's staff pages use, plus the add form,
@@ -8,18 +16,45 @@ import type { PayRow, PaymentMonth, SlipRef, StaffPerson } from "./staffPage";
  * server.
  */
 
-/** A box the server refused, with the box it belongs under (the add and edit forms). */
-export class StaffRefusal extends Error {
+/** An answer that wasn't a yes, with its status: 404 is a person who is gone, 409 a clash. */
+export class StaffError extends Error {
   constructor(
-    readonly code: string,
-    readonly field: string | null,
+    readonly status: number,
     message: string,
   ) {
     super(message);
   }
 }
 
-/** The server's `{ error, field, message }` as a StaffRefusal; its plain `{ error }` as an Error. */
+/** A box the server refused, with the box it belongs under (the add and edit forms). */
+export class StaffRefusal extends StaffError {
+  constructor(
+    status: number,
+    readonly code: string,
+    readonly field: string | null,
+    message: string,
+  ) {
+    super(status, message);
+  }
+}
+
+/** Somebody else paid this month first (another phone, or a tap whose answer was lost). */
+export const isAlreadyPaid = (e: unknown): boolean =>
+  e instanceof StaffError && e.status === 409 && e.message === "that month has already been paid";
+
+/** What a sheet says when its save failed: the server's reason, or that it wasn't saved. */
+export function failedWords(e: unknown): Phrase {
+  const known =
+    e instanceof StaffRefusal
+      ? knownWords(e.code)
+      : e instanceof StaffError
+        ? knownWords(e.message)
+        : null;
+  if (known) return known;
+  return { th: "บันทึกไม่สำเร็จ ลองอีกครั้ง", en: "Not saved. Try again" };
+}
+
+/** The server's `{ error, field, message }` as a StaffRefusal; its plain `{ error }` as a StaffError. */
 async function refused(res: Response, what: string): Promise<Error> {
   const body = (await res
     .clone()
@@ -27,9 +62,9 @@ async function refused(res: Response, what: string): Promise<Error> {
     .catch(() => ({}))) as { error?: unknown; field?: unknown; message?: unknown };
   if (typeof body.error === "string" && typeof body.message === "string") {
     const field = typeof body.field === "string" ? body.field : null;
-    return new StaffRefusal(body.error, field, body.message);
+    return new StaffRefusal(res.status, body.error, field, body.message);
   }
-  return failure(res, what);
+  return new StaffError(res.status, (await failure(res, what)).message);
 }
 
 const yes = (v: unknown) => v === true || v === 1;
@@ -38,7 +73,7 @@ const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
 
 async function readJson<T>(fetchFn: FetchFn, url: string, token: string, what: string) {
   const res = await fetchFn(url, { headers: session(token) });
-  if (!res.ok) throw await failure(res, what);
+  if (!res.ok) throw await refused(res, what);
   return (await res.json()) as T;
 }
 
@@ -358,6 +393,7 @@ export async function fetchPayments(
     advanceSatang: num(r.advanceSatang) ?? 0,
     dueSatang: num(r.dueSatang) ?? 0,
     owedSatang: num(r.owedSatang) ?? 0,
+    daysInMonth: num(r.daysInMonth) ?? daysInMonth(String(r.period)),
     paidAt: num(r.paidAt),
     method: text(r.method),
     hasSlip: yes(r.hasSlip),
@@ -392,6 +428,8 @@ export async function uploadAdvanceSlip(
 }
 
 export interface NewAdvance {
+  /** One per opened form: a second tap after a lost answer is the same advance, not another. */
+  id: string;
   period: string;
   givenOn: string;
   amountSatang: number;
@@ -489,23 +527,23 @@ export interface ActivityRow {
   name: string;
 }
 
-/** ประวัติ: everyone's or one person's, for a month. */
+/** ประวัติ: everyone's or one person's, for a month; `more` when older lines were left out. */
 export async function fetchActivity(
   fetchFn: FetchFn,
   base: string,
   token: string,
   q: { person: string | null; month: string },
-): Promise<ActivityRow[]> {
+): Promise<{ rows: ActivityRow[]; more: boolean }> {
   const query = new URLSearchParams();
   if (q.person) query.set("person", q.person);
   query.set("month", q.month);
-  const body = await readJson<{ activity?: Raw[] }>(
+  const body = await readJson<{ activity?: Raw[]; more?: unknown }>(
     fetchFn,
     `${base}/staff/activity?${query}`,
     token,
     "History failed to load",
   );
-  return (body.activity ?? []).map((r) => ({
+  const rows = (body.activity ?? []).map((r) => ({
     id: String(r.id),
     kind: String(r.kind ?? ""),
     detail: text(r.detail),
@@ -513,4 +551,5 @@ export async function fetchActivity(
     userId: String(r.userId ?? ""),
     name: text(r.nameTh) ?? String(r.name ?? ""),
   }));
+  return { rows, more: yes(body.more) };
 }

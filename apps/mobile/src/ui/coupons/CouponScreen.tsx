@@ -1,7 +1,9 @@
+import type { Phrase } from "@l-shopee/shared/lang";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { API_BASE } from "@/lib/config";
+import { saveTrouble } from "@/lib/saveTrouble";
 import { copyText } from "@/lib/copyText";
 import {
   COPIED_TOAST,
@@ -136,12 +138,7 @@ export function CouponScreen() {
       token={list.token}
       onClose={() => setDeleting(false)}
       onUsed={() => list.showToast(USED_TOAST.title, USED_TOAST.detail)}
-      onFailed={(why) =>
-        list.showToast(
-          { th: "ลบไม่สำเร็จ", en: "Not deleted" },
-          { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-        )
-      }
+      onFailed={(why) => list.showToast({ th: "ลบไม่สำเร็จ", en: "Not deleted" }, why)}
     />
   );
 
@@ -259,7 +256,7 @@ function DeleteSheet(props: {
   token: string;
   onClose: () => void;
   onUsed: () => void;
-  onFailed: (why: string) => void;
+  onFailed: (why: Phrase) => void;
 }) {
   const { t } = useLang();
   const [busy, setBusy] = useState(false);
@@ -275,7 +272,7 @@ function DeleteSheet(props: {
       router.canGoBack() ? router.back() : router.replace(BASE as never);
     } catch (e) {
       props.onClose();
-      props.onFailed(e instanceof Error ? e.message : "");
+      props.onFailed(saveTrouble(e));
     } finally {
       setBusy(false);
     }

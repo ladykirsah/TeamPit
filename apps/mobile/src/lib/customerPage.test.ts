@@ -165,9 +165,28 @@ describe("visitCards", () => {
         number: "DAS202608-12003",
         billId: "b1",
         items: ["ล้างแอร์ทั้งระบบ", "น้ำยาแอร์ R134a"],
+        refunded: false,
       },
-      { key: "h1", at: day(2025, 3, 31), number: null, billId: null, items: ["ตู้แอร์ · DENSO"] },
+      {
+        key: "h1",
+        at: day(2025, 3, 31),
+        number: null,
+        billId: null,
+        items: ["ตู้แอร์ · DENSO"],
+        refunded: false,
+      },
     ]);
+  });
+  it("given a refunded bill > then its card is marked, and no other", () => {
+    const bill = (id: string, saleStatus?: string) => ({
+      id,
+      saleNumber: id,
+      createdAt: 1,
+      lines: [],
+      ...(saleStatus ? { saleStatus } : {}),
+    });
+    const cards = visitCards([bill("a", "refunded"), bill("b", "completed"), bill("c")], []);
+    expect(cards.map((c) => c.refunded)).toEqual([true, false, false]);
   });
 });
 

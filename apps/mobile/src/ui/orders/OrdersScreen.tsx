@@ -15,8 +15,9 @@ import {
   searchOrders,
   shortDate,
   tabCounts,
-  tabFromParam,
+  viewFromParams,
   viewOrders,
+  viewParams,
   type OrderListRow,
   type OrderView,
 } from "@/lib/orderList";
@@ -49,12 +50,15 @@ export function OrdersScreen() {
   const { theme } = useTheme();
   const { t } = useLang();
   const [load, setLoad] = useState<Load>({ status: "loading" });
-  // A หน้าหลัก tile opens the list on its tab (?tab=pending); the tab stays in the address.
-  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
-  const [view, setView] = useState<OrderView>(() => ({
-    ...DEFAULT_VIEW,
-    tab: tabFromParam(tabParam),
-  }));
+  // The tab and the filters stay in the address, so ‹ back from an order finds the list as it was;
+  // a หน้าหลัก tile opens it on its tab alone (?tab=pending).
+  const params = useLocalSearchParams<Record<keyof ReturnType<typeof viewParams>, string>>();
+  const [view, setView] = useState<OrderView>(() => viewFromParams(params));
+  const pick = (next: Partial<OrderView>) => {
+    const to = { ...view, ...next };
+    setView(to);
+    router.setParams(viewParams(to));
+  };
   const [rangeOpen, setRangeOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
@@ -164,14 +168,7 @@ export function OrdersScreen() {
         {t({ th: `ออเดอร์ AirPlus ทั้งหมด ${total} รายการ`, en: `${total} AirPlus orders in all` })}
       </Text>
 
-      <StatusTabs
-        value={view.tab}
-        counts={counts}
-        onPick={(tab) => {
-          setView((v) => ({ ...v, tab }));
-          router.setParams({ tab });
-        }}
-      />
+      <StatusTabs value={view.tab} counts={counts} onPick={(tab) => pick({ tab })} />
 
       <View style={s.menus}>
         <MenuButton
@@ -180,9 +177,7 @@ export function OrdersScreen() {
           on={view.date !== "all"}
           options={DATE_PRESETS}
           value={view.date}
-          onPick={(date) =>
-            date === "custom" ? setRangeOpen(true) : setView((v) => ({ ...v, date, custom: null }))
-          }
+          onPick={(date) => (date === "custom" ? setRangeOpen(true) : pick({ date, custom: null }))}
         />
         <MenuButton
           name={t({ th: "การชำระเงิน", en: "Payment" })}
@@ -190,7 +185,7 @@ export function OrdersScreen() {
           on={view.pay !== "all"}
           options={PAY_FILTERS}
           value={view.pay}
-          onPick={(pay) => setView((v) => ({ ...v, pay }))}
+          onPick={(pay) => pick({ pay })}
         />
         <MenuButton
           name={t({ th: "เรียงตาม", en: "Sort by" })}
@@ -198,7 +193,7 @@ export function OrdersScreen() {
           on={false}
           options={SORTS}
           value={view.sort}
-          onPick={(sort) => setView((v) => ({ ...v, sort }))}
+          onPick={(sort) => pick({ sort })}
         />
       </View>
 
@@ -214,10 +209,7 @@ export function OrdersScreen() {
             narrowed && total > 0
               ? {
                   label: { th: "ดูออเดอร์ทั้งหมด", en: "Show all orders" },
-                  onPress: () => {
-                    setView((v) => ({ ...DEFAULT_VIEW, sort: v.sort }));
-                    router.setParams({ tab: "all" });
-                  },
+                  onPress: () => pick({ ...DEFAULT_VIEW, sort: view.sort }),
                 }
               : null
           }
@@ -251,7 +243,7 @@ export function OrdersScreen() {
           range={view.custom}
           now={now}
           onApply={(custom) => {
-            setView((v) => ({ ...v, date: "custom", custom }));
+            pick({ date: "custom", custom });
             setRangeOpen(false);
           }}
           onClose={() => setRangeOpen(false)}

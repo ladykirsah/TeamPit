@@ -16,16 +16,18 @@ export const PREF = {
   posReceiver: "teampit_pos_receiver",
   posLastBill: "teampit_pos_last_bill",
   posLastQuote: "teampit_pos_last_quote",
+  /** The bill being made; one per staff member (workingBillKey). */
+  posWorking: "teampit_pos_working",
   lastSaleNumber: "teampit_last_sale_number",
 } as const;
 
 const OLD_PREFIX = "kira_";
 const NEW_PREFIX = "teampit_";
 
-/** [old name, new name] for every saved value. */
-export const PREF_RENAMES: ReadonlyArray<readonly [string, string]> = Object.values(PREF).map(
-  (next) => [OLD_PREFIX + next.slice(NEW_PREFIX.length), next] as const,
-);
+/** [old name, new name] for every value that had an old name (the bill being made never did). */
+export const PREF_RENAMES: ReadonlyArray<readonly [string, string]> = Object.values(PREF)
+  .filter((name) => name !== PREF.posWorking)
+  .map((next) => [OLD_PREFIX + next.slice(NEW_PREFIX.length), next] as const);
 
 export interface PrefStore {
   get(key: string): Promise<string | null>;

@@ -5,6 +5,8 @@ import {
   FLASH_TH_RATE_CARD,
   FLASH_TH_REMOTE_POSTCODES,
   isRemotePostcode,
+  normalizeOrderStatus,
+  normalizePaymentStatus,
   parsePaymentMethods,
   quoteShippingSatang,
   resolveEffectivePrice,
@@ -16,13 +18,16 @@ import {
   IDEMPOTENCY_REF_PATTERN,
   couponReasonThai,
   type CheckoutAddress,
+  type CheckoutFailure,
   type CheckoutPaymentMethod,
   type CheckoutSuccess,
 } from "@/lib/checkoutApi";
-import { findOwnAddress, hasOwnAddress } from "@/lib/addressBook";
+import { findOwnAddress, findSameAddress, hasOwnAddress } from "@/lib/addressBook";
 import { airplusBankAccount, readBankAccount, type BankAccount } from "@/lib/bankAccount";
-import { couponLinesOf } from "@/lib/couponCart";
+import type { CancelLedger } from "@/lib/codCancel";
+import { CART_LINES_ERROR, MAX_CART_LINES, couponLinesOf } from "@/lib/couponCart";
 import { flashShortError, unavailableError } from "@/lib/checkoutPhone";
+import { baht } from "@/lib/format";
 import { getCheckoutPricing, getCouponWithUsage, getDb, getEnv } from "@/lib/db";
 
 /**
@@ -47,6 +52,8 @@ interface ParsedCheckout {
   address: CheckoutAddress | null;
   paymentMethod: CheckoutPaymentMethod;
   couponCode: string | null;
+  /** the total on the button the customer pressed; null from a page opened before it was sent */
+  expectedTotalSatang: number | null;
   /** deduped by variantId (qty summed) so per-variant stock/cap checks can't be split-bypassed.
    *  expectedPriceSatang = the price the customer saw (used only to refuse a silent overcharge). */
   lines: { variantId: string; qty: number; expectedPriceSatang?: number }[];
@@ -95,8 +102,8 @@ function parseBody(raw: unknown): ParsedCheckout | string {
     return "กรุณาเลือกวิธีชำระเงิน";
 
   const rawLines = b.lines;
-  if (!Array.isArray(rawLines) || rawLines.length < 1 || rawLines.length > 20)
-    return "รายการสินค้าต้องมี 1-20 รายการ";
+  if (!Array.isArray(rawLines) || rawLines.length < 1 || rawLines.length > MAX_CART_LINES)
+    return CART_LINES_ERROR;
   const qtyByVariant = new Map<string, number>();
   const expectedByVariant = new Map<string, number>();
   for (const entry of rawLines) {
@@ -116,23 +123,56 @@ function parseBody(raw: unknown): ParsedCheckout | string {
   }));
   if (lines.some((l) => l.qty > 99)) return "จำนวนสินค้าไม่ถูกต้อง (1-99 ชิ้นต่อรายการ)";
 
-  return { idempotencyRef: ref, name, addressId, address, paymentMethod, couponCode, lines };
+  const total = b.expectedTotalSatang;
+  const expectedTotalSatang = typeof total === "number" && Number.isFinite(total) ? total : null;
+
+  return {
+    idempotencyRef: ref,
+    name,
+    addressId,
+    address,
+    paymentMethod,
+    couponCode,
+    expectedTotalSatang,
+    lines,
+  };
 }
 
-/** The success payload for an order that already exists (idempotent replay — no re-insert). */
-async function replayPayload(
-  db: D1Database,
-  ref: string,
-  paymentMethod: CheckoutPaymentMethod,
-  order: {
-    id: string;
-    grand: number;
-    discount: number | null;
-    shipping: number | null;
-    createdAt: number | null;
-  },
-): Promise<CheckoutSuccess> {
-  const [payment, count, redemption] = await Promise.all([
+/** An answer the page acts on: never a plain "try again". */
+function refuse(body: CheckoutFailure): Response {
+  return Response.json(body, { status: 409 });
+}
+
+interface PlacedOrder {
+  id: string;
+  grand: number;
+  discount: number | null;
+  shipping: number | null;
+  createdAt: number | null;
+  orderStatus: string | null;
+  paymentStatus: string | null;
+  addressId: string | null;
+}
+
+/**
+ * The same order number sent again: a retry after a lost answer. The SAME order gets the first
+ * one's answer, read from what was saved. A changed cart, address, coupon or way to pay is not that
+ * order, so it is never answered with a success (bug hunt, 24 Dec 2026).
+ */
+async function replay(db: D1Database, body: ParsedCheckout, order: PlacedOrder): Promise<Response> {
+  const ref = body.idempotencyRef;
+  // A page opened before 24 Dec 2026 sends no total and keeps one order number until it is reloaded.
+  const again =
+    body.expectedTotalSatang == null
+      ? "กรุณาโหลดหน้านี้ใหม่แล้วสั่งอีกครั้ง"
+      : "กดสั่งซื้ออีกครั้ง";
+  if (["cancelled", "expired"].includes(normalizeOrderStatus(order.orderStatus) ?? ""))
+    return refuse({
+      error: `คำสั่งซื้อ ${ref} ถูกยกเลิกแล้ว ${again}`,
+      reason: "order_closed",
+    });
+
+  const [payment, stored, redemption, address] = await Promise.all([
     db
       .prepare(
         `SELECT promptpay_id AS promptpayId, bank_account AS bankAccount
@@ -142,11 +182,11 @@ async function replayPayload(
       .first<{ promptpayId: string; bankAccount: string | null }>(),
     db
       .prepare(
-        `SELECT COALESCE(SUM(quantity), 0) AS n FROM sales_order_lines WHERE sales_order_id = ?`,
+        `SELECT product_variant_id AS variantId, quantity AS qty
+         FROM sales_order_lines WHERE sales_order_id = ?`,
       )
       .bind(order.id)
-      .first<{ n: number }>(),
-    // The recorded coupon (if any) — read from the redemption row, not the replayed body.
+      .all<{ variantId: string; qty: number }>(),
     db
       .prepare(
         `SELECT c.code AS code FROM coupon_redemptions r
@@ -154,56 +194,142 @@ async function replayPayload(
       )
       .bind(order.id)
       .first<{ code: string }>(),
+    db
+      .prepare(
+        `SELECT recipient_name AS recipientName, phone, address_line1 AS addressLine1, subdistrict,
+                district, province, postal_code AS postalCode
+         FROM addresses WHERE id = ?`,
+      )
+      .bind(order.addressId)
+      .first<CheckoutAddress>(),
   ]);
-  return {
+  const lines = stored.results ?? [];
+  const bankAccount = readBankAccount(payment?.bankAccount ?? null);
+  let paymentMethod: CheckoutPaymentMethod = !payment
+    ? "cod"
+    : bankAccount
+      ? "transfer"
+      : "promptpay";
+  // A bank transfer ordered while the shop had no account saved is kept without one.
+  if (paymentMethod === "promptpay" && body.paymentMethod === "transfer") {
+    const { KV } = await getEnv();
+    if (!(await airplusBankAccount(KV))) paymentMethod = "transfer";
+  }
+
+  const typed = body.address;
+  const sameAddress = typed
+    ? address != null &&
+      (Object.keys(typed) as (keyof CheckoutAddress)[]).every((k) => typed[k] === address[k])
+    : body.addressId === order.addressId;
+  const sameLines =
+    lines.length === body.lines.length &&
+    body.lines.every((l) => lines.some((o) => o.variantId === l.variantId && o.qty === l.qty));
+  const sameCoupon =
+    (body.couponCode ?? "").toUpperCase() === (redemption?.code ?? "").toUpperCase();
+  if (!sameLines || !sameAddress || !sameCoupon || paymentMethod !== body.paymentMethod)
+    return refuse({
+      error: `มีคำสั่งซื้อ ${ref} อยู่แล้ว ถ้าต้องการสั่งเพิ่ม ${again}`,
+      reason: "order_exists",
+      orderRef: ref,
+    });
+
+  // The first try may have stopped before the stock was taken. The keeper skips an order it has
+  // already done. One the shop is working on, or that is paid, is never cancelled from here.
+  const untouched =
+    normalizeOrderStatus(order.orderStatus) === "new" &&
+    ["pending", "cod"].includes(normalizePaymentStatus(order.paymentStatus) ?? "");
+  const short = await takeStock(db, order.id, lines, untouched);
+  if (short) return refuse({ error: short, reason: "order_closed" });
+
+  const payload: CheckoutSuccess = {
     ref,
     orderId: order.id,
     paymentMethod,
     amountSatang: order.grand,
     shippingSatang: order.shipping ?? 0,
     promptpayId: payment?.promptpayId ? payment.promptpayId : null,
-    bankAccount: readBankAccount(payment?.bankAccount ?? null),
-    itemCount: count?.n ?? 0,
+    bankAccount,
+    itemCount: lines.reduce((sum, l) => sum + l.qty, 0),
     createdAt: order.createdAt ?? Date.now(),
     discountSatang: order.discount ?? 0,
     ...(redemption ? { couponCode: redemption.code } : {}),
   };
+  return Response.json(payload);
 }
 
 /**
- * Deduct the order's stock through apps/api's StockLedger DO. Idempotent on the order id, so
- * calling it again on an idempotent checkout replay is a no-op. FAIL-OPEN by design: the
- * customer's order is already placed and unpaid — a ledger blip must not destroy it. The
- * pre-checkout on-hand check already gated overselling; any race-window conflict is logged
- * loudly for the owner to resolve (same reality as a marketplace oversell).
+ * Take the order's stock through apps/api's StockLedger DO (idempotent on the order id). When
+ * someone else took the last piece first, the order just made is cancelled through the shop's own
+ * cancel, so stock, flash pieces and coupon come back, and the customer is told what ran short
+ * (bug hunt, 24 Dec 2026: they used to be told the order went through). FAIL-OPEN by design: when
+ * the ledger can't be reached, or won't cancel, the order stands and the owner's log says so.
  * In local `next dev` the cross-Worker binding is unresolvable → logged and skipped.
  */
-async function deductStockBestEffort(
+async function takeStock(
+  db: D1Database,
   orderId: string,
   lines: { variantId: string; qty: number }[],
-): Promise<void> {
+  cancelIfShort: boolean,
+): Promise<string | null> {
   try {
     const { STOCK_LEDGER } = await getEnv();
     if (!STOCK_LEDGER) {
       console.warn(`[checkout] stock deduction skipped — no STOCK_LEDGER binding (local dev?)`);
-      return;
+      return null;
     }
-    const stub = STOCK_LEDGER.get(STOCK_LEDGER.idFromName("default")) as unknown as {
+    const stub = STOCK_LEDGER.get(STOCK_LEDGER.idFromName("default")) as unknown as CancelLedger & {
       applyOnlineSale(
         orderId: string,
         lines: { productVariantId: string; quantity: number }[],
-      ): Promise<{ applied: boolean; duplicate: boolean; conflicts: unknown[] }>;
+      ): Promise<{
+        applied: boolean;
+        duplicate: boolean;
+        conflicts: { productVariantId: string; available: number }[];
+      }>;
     };
     const result = await stub.applyOnlineSale(
       orderId,
       lines.map((l) => ({ productVariantId: l.variantId, quantity: l.qty })),
     );
-    if (result.conflicts.length > 0) {
-      console.error(`[checkout] STOCK CONFLICT on order ${orderId}:`, result.conflicts);
+    const short = result.conflicts[0];
+    if (!short) return null;
+    console.error(`[checkout] STOCK CONFLICT on order ${orderId}:`, result.conflicts);
+    if (!cancelIfShort) return null;
+    const cancelled = await stub.cancelOrder(
+      orderId,
+      { reason: "out_of_stock", note: "สินค้าหมดก่อนตัดสต็อก" },
+      null,
+    );
+    if (!cancelled.ok) {
+      console.error(`[checkout] short order ${orderId} NOT cancelled:`, cancelled.reason);
+      return closedMeanwhile(db, orderId);
     }
+    // Cancelled now, so a failed name lookup must not turn this into a success.
+    const product = await db
+      .prepare(
+        `SELECT p.name AS name FROM product_variants v
+         JOIN products p ON p.id = v.product_id WHERE v.id = ?`,
+      )
+      .bind(short.productVariantId)
+      .first<{ name: string }>()
+      .catch(() => null);
+    return `สินค้าไม่พอ: ${product?.name ?? "สินค้า"} (เหลือ ${Math.max(0, short.available)} ชิ้น)`;
   } catch (err) {
     console.error(`[checkout] stock deduction failed for order ${orderId}`, err);
+    return closedMeanwhile(db, orderId);
   }
+}
+
+/** A cancel whose answer was lost, or a second try's: a closed order is never told as a success. */
+async function closedMeanwhile(db: D1Database, orderId: string): Promise<string | null> {
+  const row = await db
+    .prepare("SELECT order_status AS status FROM sales_orders WHERE id = ?")
+    .bind(orderId)
+    .first<{ status: string | null }>()
+    .catch(() => null);
+  return ["cancelled", "expired"].includes(normalizeOrderStatus(row?.status ?? null) ?? "")
+    ? "สินค้าไม่พอ คำสั่งซื้อนี้ถูกยกเลิกแล้ว"
+    : null;
 }
 
 /** Undo campaign sold_count increments after a mid-flight failure (best effort, logged loudly). */
@@ -254,31 +380,15 @@ export async function POST(req: Request): Promise<Response> {
     const existing = await db
       .prepare(
         `SELECT id, grand_total_satang AS grand, discount_total_satang AS discount,
-                shipping_fee_satang AS shipping, order_created_at AS createdAt
+                shipping_fee_satang AS shipping, order_created_at AS createdAt,
+                order_status AS orderStatus, payment_status AS paymentStatus,
+                shipping_address_id AS addressId
          FROM sales_orders
          WHERE channel = 'airplus' AND external_order_id = ? AND storefront_customer_id = ?`,
       )
       .bind(ref, customer.id)
-      .first<{
-        id: string;
-        grand: number;
-        discount: number | null;
-        shipping: number | null;
-        createdAt: number | null;
-      }>();
-    if (existing) {
-      // Replay-safe deduction: use the order's STORED lines (not the request body, which a
-      // tampered replay could alter) — the DO no-ops if this order's ledger rows already exist.
-      const stored = await db
-        .prepare(
-          `SELECT product_variant_id AS variantId, quantity AS qty
-           FROM sales_order_lines WHERE sales_order_id = ?`,
-        )
-        .bind(existing.id)
-        .all<{ variantId: string; qty: number }>();
-      await deductStockBestEffort(existing.id, stored.results ?? []);
-      return Response.json(await replayPayload(db, ref, body.paymentMethod, existing));
-    }
+      .first<PlacedOrder>();
+    if (existing) return await replay(db, body, existing);
 
     const now = Date.now();
 
@@ -313,8 +423,10 @@ export async function POST(req: Request): Promise<Response> {
       const a = body.address;
       if (!a)
         return Response.json({ error: "กรุณากรอกที่อยู่จัดส่งให้ครบทุกช่อง" }, { status: 400 });
-      const hasAny = await hasOwnAddress(db, customer.id);
-      shippingAddressId = crypto.randomUUID();
+      // Typed again after a refused try: the one already in the address book, not a second copy.
+      const same = await findSameAddress(db, customer.id, a);
+      const hasAny = same !== null || (await hasOwnAddress(db, customer.id));
+      shippingAddressId = same ?? crypto.randomUUID();
       shippingPostcode = a.postalCode;
       addressInsert = db
         .prepare(
@@ -335,6 +447,7 @@ export async function POST(req: Request): Promise<Response> {
           hasAny ? 0 : 1, // first address becomes the default
           now,
         );
+      if (same) addressInsert = null;
     }
 
     // 5) Re-price EVERY line server-side, campaign-aware (never trust the client).
@@ -482,6 +595,18 @@ export async function POST(req: Request): Promise<Response> {
     const profit =
       priced.reduce((sum, p) => sum + (p.priceSatang - p.costSatang) * p.qty, 0) - discount;
 
+    // 6c) Never more than the total on the button (bug hunt, 24 Dec 2026): a shipping fee the page
+    //     could not show, or a coupon worth less by now, is shown first. Nothing is saved yet.
+    if (body.expectedTotalSatang != null && grand > body.expectedTotalSatang)
+      return refuse({
+        error: `ยอดรวมเปลี่ยนเป็น ${baht(grand)} กรุณาตรวจสอบแล้วยืนยันอีกครั้ง`,
+        reason: "total_changed",
+        subtotalSatang: subtotal,
+        discountSatang: discount,
+        shippingSatang: shipping,
+        isRemote,
+      });
+
     // 7) Default PromptPay target from shop settings (same KV the POS/admin uses).
     let promptpayId: string | null = null;
     // Plan 8.7: a โอนเข้าบัญชีร้าน order is told which account to pay into, and keeps it.
@@ -506,7 +631,11 @@ export async function POST(req: Request): Promise<Response> {
            WHERE id = ? AND (stock_cap IS NULL OR sold_count + ? <= stock_cap)`,
         )
         .bind(p.qty, p.campaignPriceId, p.qty)
-        .run();
+        .run()
+        .catch(async (err: unknown) => {
+          await compensateCampaignIncrements(db, incremented);
+          throw err;
+        });
       if (!res.meta.changes) {
         await compensateCampaignIncrements(db, incremented);
         return Response.json(
@@ -517,42 +646,9 @@ export async function POST(req: Request): Promise<Response> {
       incremented.push({ id: p.campaignPriceId, qty: p.qty });
     }
 
-    // 8b) Coupon redemption — a guarded insert that can't exceed maxUses / maxUsesPerCustomer even
-    //     under concurrent checkouts: the WHERE re-counts inside the single write and D1 serializes
-    //     writes, closing the validate→insert race. validateCoupon already handled the common case.
     const orderId = crypto.randomUUID();
-    const redemptionId = crypto.randomUUID();
-    if (coupon) {
-      const res = await db
-        .prepare(
-          `INSERT INTO coupon_redemptions (id, coupon_id, customer_id, sales_order_id, amount_discounted_satang, created_at)
-           SELECT ?, ?, ?, ?, ?, ?
-           WHERE (? IS NULL OR (SELECT COUNT(*) FROM coupon_redemptions WHERE coupon_id = ?) < ?)
-             AND (SELECT COUNT(*) FROM coupon_redemptions WHERE coupon_id = ? AND customer_id = ?) < ?`,
-        )
-        .bind(
-          redemptionId,
-          coupon.id,
-          customer.id,
-          orderId,
-          discount,
-          now,
-          coupon.maxUses,
-          coupon.id,
-          coupon.maxUses,
-          coupon.id,
-          customer.id,
-          coupon.maxUsesPerCustomer,
-        )
-        .run();
-      if (!res.meta.changes) {
-        await compensateCampaignIncrements(db, incremented);
-        return Response.json({ error: "คูปองถูกใช้ครบจำนวนแล้ว" }, { status: 409 });
-      }
-    }
 
-    // 9) (Address +) order + lines (+ payment) in ONE atomic D1 batch. The coupon redemption is
-    //    written above (8b) with its own concurrency guard.
+    // 9) (Address +) order + coupon use + lines (+ payment) in ONE atomic D1 batch.
     // English constants, matching packages/core/src/orderStatus.ts. These used to be the Thai
     // literals migration 0069 exists to retire, so every new order landed pre-0069 no matter how
     // many times the migration ran. Readers normalize either language (core/legacyStatus), so the
@@ -591,6 +687,35 @@ export async function POST(req: Request): Promise<Response> {
           customer.id,
           shippingAddressId,
         ),
+      // The coupon use, after the order it points at (bug hunt, 24 Dec 2026: written before it, the
+      // database refused every coupon order). Its limits are counted again inside this one write;
+      // past a limit the order id is NULL, which the table refuses, so nothing at all is saved.
+      ...(coupon
+        ? [
+            db
+              .prepare(
+                `INSERT INTO coupon_redemptions
+                   (id, coupon_id, customer_id, sales_order_id, amount_discounted_satang, created_at)
+                 SELECT ?1, ?2, ?3,
+                   CASE WHEN (?7 IS NULL
+                          OR (SELECT COUNT(*) FROM coupon_redemptions WHERE coupon_id = ?2) < ?7)
+                         AND (SELECT COUNT(*) FROM coupon_redemptions
+                              WHERE coupon_id = ?2 AND customer_id = ?3) < ?8
+                        THEN ?4 END,
+                   ?5, ?6`,
+              )
+              .bind(
+                crypto.randomUUID(),
+                coupon.id,
+                customer.id,
+                orderId,
+                discount,
+                now,
+                coupon.maxUses,
+                coupon.maxUsesPerCustomer,
+              ),
+          ]
+        : []),
       ...priced.map((p) =>
         db
           .prepare(
@@ -652,23 +777,21 @@ export async function POST(req: Request): Promise<Response> {
     try {
       await db.batch(statements);
     } catch (err) {
-      // The order didn't happen — release the flash-sale reservations AND the coupon redemption we
-      // pre-inserted in (8b), before failing loudly, so neither is left dangling.
+      // The order didn't happen: give the flash-sale pieces back before answering.
       await compensateCampaignIncrements(db, incremented);
-      if (coupon)
-        await db
-          .prepare("DELETE FROM coupon_redemptions WHERE id = ?")
-          .bind(redemptionId)
-          .run()
-          .catch(() => {});
+      if (String(err).includes("constraint failed: coupon_redemptions."))
+        return Response.json({ error: "คูปองถูกใช้ครบจำนวนแล้ว" }, { status: 409 });
       throw err;
     }
 
-    // 10) Deduct stock through the shared ledger DO (idempotent on orderId; fail-open — above).
-    await deductStockBestEffort(
+    // 10) Take the stock through the shared ledger DO (idempotent on orderId; fail-open — above).
+    const short = await takeStock(
+      db,
       orderId,
       priced.map((p) => ({ variantId: p.variantId, qty: p.qty })),
+      true,
     );
+    if (short) return refuse({ error: short, reason: "order_closed" });
 
     const payload: CheckoutSuccess = {
       ref,

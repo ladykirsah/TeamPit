@@ -212,7 +212,7 @@ function Cards({ list, wide }: { list: ProductList; wide: boolean }) {
           row={row}
           canEdit={list.rights.edits}
           onCopy={list.copy}
-          onStock={() => list.setStockFor(row)}
+          onStock={list.setStockFor}
         />
       ))}
     </View>

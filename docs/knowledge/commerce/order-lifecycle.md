@@ -93,17 +93,21 @@ There is ONE cancel door: `POST /orders/:id/cancel` → `StockLedger.cancelOrder
 - **`PATCH /orders/:id` can no longer set `cancelled`** (409). A bare status write undid nothing.
 - **Expired orders** (48h unpaid) now give their stock back too, reason `order_expired`. Before this
   every expired order quietly kept its units off the shelf.
+- **Each expiry is one batch** (24 Dec 2026): status, timeline step, stock, flash slots and coupon land
+  together or not at all. A cancelled or expired order stays closed, and nobody can set `expired` by hand.
+- **A refund restocks what the ledger shows checkout took**, not what the order lines say; nothing taken,
+  nothing restocked. A claim refund closes the order and the claim in one batch.
 - **Shopee list:** cancel and expiry restocks are ignored (`SHOPEE_COUNTED`), since the `online_sale`
   they reverse never reached that list either.
 - **Storefront:**
   - A cancelled, unpaid order still takes a slip until its own payment deadline (`paymentDeadline` /
     `slipAfterCancel`). That slip is checked and then refunded in full.
   - After the deadline the slip route refuses, and the page sends the customer to LINE OA.
+- **Flash-sale pieces** come back on a cancel (`sales_order_lines.campaign_price_id`, migration 0102).
+- **Website cancels use the same door:** a customer whose COD was refused (`/api/orders/cancel`), and
+  since 24 Dec 2026 checkout itself, when someone else took the last piece first: the order just made
+  is cancelled as `out_of_stock` and the customer is told "สินค้าไม่พอ".
 - **Still to do:**
-  - **Flash-sale `sold_count`:** not released on cancel (owner: later). `sales_order_lines` doesn't
-    record which `campaign_prices` row priced a line.
-  - **Customer COD-refused cancel (`/api/orders/cancel`):** still writes `cancelled` directly, with no
-    restock or coupon release.
   - **Website deploys:** the storefront parts go live only once its deploys are unblocked (Next 15).
 - **Back-office app (Expo, drawings boards 5–6, built 2026-10-30):**
   - `GET /orders/:id` returns `order.cancelReason` + `order.cancelledAt`.

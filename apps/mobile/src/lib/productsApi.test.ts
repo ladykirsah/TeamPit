@@ -13,7 +13,9 @@ import {
   imageProblem,
   saveProduct,
   setImageOrder,
+  onlineOf,
   setOnline,
+  withOnline,
   uploadProductImage,
 } from "./productsApi";
 import type { FetchFn } from "./signIn";
@@ -106,6 +108,7 @@ describe("saveProduct", () => {
     expect(await saveProduct(fetchFn, "http://api", "tok", { id: "p1" } as never)).toEqual({
       productId: "p1",
       variantId: "v1",
+      updatedAt: null,
     });
     expect(calls[0]!.url).toBe("http://api/products/full");
     expect(calls[0]!.init?.method).toBe("POST");
@@ -130,9 +133,9 @@ describe("countStock", () => {
       movementType: "manual_adjustment" as const,
       reason: "r",
     };
-    expect(await countStock(fetchFn, "http://api", "tok", move)).toEqual({ applied: true });
+    expect(await countStock(fetchFn, "http://api", "tok", move, "r1")).toEqual({ applied: true });
     expect(calls[0]!.url).toBe("http://api/stock/adjust");
-    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(move);
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ ...move, requestId: "r1" });
   });
 });
 
@@ -292,5 +295,17 @@ describe("setImageOrder", () => {
   it("refused > throws, so บันทึก says it was not saved", async () => {
     const { fetchFn } = recording([async () => Response.json({}, { status: 409 })]);
     await expect(setImageOrder(fetchFn, "http://api", "tok", "p1", ["a"])).rejects.toThrow();
+  });
+});
+
+// Audit, 24 Dec 2026: one switch refused put the whole product back, another switch's tap with it.
+describe("a ขายออนไลน์ switch on the product page", () => {
+  const p = { status: "active", shopeeListed: 0, lazadaListed: 1, thaimartListed: 0 } as never;
+  it("given a tap, and given it is refused > only that switch's own field moves", () => {
+    expect(withOnline(p, "shopee", true)).toEqual({ shopeeListed: 1 });
+    expect(onlineOf(p, "shopee")).toEqual({ shopeeListed: 0 });
+    expect(withOnline(p, "lazada", false)).toEqual({ lazadaListed: 0 });
+    expect(withOnline(p, "airplus", false)).toEqual({ status: "paused" });
+    expect(withOnline({ status: "draft" } as never, "airplus", false)).toEqual({ status: "draft" });
   });
 });

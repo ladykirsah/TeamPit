@@ -56,8 +56,10 @@ export function AddToCartBar({
 
   // Both the cart button and "ซื้อเลย" go through here, so an add is counted once either way.
   const add = () => {
-    track("add_to_cart", productId);
-    addToCart({ variantId, productId, name, productRef, brandName, priceSatang, imageKey }, 1);
+    const line = { variantId, productId, name, productRef, brandName, priceSatang, imageKey };
+    const ok = addToCart(line, 1);
+    if (ok) track("add_to_cart", productId);
+    return ok;
   };
 
   const handleAdd = () => {
@@ -65,7 +67,7 @@ export function AddToCartBar({
       sizes.open("cart");
       return;
     }
-    add();
+    if (!add()) return;
     setJustAdded(true);
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => setJustAdded(false), 1400);
@@ -76,7 +78,7 @@ export function AddToCartBar({
       sizes.open("buy");
       return;
     }
-    add();
+    if (!add()) return;
     router.push("/checkout");
   };
 

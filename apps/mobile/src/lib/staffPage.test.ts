@@ -9,6 +9,7 @@ import {
   dayOffTitle,
   daysWord,
   halvesWord,
+  knownWords,
   historyLine,
   lastSeenDay,
   monthLabel,
@@ -232,6 +233,7 @@ const month = (over: Partial<PaymentMonth> = {}): PaymentMonth => ({
   advanceSatang: 0,
   dueSatang: 1_350_000,
   owedSatang: 0,
+  daysInMonth: 31,
   paidAt: at(2026, 9, 30, 17, 5),
   method: "transfer",
   hasSlip: true,
@@ -539,5 +541,39 @@ describe("the computer's columns (DeskStaff, 5 Nov 2026)", () => {
   });
   it("payState > given a paid month > then the day it was paid", () => {
     expect(payState(row({ paidAt: at(2026, 11, 2, 18, 0) })).th).toBe("2 พ.ย. · จ่ายแล้ว");
+  });
+});
+
+describe("activityText > the owner's changes to people (24 Dec 2026)", () => {
+  it("says who was added, deleted, switched off or on, moved or given a new password", () => {
+    expect(activityText("staff_added", "เอก")).toEqual({
+      th: "เพิ่มพนักงาน — เอก",
+      en: "Added a person — เอก",
+    });
+    expect(activityText("staff_deleted", "เอก").th).toBe("ลบพนักงาน — เอก");
+    expect(activityText("staff_off", "เอก").th).toBe("ปิดใช้ — เอก");
+    expect(activityText("staff_on", "เอก").th).toBe("เปิดใช้ — เอก");
+    expect(activityText("password_reset", "เอก").th).toBe("ตั้งรหัสผ่านใหม่ — เอก");
+    expect(activityText("role_changed", "เอก · admin")).toEqual({
+      th: "เปลี่ยนตำแหน่ง — เอก เป็นผู้ดูแล",
+      en: "Changed position — เอก, now Admin",
+    });
+  });
+
+  it("given a day off the owner wrote for someone > then it says whose", () => {
+    expect(activityText("day_off", "2026-10-28 · เต็มวัน · เอก")).toEqual({
+      th: "บันทึกวันหยุด — 28 ต.ค. เต็มวัน ของเอก",
+      en: "Recorded a day off — 28 Oct full day, เอก",
+    });
+    expect(activityText("day_off_edit", "2026-10-28 · ครึ่งวัน · เอก").th).toBe(
+      "แก้ไขวันหยุด — 28 ต.ค. ครึ่งวัน ของเอก",
+    );
+  });
+});
+
+describe("knownWords", () => {
+  it("given a month already paid > then Thai and English words; given anything new > null", () => {
+    expect(knownWords("that month has already been paid")?.th).toBe("เดือนนี้จ่ายเงินเดือนแล้ว");
+    expect(knownWords("something new")).toBeNull();
   });
 });

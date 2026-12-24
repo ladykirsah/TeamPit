@@ -47,7 +47,10 @@ export async function fetchExpenses(
 const expenseUrl = (base: string, id: string) =>
   `${base}/finance/expenses/${encodeURIComponent(id)}`;
 
-/** New (no id) → POST; an id → PUT to that expense. */
+/**
+ * New (no id) → POST; an id → PUT to that expense. `formId` is made once per opened form and becomes
+ * the new expense's id, so a second บันทึก after a lost answer does not book it twice.
+ */
 export async function saveExpense(
   fetchFn: FetchFn,
   base: string,
@@ -60,11 +63,12 @@ export async function saveExpense(
     occurredAt: number;
     note?: string;
   },
+  formId: string,
 ): Promise<Expense | null> {
   const res = await fetchFn(id ? expenseUrl(base, id) : `${base}/finance/expenses`, {
     method: id ? "PUT" : "POST",
     headers: { ...session(token), "content-type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(id ? body : { ...body, id: formId }),
   });
   if (!res.ok) throw await failure(res, "Expense not saved");
   return ((await res.json()) as { expense?: Expense }).expense ?? null;

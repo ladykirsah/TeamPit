@@ -13,9 +13,11 @@
  * with a known role is a 401.
  */
 import {
+  FAILURE_WINDOW_MS,
   isLocked,
   isStaffRole,
-  nextLockState,
+  LOCK_AFTER_FAILURES,
+  LOCK_DURATION_MS,
   pinLookup,
   recoveryLookup,
   recoveryKeyProblem,
@@ -143,6 +145,25 @@ export async function revokeAllStaffSessions(
 }
 
 /**
+ * Sign out every device but the one in hand — used when you change your own password or PIN, so a
+ * lost phone is out at once. With no token to keep, every device goes.
+ */
+export async function revokeOtherStaffSessions(
+  db: D1Database,
+  userId: string,
+  keepToken: string,
+  now: number,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE staff_sessions SET revoked_at = ?
+        WHERE user_id = ? AND revoked_at IS NULL AND token_hash <> ?`,
+    )
+    .bind(now, userId, await sha256Hex(keepToken))
+    .run();
+}
+
+/**
  * Email + password → a session, or a deliberately vague failure.
  *
  * ONE COUNTER FOR BOTH DOORS. The owner's rule is three failures — PIN or password, counted
@@ -160,6 +181,10 @@ export async function loginStaff(
   password: string,
   now: number,
 ): Promise<LoginResult> {
+  // The body is whatever a stranger sent; anything but text is a wrong password, not a crash.
+  if (typeof email !== "string" || typeof password !== "string") {
+    return { ok: false, reason: "invalid" };
+  }
   const normalized = email.trim().toLowerCase();
 
   const row = await db
@@ -208,11 +233,11 @@ export async function loginStaff(
     return { ok: false, reason: "needs_reset" };
   }
   if (!good) {
-    await recordAccountFailure(db, row.id, lockStateOf(row), now, row.role);
+    await recordAccountFailure(db, row.id, now, row.role);
     return { ok: false, reason: "invalid" };
   }
 
-  await clearAccountFailures(db, row.id, now);
+  if (!(await openUnlessLocked(db, row.id, now, row.role))) return { ok: false, reason: "locked" };
   const { token, expiresAt } = await createStaffSession(db, row.id, now);
   return {
     ok: true,
@@ -261,7 +286,7 @@ export async function loginWithPin(
   now: number,
   pepper: string,
 ): Promise<LoginResult | { ok: false; reason: "locked" }> {
-  if (!/^\d{6}$/.test(pin)) return { ok: false, reason: "invalid" };
+  if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) return { ok: false, reason: "invalid" };
 
   const row = await db
     .prepare(
@@ -310,11 +335,11 @@ export async function loginWithPin(
     return { ok: false, reason: "needs_reset" };
   }
   if (!good) {
-    await recordAccountFailure(db, row.id, lockStateOf(row), now, row.role);
+    await recordAccountFailure(db, row.id, now, row.role);
     return { ok: false, reason: "invalid" };
   }
 
-  await clearAccountFailures(db, row.id, now);
+  if (!(await openUnlessLocked(db, row.id, now, row.role))) return { ok: false, reason: "locked" };
   const { token, expiresAt } = await createStaffSession(db, row.id, now);
   return {
     ok: true,
@@ -355,7 +380,7 @@ export async function loginWithRecoveryKey(
   pepper: string,
 ): Promise<LoginResult> {
   // Checked before the database is touched: a key below the floor cannot be one we stored.
-  if (recoveryKeyProblem(key)) return { ok: false, reason: "invalid" };
+  if (typeof key !== "string" || recoveryKeyProblem(key)) return { ok: false, reason: "invalid" };
 
   const row = await db
     .prepare(
@@ -412,42 +437,68 @@ function lockStateOf(row: {
   };
 }
 
-/** One more strike. The third INSIDE THE WINDOW sets the 24-hour lock; an older miss starts over. */
+/**
+ * One more strike. The third INSIDE THE WINDOW sets the 24-hour lock; an older miss starts over —
+ * core's `nextLockState`, worked out by the database itself.
+ *
+ * ONE statement, so tries sent at the same moment each add their own strike (deep check, 24 Dec
+ * 2026): counted from a row read earlier, a burst of any size was a single strike. It leaves an
+ * account that is already locked alone, so only the failure that sets the lock hears about it.
+ */
 export async function recordAccountFailure(
   db: D1Database,
   userId: string,
-  state: LockState,
   now: number,
   role?: string | null,
 ): Promise<void> {
-  const next = nextLockState(state, now);
   // Exempt roles still have their failures COUNTED — not locking is not the same as not noticing,
   // and the tally is what makes a burst of failed sign-ins visible afterwards. Only the wall is
   // skipped. A clean sign-in clears the count either way.
-  if (role !== undefined && !roleCanBeLocked(role)) {
-    await db
-      .prepare(
-        `UPDATE users SET failed_attempts = ?, locked_until = NULL, last_failed_at = ? WHERE id = ?`,
-      )
-      .bind(next.failedAttempts, next.lastFailedAt, userId)
-      .run();
-    return;
-  }
-  await db
+  const lockAfter = role === undefined || roleCanBeLocked(role) ? LOCK_AFTER_FAILURES : null;
+  const run = `CASE WHEN last_failed_at IS NOT NULL AND last_failed_at >= ?1 - ?2
+                    THEN failed_attempts + 1 ELSE 1 END`;
+  const row = await db
     .prepare(
-      `UPDATE users SET failed_attempts = ?, locked_until = ?, last_failed_at = ? WHERE id = ?`,
+      `UPDATE users SET failed_attempts = ${run},
+                        locked_until = CASE WHEN ${run} >= ?3 THEN ?1 + ?4 END,
+                        last_failed_at = ?1
+        WHERE id = ?5 AND (locked_until IS NULL OR locked_until <= ?1)
+        RETURNING locked_until AS lockedUntil`,
     )
-    .bind(next.failedAttempts, next.lockedUntil, next.lastFailedAt, userId)
-    .run();
+    .bind(now, FAILURE_WINDOW_MS, lockAfter, LOCK_DURATION_MS, userId)
+    .first<{ lockedUntil: number | null }>();
 
   // THIS failure set the lock — "เข้าใช้งานผิด 3 ครั้ง — ล็อก" in the owner's work history. One
-  // line per lock: tries that bounce off a lock never reach here, and a failure that leaves the
-  // account open writes nothing. logActivity swallows its own errors, so a log that cannot be
-  // written never changes what the sign-in answers.
-  const wasLocked = state.lockedUntil !== null && state.lockedUntil > now;
-  if (next.lockedUntil !== null && !wasLocked) {
-    await logActivity(db, userId, "locked", null, now);
+  // line per lock. logActivity swallows its own errors, so a log that cannot be written never
+  // changes what the sign-in answers.
+  if (row?.lockedUntil != null) await logActivity(db, userId, "locked", null, now);
+}
+
+/**
+ * The slate wiped for a right password or PIN, unless the account was locked while it was being
+ * checked: the hash takes long enough that a guess sent beside the ones that lock the account would
+ * otherwise still open it.
+ */
+async function openUnlessLocked(
+  db: D1Database,
+  userId: string,
+  now: number,
+  role: string,
+): Promise<boolean> {
+  if (!roleCanBeLocked(role)) {
+    await clearAccountFailures(db, userId, now);
+    return true;
   }
+  const row = await db
+    .prepare(
+      `UPDATE users SET failed_attempts = 0, locked_until = NULL, last_failed_at = NULL,
+                        last_login_at = ?
+        WHERE id = ? AND (locked_until IS NULL OR locked_until <= ?)
+        RETURNING id`,
+    )
+    .bind(now, userId, now)
+    .first<{ id: string }>();
+  return row !== null;
 }
 
 /** A clean sign-in wipes the slate, so yesterday's typo can't combine with today's. */

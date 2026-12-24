@@ -1,6 +1,16 @@
 import { DurableObject } from "cloudflare:workers";
 import { priceFromLink } from "./affiliatePrice";
 import { insightsFor } from "./insights";
+import {
+  BUMP_UPDATED,
+  codeOwner,
+  isCodeClash,
+  LEFTOVER,
+  takeCode,
+  touchProduct,
+  updatedAtOf,
+} from "./productCodes";
+import { deleteUnusedImages } from "./unusedImages";
 import { listStockMovements, parseMovementRange } from "./stockMovements";
 import {
   saleNumbersOnly,
@@ -14,9 +24,7 @@ import {
   loginThrottleKey,
   recoveryThrottleKey,
   RECOVERY_MAX_FAILURES,
-  recordLoginFailure,
   clearLoginFailures,
-  refuseIfThrottled,
   takeLoginAttempt,
   PIN_SHOP_KEY,
   PIN_SHOP_MAX_MISSES,
@@ -110,6 +118,7 @@ import {
   carProblem,
   plateKey,
   scannedCode,
+  flashPriceTooHigh,
 } from "@l-shopee/core";
 
 export interface Env {
@@ -207,6 +216,7 @@ import {
   deleteStaff,
   salaryMonth,
   markSalaryPaid,
+  deleteImageQuietly,
   salarySlipKey,
   advanceSlipKey,
   purgeExpiredSalarySlips,
@@ -224,6 +234,7 @@ import {
   clearStaffPhoto,
   staffPhotoKey,
   photoUploadProblem,
+  SLIP_MAX_MB,
   type StaffProfileInput,
   type DayOffInput,
   type CreateStaffInput,
@@ -312,7 +323,25 @@ interface SyncSale {
   notes?: string;
   mileageKm?: number | null; // the car's mileage (km) on this bill; null/absent = not recorded
   buyerName?: string | null; // the mechanic buyer's name on a ช่าง/B2B bill
+  /** When the bill was made (ms). A bill made with no internet arrives later than its own day. */
+  issuedAt?: number;
   lines: SyncLine[];
+}
+
+const MAX_BILL_DELAY_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * The bill's own time, for the day and month it counts in. Only for a bill that waited on a phone:
+ * a time in the future or over 7 days old is a wrong clock or an old paper bill, so the server's
+ * time is used (the owner refused back-dating old bills through ทำบิล).
+ */
+function billTime(issuedAt: unknown, now: number): number {
+  return typeof issuedAt === "number" &&
+    Number.isInteger(issuedAt) &&
+    issuedAt <= now &&
+    now - issuedAt <= MAX_BILL_DELAY_MS
+    ? issuedAt
+    : now;
 }
 
 interface SyncConflict {
@@ -514,30 +543,64 @@ function choiceRefusal(reason: ChoiceRefusal): Response {
   return json({ error: reason, reason }, status);
 }
 
-/** A choice's form body, read strictly: a malformed price is a 400, never a zeroed price. */
-function readChoiceInput(body: unknown): ChoiceInput | null {
-  if (!body || typeof body !== "object") return null;
-  const b = body as { value?: unknown; code?: unknown; pricing?: Record<string, unknown> };
-  const p = b.pricing;
-  if (typeof b.value !== "string" || typeof b.code !== "string" || !p) return null;
-  const n = (k: string) =>
-    typeof p[k] === "number" && Number.isFinite(p[k]) ? (p[k] as number) : NaN;
-  // Lazada and ThaiMart came later (6 Dec 2026): a form from before them sends none, which is 0.
-  const later = (k: string) => (p[k] === undefined ? 0 : n(k));
+/** The prices a form may leave out: they came later (AC on Sales; Lazada and ThaiMart, 6 Dec 2026). */
+const LATER_PRICES = ["shopeePriceSatang", "lazadaPriceSatang", "thaimartPriceSatang"] as const;
+type LaterPrices = Partial<Record<(typeof LATER_PRICES)[number], number>>;
+
+/**
+ * A price form, read strictly: an amount that is missing, not a number or below zero makes the whole
+ * form a 400 (null), never a zeroed price. A `later` price left out stays what is stored.
+ */
+function readPricing(raw: unknown, stored: LaterPrices | null = null) {
+  if (!isRecord(raw)) return null;
+  const amount = (k: string, fallback?: number): number => {
+    const v = raw[k] === undefined ? fallback : raw[k];
+    return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : NaN;
+  };
+  const later = (k: (typeof LATER_PRICES)[number]) => amount(k, stored?.[k] ?? 0);
   const pricing = {
-    itemCostSatang: n("itemCostSatang"),
-    targetPriceSatang: n("targetPriceSatang"),
-    onlinePriceSatang: n("onlinePriceSatang"),
-    shopeePriceSatang: n("shopeePriceSatang"),
+    itemCostSatang: amount("itemCostSatang"),
+    targetPriceSatang: amount("targetPriceSatang"),
+    onlinePriceSatang: amount("onlinePriceSatang"),
+    shopeePriceSatang: later("shopeePriceSatang"),
     lazadaPriceSatang: later("lazadaPriceSatang"),
     thaimartPriceSatang: later("thaimartPriceSatang"),
-    b2bPriceSatang: n("b2bPriceSatang"),
-    onlineCommissionBp: n("onlineCommissionBp"),
-    taxOnCost: p.taxOnCost === true,
+    b2bPriceSatang: amount("b2bPriceSatang"),
+    onlineCommissionBp: amount("onlineCommissionBp"),
+    taxOnCost: raw.taxOnCost === true || raw.taxOnCost === 1,
   };
-  const amounts = Object.values(pricing).filter((v) => typeof v === "number") as number[];
-  if (amounts.some((v) => Number.isNaN(v) || v < 0)) return null;
-  return { value: b.value, code: b.code, pricing };
+  if (Object.values(pricing).some((v) => Number.isNaN(v))) return null;
+  return pricing.onlineCommissionBp > 10_000 ? null : pricing;
+}
+
+/** The prices a product's first variant has now, for the ones a form leaves out. */
+const storedLaterPrices = (db: D1Database, productId: string): Promise<LaterPrices | null> =>
+  db
+    .prepare(
+      `SELECT pp.shopee_price_satang AS shopeePriceSatang, pp.lazada_price_satang AS lazadaPriceSatang,
+              pp.thaimart_price_satang AS thaimartPriceSatang
+         FROM pricing_profiles pp WHERE pp.product_variant_id =
+              (SELECT id FROM product_variants WHERE product_id = ? ORDER BY created_at LIMIT 1)
+        ORDER BY pp.active_from DESC LIMIT 1`,
+    )
+    .bind(productId)
+    .first<LaterPrices>();
+
+const BAD_PRICING =
+  "every price must be a number from 0 up, and the commission at most 10000 basis points";
+
+const PRODUCT_STATUSES: readonly string[] = ["active", "draft", "paused"];
+const BAD_STATUS = "status must be active, draft or paused";
+
+const codeTakenRefusal = () => json({ error: "code_taken", reason: "code_taken" }, 409);
+
+/** A choice's form body, read strictly: a malformed price is a 400, never a zeroed price. */
+function readChoiceInput(body: unknown): ChoiceInput | null {
+  if (!isRecord(body) || typeof body.value !== "string" || typeof body.code !== "string") {
+    return null;
+  }
+  const pricing = readPricing(body.pricing);
+  return pricing && { value: body.value, code: body.code, pricing };
 }
 
 /**
@@ -605,11 +668,25 @@ async function requireRole(
 }
 
 /** Parse a JSON request body; null when malformed/empty — routes turn that into a 400, not a 500. */
-const readJson = async <T>(request: Request): Promise<T | null> =>
-  (await request.json().catch(() => null)) as T | null;
+/** The request's JSON object, or null for anything else (broken JSON, `null`, a bare number). */
+const readJson = async <T>(request: Request): Promise<T | null> => {
+  const body: unknown = await request.json().catch(() => null);
+  return typeof body === "object" && body !== null ? (body as T) : null;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * An id the app made for one save, so a retry after a lost reply is the same row, not a second one
+ * (bug hunt 24 Dec 2026). Absent (an older app) is fine; anything that is not a uuid is refused.
+ */
+const badSaveId = (id: unknown): boolean =>
+  id != null && !(typeof id === "string" && UUID.test(id));
 
 export interface AuditLogInput {
   actorEmail: string | null;
+  /** The staff account. The only name on the row for someone who signs in by PIN with no email. */
+  userId?: string | null;
   method: string;
   path: string;
   entityType?: string | null;
@@ -625,8 +702,8 @@ export async function writeAuditLog(db: D1Database, input: AuditLogInput): Promi
     await db
       .prepare(
         `INSERT INTO audit_logs
-         (id, actor_email, user_id, action, entity_type, entity_id, before_json, after_json, created_at)
-         VALUES (?, ?, NULL, ?, ?, ?, NULL, ?, ?)`,
+         (id, actor_email, action, entity_type, entity_id, before_json, after_json, created_at, user_id)
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
       )
       .bind(
         crypto.randomUUID(),
@@ -636,6 +713,7 @@ export async function writeAuditLog(db: D1Database, input: AuditLogInput): Promi
         input.entityId ?? null,
         afterJson,
         Date.now(),
+        input.userId ?? null,
       )
       .run();
   } catch (err) {
@@ -1120,7 +1198,7 @@ export async function applySyncToDb(
           taxTotal,
           subtotal - discountTotal,
           "completed",
-          now,
+          billTime(sale.issuedAt, now),
         ),
       ...lineStatements,
     );
@@ -1265,8 +1343,8 @@ export class StockLedger extends DurableObject<Env> {
   }
 
   /** Scan here › On hold — move stock between sellable and the hold bucket. */
-  async applyHold(lines: HoldLine[]): Promise<HoldLineResult[]> {
-    return this.ctx.blockConcurrencyWhile(() => applyHoldToDb(this.shop.DB, lines));
+  async applyHold(lines: HoldLine[], requestId?: string): Promise<HoldLineResult[]> {
+    return this.ctx.blockConcurrencyWhile(() => applyHoldToDb(this.shop.DB, lines, requestId));
   }
 
   /** งานซ่อม — every job write, one at a time with every other stock change (plan 10.1). */
@@ -1448,9 +1526,9 @@ export async function importShopeeOrders(
   if (ids.length > 0) {
     const existingRows = await db
       .prepare(
-        `SELECT external_order_id AS id FROM sales_orders WHERE channel = 'shopee' AND external_order_id IN (${ids.map(() => "?").join(",")})`,
+        `SELECT external_order_id AS id FROM sales_orders WHERE channel = 'shopee' AND external_order_id IN (SELECT value FROM json_each(?))`,
       )
-      .bind(...ids)
+      .bind(JSON.stringify(ids))
       .all<{ id: string }>();
     existingKeys = (existingRows.results ?? []).map((r) =>
       orderKey({ channel: "shopee", externalOrderId: r.id }),
@@ -1880,6 +1958,8 @@ export interface FullProductInput {
   /** When set, update THIS product row by id (edit page — lets the Product ID itself be renamed).
    *  When absent, create-or-recover keyed on product_ref (Add page). */
   id?: string;
+  /** A new product's id, made by the app: sending the same save twice makes one product. */
+  newId?: string;
   productRef: string;
   name: string;
   description?: string | null;
@@ -1908,14 +1988,63 @@ export interface FullProductResult {
   productId: string;
   variantId: string;
   created: boolean;
+  /** Send it back with the next save (see `changed_since_opened`). */
+  updatedAt: number | null;
+}
+
+export interface SaveTarget {
+  id: string;
+  /** Null only on a very old product that never had one. */
+  productRef: string | null;
+  status: string;
+  updatedAt: number | null;
+  /** The code its first variant answers to. */
+  barcode: string | null;
+}
+
+/** The product a full save writes to: its id, else the id the app gave it, else its Product ID. */
+export async function findSaveTarget(
+  db: D1Database,
+  input: { id?: string; newId?: string; productRef: string },
+): Promise<SaveTarget | null> {
+  const by = (where: string, value: string) =>
+    db
+      .prepare(
+        `SELECT p.id AS id, p.product_ref AS productRef, p.status, p.updated_at AS updatedAt,
+                (SELECT v.barcode_primary FROM product_variants v WHERE v.product_id = p.id
+                  ORDER BY v.created_at LIMIT 1) AS barcode
+           FROM products p WHERE ${where} = ?`,
+      )
+      .bind(value)
+      .first<SaveTarget>();
+  if (input.id) return by("p.id", input.id);
+  const made = input.newId ? await by("p.id", input.newId) : null;
+  return made ?? (await by("p.product_ref", input.productRef.trim()));
+}
+
+/** Does this save give the product a code that is another's? A code it already has never refuses. */
+async function saveTakesACode(
+  db: D1Database,
+  target: SaveTarget | null,
+  productRef: string,
+  barcode: string | null | undefined,
+): Promise<boolean> {
+  const ref = productRef.trim();
+  const bc = barcode?.trim() || ref;
+  const codes = new Set<string>();
+  if (ref && ref !== target?.productRef) codes.add(ref);
+  if (bc && bc !== ref && bc !== target?.barcode) codes.add(bc);
+  for (const code of codes) if (await codeOwner(db, code, target?.id ?? null)) return true;
+  return false;
 }
 
 /**
  * Create or recover a product and write ALL of it — product row, variant, barcode, pricing and
  * fitments — in ONE D1 batch, so the save is all-or-nothing: a partial failure can no longer strand
  * a name+code skeleton and lose everything else (the old create→update→pricing→stock chain committed
- * each step in a separate request). Idempotent on product_ref: an existing Product ID — e.g. a prior
- * half-saved attempt — is filled in via UPDATE rather than rejected. Stock is NOT written here (it is
+ * each step in a separate request). `findSaveTarget` says which product it is: a draft with the same
+ * Product ID — e.g. a prior half-saved attempt — is filled in via UPDATE; the route refuses a
+ * finished one that this save did not name. Stock is NOT written here (it is
  * serialized through the StockLedger DO); the caller applies the opening balance after this succeeds.
  * Attribute/car reference rows are resolved before the batch — creating them is idempotent shared
  * data, harmless even if the batch rolls back.
@@ -1923,22 +2052,16 @@ export interface FullProductResult {
 export async function saveFullProduct(
   db: D1Database,
   input: FullProductInput,
+  found?: SaveTarget | null,
 ): Promise<FullProductResult> {
   const ref = input.productRef.trim();
   const name = input.name.trim();
   if (!ref || !name) throw new Error("productRef and name are required");
   const now = Date.now();
 
-  // Edit page targets a specific row by id (and may rename its product_ref); the Add page has no id
-  // and create-or-recovers keyed on product_ref.
-  const existing = input.id
-    ? { id: input.id }
-    : await db
-        .prepare("SELECT id FROM products WHERE product_ref = ?")
-        .bind(ref)
-        .first<{ id: string }>();
+  const existing = found === undefined ? await findSaveTarget(db, input) : found;
   const created = !existing;
-  const productId = existing?.id ?? crypto.randomUUID();
+  const productId = existing?.id ?? input.newId ?? crypto.randomUUID();
   const existingVariant = existing
     ? await db
         .prepare("SELECT id FROM product_variants WHERE product_id = ? ORDER BY created_at LIMIT 1")
@@ -1981,7 +2104,9 @@ export async function saveFullProduct(
   stmts.push(
     db
       .prepare(
-        "UPDATE products SET name = ?, description = ?, description_linked = IFNULL(?,description_linked), status = ?, shopee_listed = ?, lazada_listed = IFNULL(?,lazada_listed), thaimart_listed = IFNULL(?,thaimart_listed), shopee_item_id = ?, product_ref = ?, category = ?, weight_grams = ?, width_mm = ?, length_mm = ?, height_mm = ?, brand_id = ?, type_id = ?, usage_id = ?, updated_at = ? WHERE id = ?",
+        "UPDATE products SET name = ?, description = ?, description_linked = IFNULL(?,description_linked), status = ?, shopee_listed = ?, lazada_listed = IFNULL(?,lazada_listed), thaimart_listed = IFNULL(?,thaimart_listed), shopee_item_id = ?, product_ref = ?, category = ?, weight_grams = ?, width_mm = ?, length_mm = ?, height_mm = ?, brand_id = ?, type_id = ?, usage_id = ?, " +
+          BUMP_UPDATED +
+          " WHERE id = ?",
       )
       .bind(
         name,
@@ -2005,21 +2130,22 @@ export async function saveFullProduct(
         productId,
       ),
   );
-  // Barcode = Product ID (one scannable identifier). ON CONFLICT keeps a globally-taken value safe.
-  if (bc) {
-    stmts.push(
-      db
-        .prepare("UPDATE product_variants SET barcode_primary = ? WHERE id = ?")
-        .bind(bc, variantId),
-    );
+  // Barcode = Product ID (one scannable identifier). A draft lets go of the code it had while it was
+  // being typed. A finished product's old code still scans, so its printed labels work, until
+  // another product takes that code (see productCodes.ts, LEFTOVER).
+  const halfTyped = existing?.status === "draft" ? existing.productRef : null;
+  const was = existing?.barcode;
+  if (bc && was && was !== bc && was !== existing.productRef) {
+    // A code scanned off the box that was kept as the main one stays this product's, as an extra.
     stmts.push(
       db
         .prepare(
-          "INSERT INTO barcodes (id, product_variant_id, barcode_value, is_primary, is_internal_generated, created_at) VALUES (?, ?, ?, 1, 0, ?) ON CONFLICT(barcode_value) DO NOTHING",
+          "UPDATE barcodes SET is_primary = 0 WHERE product_variant_id = ? AND barcode_value = ?",
         )
-        .bind(crypto.randomUUID(), variantId, bc, now),
+        .bind(variantId, was),
     );
   }
+  if (bc) stmts.push(...takeCode(db, variantId, bc, halfTyped, now));
   // Pricing (replace any prior profile) — only when supplied.
   if (input.pricing) {
     const p = input.pricing;
@@ -2065,7 +2191,7 @@ export async function saveFullProduct(
   });
 
   await db.batch(stmts);
-  return { productId, variantId, created };
+  return { productId, variantId, created, updatedAt: await updatedAtOf(db, productId) };
 }
 
 const ALLOWED_IMAGE_TYPES: Record<string, string> = {
@@ -2155,8 +2281,11 @@ export async function storeShopImage(
   const ext = validateImage(bytes, contentType);
   // Profile is in the object key too, so the two shops' logos are distinguishable in the bucket.
   const key = `shop/${profile}-${slot}-${crypto.randomUUID()}.${ext}`;
+  const slotKey = shopKey(profile, slot === "logo" ? "logoKey" : "qrKey");
+  const old = await kv.get(slotKey);
   await bucket.put(key, bytes, { httpMetadata: { contentType: contentType! } });
-  await kv.put(shopKey(profile, slot === "logo" ? "logoKey" : "qrKey"), key);
+  await kv.put(slotKey, key);
+  if (old) await bucket.delete(old).catch(() => {});
   return { key, url: `/img/${key}` };
 }
 
@@ -2182,7 +2311,8 @@ export interface PaymentRow {
 const LIST_LIMIT = 5000;
 
 /** Latest UNCLEARED payment approvals — the Payment page's working list of items awaiting the
- *  owner's reconciliation. Cleared (reconciled) rows stay in the table but drop out of this view. */
+ *  owner's reconciliation. Cleared (reconciled) rows stay in the table but drop out of this view.
+ *  A `pending` row is an AirPlus checkout nobody has paid yet, so it is not money received. */
 export async function listPayments(db: D1Database): Promise<PaymentRow[]> {
   const rows = await db
     .prepare(
@@ -2190,7 +2320,7 @@ export async function listPayments(db: D1Database): Promise<PaymentRow[]> {
               amount_satang AS amountSatang, sale_number AS saleNumber, status,
               created_at AS createdAt, approved_at AS approvedAt, slip_ref AS slipRef,
               confirmed_at AS confirmedAt
-       FROM payments WHERE cleared_at IS NULL ORDER BY created_at DESC LIMIT ${LIST_LIMIT}`,
+       FROM payments WHERE cleared_at IS NULL AND status <> 'pending' ORDER BY created_at DESC LIMIT ${LIST_LIMIT}`,
     )
     .all<PaymentRow>();
   return rows.results ?? [];
@@ -2211,12 +2341,14 @@ export async function clearPayments(
     ? await db
         .prepare(
           `UPDATE payments SET cleared_at = ?
-           WHERE cleared_at IS NULL AND id IN (SELECT value FROM json_each(?))`,
+           WHERE cleared_at IS NULL AND status <> 'pending' AND id IN (SELECT value FROM json_each(?))`,
         )
         .bind(Date.now(), JSON.stringify(ids))
         .run()
     : await db
-        .prepare(`UPDATE payments SET cleared_at = ? WHERE cleared_at IS NULL`)
+        .prepare(
+          `UPDATE payments SET cleared_at = ? WHERE cleared_at IS NULL AND status <> 'pending'`,
+        )
         .bind(Date.now())
         .run();
   return { cleared: res.meta?.changes ?? 0 };
@@ -2279,7 +2411,7 @@ export async function confirmPaymentWithSlip(
 }
 
 /** Keep products.image_key pointing at the first gallery image (the cover), or null if none. */
-async function syncCoverImage(db: D1Database, productId: string): Promise<void> {
+async function syncCoverImage(db: D1Database, productId: string): Promise<string | null> {
   const first = await db
     .prepare(
       "SELECT image_key AS imageKey FROM product_images WHERE product_id = ? ORDER BY sort_order LIMIT 1",
@@ -2290,6 +2422,7 @@ async function syncCoverImage(db: D1Database, productId: string): Promise<void> 
     .prepare("UPDATE products SET image_key = ? WHERE id = ?")
     .bind(first?.imageKey ?? null, productId)
     .run();
+  return first?.imageKey ?? null;
 }
 
 /** Add an image to a product's gallery (up to MAX_GALLERY_IMAGES). The first one becomes the cover. */
@@ -2305,21 +2438,30 @@ export async function storeGalleryImage(
     .prepare("SELECT COUNT(*) AS n FROM product_images WHERE product_id = ?")
     .bind(productId)
     .first<{ n: number }>();
-  const count = countRow?.n ?? 0;
-  if (count >= MAX_GALLERY_IMAGES) throw new Error(`max ${MAX_GALLERY_IMAGES} images`);
+  const full = () => new Error(`max ${MAX_GALLERY_IMAGES} images`);
+  if ((countRow?.n ?? 0) >= MAX_GALLERY_IMAGES) throw full();
 
   const key = `products/${productId}/${crypto.randomUUID()}.${ext}`;
   await bucket.put(key, bytes, { httpMetadata: { contentType: contentType! } });
   const imageId = crypto.randomUUID();
-  const isCover = count === 0;
-  await db
-    .prepare(
-      "INSERT INTO product_images (id, product_id, image_key, sort_order, is_cover, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-    )
-    .bind(imageId, productId, key, count, isCover ? 1 : 0, Date.now())
-    .run();
-  await syncCoverImage(db, productId);
-  return { id: imageId, imageKey: key, url: `/img/${key}`, isCover };
+  // After the last one, not at the number of pictures: with a gap left by a deleted picture that put
+  // the new one in front and made it the cover. Counted again here, for two uploads at once.
+  try {
+    const res = await db
+      .prepare(
+        `INSERT INTO product_images (id, product_id, image_key, sort_order, is_cover, created_at)
+         SELECT ?, ?, ?, COALESCE(MAX(sort_order), -1) + 1, COUNT(*) = 0, ?
+           FROM product_images WHERE product_id = ? HAVING COUNT(*) < ?`,
+      )
+      .bind(imageId, productId, key, Date.now(), productId, MAX_GALLERY_IMAGES)
+      .run();
+    if ((res.meta?.changes ?? (res as unknown as { changes?: number }).changes) === 0) throw full();
+  } catch (err) {
+    await bucket.delete(key).catch(() => {});
+    throw err;
+  }
+  const cover = await syncCoverImage(db, productId);
+  return { id: imageId, imageKey: key, url: `/img/${key}`, isCover: cover === key };
 }
 
 /**
@@ -2366,8 +2508,8 @@ export async function deleteGalleryImage(
     .prepare("DELETE FROM product_images WHERE id = ? AND product_id = ?")
     .bind(imageId, productId)
     .run();
-  if (row?.imageKey) await images.delete(row.imageKey);
   await syncCoverImage(db, productId);
+  await deleteUnusedImages(db, images, [row?.imageKey]);
 }
 
 /**
@@ -2394,12 +2536,16 @@ export interface StockAdjustment {
   countedOnHand?: number;
   movementType: string;
   reason?: string;
+  /** The app's id for this change: sent again (the reply was lost), it changes nothing. */
+  requestId?: string;
 }
 
 export interface AdjustmentResult {
   variantId: string;
   quantityAfter: number;
   applied: boolean;
+  /** This requestId was already applied; stock did not move again. */
+  duplicate?: boolean;
   reason?: string;
 }
 
@@ -2442,6 +2588,14 @@ export async function applyAdjustmentToDb(
     .bind(adj.productVariantId)
     .first<{ onHand: number }>();
   const current = Number(row?.onHand ?? 0);
+  if (adj.requestId && (await ledgerRowExists(db, [adj.requestId]))) {
+    return {
+      variantId: adj.productVariantId,
+      quantityAfter: current,
+      applied: true,
+      duplicate: true,
+    };
+  }
   const delta = isCount ? adj.countedOnHand! - current : adj.quantityDelta!;
   if (delta === 0) {
     return {
@@ -2465,7 +2619,7 @@ export async function applyAdjustmentToDb(
       "INSERT INTO stock_ledger_entries (id, product_variant_id, movement_type, quantity_delta, quantity_after, source_type, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(
-      crypto.randomUUID(),
+      adj.requestId ?? crypto.randomUUID(),
       adj.productVariantId,
       adj.movementType,
       delta,
@@ -2476,6 +2630,16 @@ export async function applyAdjustmentToDb(
     )
     .run();
   return { variantId: adj.productVariantId, quantityAfter: after, applied: true };
+}
+
+async function ledgerRowExists(db: D1Database, ids: string[]): Promise<boolean> {
+  const row = await db
+    .prepare(
+      "SELECT id FROM stock_ledger_entries WHERE id IN (SELECT value FROM json_each(?)) LIMIT 1",
+    )
+    .bind(JSON.stringify(ids))
+    .first<{ id: string }>();
+  return row != null;
 }
 
 export interface HoldLine {
@@ -2489,6 +2653,8 @@ export interface HoldLine {
 export interface HoldLineResult {
   variantId: string;
   applied: boolean;
+  /** This requestId was already applied; stock did not move again. */
+  duplicate?: boolean;
   reason?: string;
   /** Sellable after this line — the number every availability query reads. */
   sellableAfter: number;
@@ -2525,9 +2691,16 @@ async function readHeldForVariant(db: D1Database, variantId: string): Promise<nu
  * lines are independent — one bad quantity doesn't discard the rest of a scanned batch. Runs through
  * the StockLedger Durable Object so holds serialize against sales and adjustments.
  */
-export async function applyHoldToDb(db: D1Database, lines: HoldLine[]): Promise<HoldLineResult[]> {
+export async function applyHoldToDb(
+  db: D1Database,
+  lines: HoldLine[],
+  requestId?: string,
+): Promise<HoldLineResult[]> {
   const results: HoldLineResult[] = [];
-  for (const line of lines) {
+  for (const [i, line] of lines.entries()) {
+    // One request can write two rows a line, so each row's id is the request's plus its place.
+    const rowId = (type: "hold" | "unhold") =>
+      requestId ? `${requestId}:${i}:${type}` : crypto.randomUUID();
     const row = await db
       .prepare(
         "SELECT COALESCE(SUM(quantity_delta), 0) AS onHand FROM stock_ledger_entries WHERE product_variant_id = ?",
@@ -2536,6 +2709,16 @@ export async function applyHoldToDb(db: D1Database, lines: HoldLine[]): Promise<
       .first<{ onHand: number }>();
     const sellable = Number(row?.onHand ?? 0);
     const held = await readHeldForVariant(db, line.productVariantId);
+    if (requestId && (await ledgerRowExists(db, [rowId("hold"), rowId("unhold")]))) {
+      results.push({
+        variantId: line.productVariantId,
+        applied: true,
+        duplicate: true,
+        sellableAfter: sellable,
+        heldAfter: held,
+      });
+      continue;
+    }
 
     const plan = planHoldMovement({
       sellable,
@@ -2568,7 +2751,7 @@ export async function applyHoldToDb(db: D1Database, lines: HoldLine[]): Promise<
     const now = Date.now();
     const statements: D1PreparedStatement[] = [];
     let running = sellable;
-    const entry = (movementType: string, delta: number, after: number) =>
+    const entry = (movementType: "hold" | "unhold", delta: number, after: number) =>
       db
         .prepare(
           `INSERT INTO stock_ledger_entries
@@ -2576,7 +2759,7 @@ export async function applyHoldToDb(db: D1Database, lines: HoldLine[]): Promise<
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
-          crypto.randomUUID(),
+          rowId(movementType),
           line.productVariantId,
           movementType,
           delta,
@@ -2789,23 +2972,35 @@ export async function shopeeSyncWorklist(env: Env): Promise<Response> {
 }
 
 /**
- * Clear done: stamp shopee_synced_at = now on the given products, so their already-counted movements
- * stop qualifying and they leave the worklist. Guarded to shopee_listed rows — the worklist only ever
- * shows those, and it keeps a stray id from writing a sync time onto an off-Shopee product.
+ * Clear done: the given products' already-counted movements stop qualifying, so they leave the
+ * worklist. Each is stamped with the newest change the page SHOWED (its `lastChangedAt`), never
+ * "now": a sale after the page loaded stays on the list (bug hunt 24 Dec 2026). An older app sends
+ * ids only, and those are stamped `nowMs`. The mark never moves back. Guarded to shopee_listed rows
+ * — the worklist only ever shows those, and it keeps a stray id from writing a sync time onto an
+ * off-Shopee product.
  */
 export async function markShopeeSynced(
   env: Env,
-  productIds: string[],
+  done: readonly (string | { id: string; lastChangedAt: number })[],
   nowMs: number,
 ): Promise<Response> {
-  if (productIds.length === 0) return json({ ok: true, updated: 0 });
-  const placeholders = productIds.map(() => "?").join(",");
+  if (done.length === 0) return json({ ok: true, updated: 0 });
+  const seen = done.map((d) =>
+    typeof d === "string"
+      ? { id: d, at: nowMs }
+      : { id: d.id, at: Math.min(d.lastChangedAt, nowMs) },
+  );
   await env.DB.prepare(
-    `UPDATE products SET shopee_synced_at = ? WHERE id IN (${placeholders}) AND shopee_listed = 1`,
+    `UPDATE products
+     SET shopee_synced_at = MAX(COALESCE(shopee_synced_at, 0), (
+       SELECT MAX(json_extract(value, '$.at')) FROM json_each(?1)
+       WHERE json_extract(value, '$.id') = products.id))
+     WHERE shopee_listed = 1
+       AND id IN (SELECT json_extract(value, '$.id') FROM json_each(?1))`,
   )
-    .bind(nowMs, ...productIds)
+    .bind(JSON.stringify(seen))
     .run();
-  return json({ ok: true, updated: productIds.length });
+  return json({ ok: true, updated: done.length });
 }
 
 const DEFAULT_TERMS_TEMPLATE = [
@@ -3239,6 +3434,14 @@ export async function transitionClaim(
   if (!row) return { ok: false, reason: "not found" };
   if (!isClaimState(row.state)) return { ok: false, reason: "claim is in an unreadable state" };
   if (!canTransition(row.state, to)) return { ok: false, reason: `cannot go ${row.state} → ${to}` };
+  // A claim settled in cash is done when the refund is recorded (recordClaimRefund), not before.
+  if (to === "done" && row.resolution === "refund") {
+    const order = await db
+      .prepare(`SELECT refunded_at AS refundedAt FROM sales_orders WHERE id = ?`)
+      .bind(row.orderId)
+      .first<{ refundedAt: number | null }>();
+    if (order?.refundedAt == null) return { ok: false, reason: "record the refund first" };
+  }
 
   const actor = actorFor(row.state, to);
   // Only the field belonging to this actor is touched; the other keeps whatever it already held.
@@ -3531,11 +3734,16 @@ export async function getOrderDetail(db: D1Database, id: string): Promise<OrderD
                   (SELECT COUNT(*) FROM sales_orders o
                     WHERE o.storefront_customer_id = c.id AND o.channel = 'airplus'
                       AND o.order_status = 'delivered') AS completeCount,
+                  -- The same rule as the credit score (core creditEventFromOrder): a cancel with a
+                  -- reason counts only when the customer asked for it.
                   (SELECT COUNT(*) FROM sales_orders o
                     WHERE o.storefront_customer_id = c.id AND o.channel = 'airplus'
                       AND (o.order_status = 'expired'
                            OR (o.order_status = 'cancelled'
-                               AND o.payment_status IN ('pending','cod_denied')))) AS incompleteCount
+                               AND CASE WHEN COALESCE(o.cancel_reason, '') <> ''
+                                        THEN o.cancel_reason = 'customer_request'
+                                        ELSE o.payment_status IN ('pending','cod_denied')
+                                   END))) AS incompleteCount
            FROM storefront_customers c WHERE c.id = ?`,
         )
         .bind(storefrontCustomerId)
@@ -3934,6 +4142,28 @@ export async function updateOrder(
     return { ok: false, code: 409, reason: "use the cancel action to cancel an order" };
   }
 
+  const from = normalizeOrderStatus(row.orderStatus);
+  const to = "orderStatus" in patch ? normalizeOrderStatus(patch.orderStatus) : from;
+  const closed = from === "cancelled" || from === "expired";
+  // Only the 48h sweep expires an order, because it gives the stock back with it; and a closed order
+  // stays closed, because that stock is already back on the shelf (bug hunt 24 Dec 2026).
+  if (to !== from && (closed || to === "expired")) {
+    return {
+      ok: false,
+      code: 409,
+      reason: closed
+        ? "this order is already cancelled or expired"
+        : "an unpaid order expires by itself; it cannot be set by hand",
+    };
+  }
+  // A page left open could ship an order cancelled on another phone.
+  if (
+    (closed && "shippingRealSatang" in patch && patch.shippingRealSatang != null) ||
+    (to === "shipped" && from != null && !["shipped", ...CANCELLABLE_ORDER_STATUSES].includes(from))
+  ) {
+    return { ok: false, code: 409, reason: "this order can no longer be shipped" };
+  }
+
   // ส่งถึงแล้ว only after the parcel went out (plan 13.7, owner 24 Nov 2026: "close the gap"): a
   // wrong tap must not finish an order that was never sent. Saying it again is harmless.
   if (
@@ -4003,24 +4233,37 @@ export async function updateOrder(
     next.shipTimeMs = Date.now();
   }
 
-  await db
+  // Only what was edited is written: a note saved while a slip was being approved used to put the
+  // old payment status back (bug hunt 24 Dec 2026).
+  const sets: string[] = [];
+  const binds: (string | number | null)[] = [];
+  const set = (column: string, value: string | number | null | undefined) => {
+    sets.push(`${column} = ?`);
+    binds.push(value ?? null);
+  };
+  if ("orderStatus" in patch) set("order_status", next.orderStatus);
+  if ("paymentStatus" in patch) set("payment_status", next.paymentStatus);
+  if ("carrier" in patch) set("carrier", next.carrier);
+  if ("trackingNo" in patch) set("tracking_no", next.trackingNo);
+  if (next.shipTimeMs !== row.shipTimeMs) set("ship_time_ms", next.shipTimeMs);
+  if ("staffNote" in patch) set("staff_note", next.staffNote);
+  if ("shippingRealSatang" in patch) set("shipping_real_satang", next.shippingRealSatang);
+  if ("shippingOfferSatang" in patch) set("shipping_offer_satang", next.shippingOfferSatang);
+  if (sets.length === 0) return { ok: true, order: next };
+  // Every check above was made against the statuses read at the top, so a status or a drop-off is
+  // written only while they still hold.
+  const guarded =
+    "orderStatus" in patch || "paymentStatus" in patch || "shippingRealSatang" in patch;
+  const saved = await db
     .prepare(
-      `UPDATE sales_orders SET order_status = ?, payment_status = ?, carrier = ?, tracking_no = ?,
-              ship_time_ms = ?, staff_note = ?, shipping_real_satang = ?, shipping_offer_satang = ?
-       WHERE id = ? AND channel = 'airplus'`,
+      `UPDATE sales_orders SET ${sets.join(", ")} WHERE id = ? AND channel = 'airplus'
+       ${guarded ? "AND order_status IS ? AND payment_status IS ?" : ""}`,
     )
-    .bind(
-      next.orderStatus,
-      next.paymentStatus,
-      next.carrier,
-      next.trackingNo,
-      next.shipTimeMs,
-      next.staffNote ?? null,
-      next.shippingRealSatang,
-      next.shippingOfferSatang,
-      id,
-    )
+    .bind(...binds, id, ...(guarded ? [row.orderStatus, row.paymentStatus] : []))
     .run();
+  if (guarded && saved.meta?.changes === 0) {
+    return { ok: false, code: 409, reason: "this order changed while it was being saved" };
+  }
 
   // Timeline entry, but only when a status actually moved — a carrier or tracking correction is not
   // a timeline event, and writing one for every PATCH would bury the transitions that matter.
@@ -4271,7 +4514,7 @@ function returnFlashSlots(
 async function restockOrderStatements(
   db: D1Database,
   orderId: string,
-  reason: "order_cancelled" | "order_expired",
+  reason: "order_cancelled" | "order_expired" | null,
   now: number,
   guard?: { sql: string; binds: unknown[] },
 ): Promise<{ statements: D1PreparedStatement[]; units: number }> {
@@ -4388,17 +4631,6 @@ export async function recordRefund(
     };
   if (!slipImageKey) return { ok: false, code: 400, reason: "a refund slip is required" };
 
-  // A cancelled order's stock already came back at the cancel (cancelOrderInDb) — the goods never
-  // left the shelf — so only a bounced parcel restocks here.
-  // Restock the returned goods. On-hand is read once per variant then threaded as a running total, so
-  // two lines of the same variant stack rather than each restocking off the same pre-batch read.
-  const { results: lines } = await db
-    .prepare(
-      `SELECT product_variant_id AS variantId, quantity FROM sales_order_lines WHERE sales_order_id = ?`,
-    )
-    .bind(id)
-    .all<{ variantId: string | null; quantity: number }>();
-
   // Two taps at once both passed the refunded_at check above, and the goods came back twice (bug
   // hunt 15 Nov 2026). So the order is marked FIRST, only if nobody marked it yet, and everything
   // after is guarded on that mark being THIS refund's (its time and its slip).
@@ -4414,40 +4646,11 @@ export async function recordRefund(
       )
       .bind(order.grandTotalSatang, now, actorEmail, slipImageKey, id),
   ];
-  const onHand: Record<string, number> = {};
-  for (const line of cancelled ? [] : (lines ?? [])) {
-    if (!line.variantId) continue;
-    const vid = line.variantId;
-    if (!(vid in onHand)) {
-      const row = await db
-        .prepare(
-          "SELECT COALESCE(SUM(quantity_delta), 0) AS onHand FROM stock_ledger_entries WHERE product_variant_id = ?",
-        )
-        .bind(vid)
-        .first<{ onHand: number }>();
-      onHand[vid] = Number(row?.onHand ?? 0);
-    }
-    const after = onHand[vid]! + line.quantity;
-    onHand[vid] = after;
-    statements.push(
-      db
-        .prepare(
-          `INSERT INTO stock_ledger_entries (id, product_variant_id, movement_type, quantity_delta,
-             quantity_after, source_type, source_id, created_at)
-           SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${thisRefund.sql}`,
-        )
-        .bind(
-          crypto.randomUUID(),
-          vid,
-          "refund_return",
-          line.quantity,
-          after,
-          "sales_order",
-          id,
-          now,
-          ...thisRefund.binds,
-        ),
-    );
+  // A cancelled order's stock already came back at the cancel (cancelOrderInDb) — the goods never
+  // left the shelf — so only a bounced parcel restocks here: what ITS ledger rows took, not what
+  // its lines say, because checkout's deduction can fail and then nothing was ever taken.
+  if (!cancelled) {
+    statements.push(...(await restockOrderStatements(db, id, null, now, thisRefund)).statements);
   }
   await db.batch(statements);
   const after = await db
@@ -4513,29 +4716,48 @@ export async function recordClaimRefund(
   if (!slipImageKey) return { ok: false, code: 400, reason: "a refund slip is required" };
 
   // Money back on the order — the SAME fields the failed-delivery refund writes, so orderMoney reads
-  // the refund in both books. No restock: the item is defective, not resellable.
-  await db
-    .prepare(
-      `UPDATE sales_orders SET payment_status = 'refunded', refund_satang = ?, refunded_at = ?,
-             refund_actor_email = ?, refund_slip_image_key = ? WHERE id = ?`,
-    )
-    .bind(claim.grandTotalSatang, now, actorEmail, slipImageKey, claim.orderId)
-    .run();
-  // Close the claim. mechanic_approved → done keeps order_status at 'claimed', so this appends no
-  // duplicate; the meaningful 'refunded' step is written just below.
-  const moved = await transitionClaim(db, claimId, "done", actorEmail, now);
-  if (!moved.ok)
-    return { ok: false, code: 409, reason: moved.reason ?? "could not close the claim" };
-  await appendOrderStatusHistory(db, {
-    orderId: claim.orderId,
-    orderStatus: "claimed",
-    paymentStatus: "refunded",
-    event: "refunded",
-    actorEmail,
-    note: "คืนเงินเคลมแล้ว",
-    at: now,
-  });
-  return { ok: true };
+  // the refund in both books. No restock: the item is defective, not resellable. All in one batch,
+  // guarded like recordRefund: an error between separate writes used to leave the order refunded and
+  // the claim open for good (bug hunt 24 Dec 2026).
+  const thisRefund = {
+    sql: `EXISTS (SELECT 1 FROM sales_orders WHERE id = ? AND refunded_at = ? AND refund_slip_image_key = ?)`,
+    binds: [claim.orderId, now, slipImageKey],
+  };
+  const stamp =
+    actorFor("mechanic_approved", "done") === "mechanic"
+      ? "mechanic_name = ?, mechanic_decided_at = ?"
+      : "admin_email = ?, admin_decided_at = ?";
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE sales_orders SET order_status = 'claimed', payment_status = 'refunded',
+               refund_satang = ?, refunded_at = ?, refund_actor_email = ?, refund_slip_image_key = ?
+         WHERE id = ? AND refunded_at IS NULL
+           AND EXISTS (SELECT 1 FROM order_claims WHERE id = ? AND state = 'mechanic_approved')`,
+      )
+      .bind(claim.grandTotalSatang, now, actorEmail, slipImageKey, claim.orderId, claimId),
+    db
+      .prepare(
+        `UPDATE order_claims SET state = 'done', ${stamp}, updated_at = ?
+         WHERE id = ? AND ${thisRefund.sql}`,
+      )
+      .bind(actorEmail, now, now, claimId, ...thisRefund.binds),
+    db
+      .prepare(
+        `INSERT INTO order_status_history
+           (id, order_id, order_status, payment_status, event, actor_email, note, created_at)
+         SELECT ?, ?, 'claimed', 'refunded', 'refunded', ?, 'คืนเงินเคลมแล้ว', ?
+         WHERE ${thisRefund.sql}`,
+      )
+      .bind(crypto.randomUUID(), claim.orderId, actorEmail, now, ...thisRefund.binds),
+  ]);
+  const mine = await db
+    .prepare(`SELECT ${thisRefund.sql} AS mine`)
+    .bind(...thisRefund.binds)
+    .first<{ mine: number }>();
+  return mine?.mine
+    ? { ok: true }
+    : { ok: false, code: 409, reason: "this order has already been refunded" };
 }
 
 /**
@@ -4624,21 +4846,16 @@ export async function expireUnpaidOrders(
 
   if (!stale?.length) return 0;
 
-  await db
-    .prepare(
-      `UPDATE sales_orders SET order_status = 'expired', payment_status = 'expired'
-       WHERE channel = 'airplus' AND order_status = 'new' AND payment_status = 'pending'
-         AND COALESCE(payment_expires_at, order_created_at + ?) <= ?`,
-    )
-    .bind(EXPIRY_MS, now)
-    .run();
-
-  // Each order is then CLAIMED by its one "expired" timeline step, written only if it is not there
-  // yet. The sweep runs on every order list and on the timer, and two at the same moment both gave
+  // Each order expires in ONE batch with everything it gives back: marking them all first and then
+  // returning stock order by order lost the stock for good when the Worker stopped in between (bug
+  // hunt 24 Dec 2026). It is CLAIMED by its one "expired" timeline step, written only if it is not
+  // there yet. The sweep runs on every order list and on the timer, and two at the same moment both gave
   // the stock back (bug hunt 15 Nov 2026); now everything below is guarded on THIS sweep's step.
   // No human triggers this, and it runs inside a GET which the audit wrapper ignores — so the step
   // is the only trace an expiry leaves anywhere. Null actor: the system did it.
-  for (const o of stale) {
+  let expired = 0;
+  const customerIds = new Set<string>();
+  const expireOne = async (o: { id: string; customerId: string | null }) => {
     const stepId = crypto.randomUUID();
     const thisExpiry = {
       sql: `EXISTS (SELECT 1 FROM order_status_history WHERE id = ?)`,
@@ -4648,6 +4865,13 @@ export async function expireUnpaidOrders(
     // before this, every expired order quietly lost its units).
     const restock = await restockOrderStatements(db, o.id, "order_expired", now, thisExpiry);
     await db.batch([
+      db
+        .prepare(
+          `UPDATE sales_orders SET order_status = 'expired', payment_status = 'expired'
+           WHERE id = ? AND order_status = 'new' AND payment_status = 'pending'
+             AND COALESCE(payment_expires_at, order_created_at + ?) <= ?`,
+        )
+        .bind(o.id, EXPIRY_MS, now),
       db
         .prepare(
           `INSERT INTO order_status_history
@@ -4670,14 +4894,24 @@ export async function expireUnpaidOrders(
         )
         .bind(o.id, now, ...thisExpiry.binds),
     ]);
+  };
+  for (const o of stale) {
+    try {
+      await expireOne(o);
+      expired += 1;
+      if (o.customerId) customerIds.add(o.customerId);
+    } catch (err) {
+      // Nothing of this order was written, so the next sweep takes it again. The order list, which
+      // runs this too, still opens.
+      console.error(`could not expire order ${o.id}:`, err);
+    }
   }
 
-  const customerIds = new Set(stale.map((o) => o.customerId).filter(Boolean) as string[]);
   for (const cid of customerIds) {
     await recalculateCustomerCredit(db, cid, now);
   }
 
-  return stale.length;
+  return expired;
 }
 
 /** Recent on-site sales with their aggregated gross profit (for the sales/finance views). */
@@ -4743,11 +4977,12 @@ async function queryExpenses(db: D1Database): Promise<ExpenseRow[]> {
 
 async function createExpenseInDb(
   db: D1Database,
-  input: Partial<ExpenseInput>,
+  input: Partial<ExpenseInput> & { id?: string },
 ): Promise<{ ok: true; expense: ExpenseRow } | { ok: false; error: string }> {
   const reason = validateExpenseInput(input);
   if (reason) return { ok: false, error: reason };
-  const id = crypto.randomUUID();
+  if (badSaveId(input.id)) return { ok: false, error: "id must be a uuid" };
+  const id = input.id ?? crypto.randomUUID();
   const now = Date.now();
   const conversion = input.conversion!.trim();
   const note =
@@ -4756,10 +4991,26 @@ async function createExpenseInDb(
     .prepare(
       `INSERT INTO expenses
          (id, channel, conversion, amount_satang, note, occurred_at, created_at, archived)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+       ON CONFLICT(id) DO UPDATE SET
+         channel = excluded.channel,
+         conversion = excluded.conversion,
+         amount_satang = excluded.amount_satang,
+         note = excluded.note,
+         occurred_at = excluded.occurred_at
+       WHERE archived = 0`,
     )
     .bind(id, input.channel!, conversion, input.amountSatang!, note, input.occurredAt!, now)
     .run();
+  if (input.id) {
+    // Sent before and saved, and perhaps corrected since (the form still open after a lost reply):
+    // the last one sent is what the books keep.
+    const row = await db
+      .prepare(`SELECT ${EXPENSE_COLUMNS} FROM expenses WHERE id = ?`)
+      .bind(id)
+      .first<ExpenseRow>();
+    if (row) return { ok: true, expense: expenseRow(row) };
+  }
   return {
     ok: true,
     expense: {
@@ -4806,9 +5057,11 @@ async function updateExpenseInDb(
  * nothing. A new slip replaces the old one (📎 เปลี่ยนรูป).
  */
 async function putExpenseSlip(env: Env, id: string, request: Request): Promise<Response> {
-  const live = await env.DB.prepare(`SELECT id FROM expenses WHERE id = ? AND archived = 0`)
+  const live = await env.DB.prepare(
+    `SELECT slip_key AS slipKey FROM expenses WHERE id = ? AND archived = 0`,
+  )
     .bind(id)
-    .first<{ id: string }>();
+    .first<{ slipKey: string | null }>();
   if (!live) return json({ ok: false, error: "expense not found" }, 404);
   const bytes = await request.arrayBuffer();
   const contentType = request.headers.get("content-type") ?? "";
@@ -4819,6 +5072,7 @@ async function putExpenseSlip(env: Env, id: string, request: Request): Promise<R
   await env.DB.prepare(`UPDATE expenses SET slip_key = ? WHERE id = ? AND archived = 0`)
     .bind(key, id)
     .run();
+  if (live.slipKey) await env.IMAGES.delete(live.slipKey).catch(() => {});
   return json({ ok: true });
 }
 
@@ -4869,6 +5123,7 @@ export interface DraftInput {
   mileageKm?: number | null; // the car's mileage (km); null/absent = not recorded
   buyerName?: string | null; // the mechanic buyer's name on a ช่าง/B2B bill
   buyerKind?: "customer" | "mechanic" | null; // who it is for; a ช่าง draft may have no name
+  customer?: { name: string; phones: string[] } | null; // as typed; saved to customers on issue only
   lines: SyncLine[];
   // Bill-level discount (drafts/quotations store it here so the total is right and a reopened quote
   // restores the exact input). `discountSatang` is the computed amount; kind/value are the raw input.
@@ -4879,6 +5134,34 @@ export interface DraftInput {
 
 export type SaveDraftResult =
   { ok: true; draftId: string; totals: DraftTotals } | { ok: false; error: string };
+
+/**
+ * The customer's name and phones on a draft, as one JSON text in `onsite_sales.device_id`: a column
+ * from the first design that nothing ever wrote. Bills leave it null (their customer is on the
+ * car's own record), and it is never `buyer_name`, which means a ช่าง bill to every reader.
+ */
+function draftCustomerText(customer: DraftInput["customer"]): string | null | { error: string } {
+  if (customer == null) return null;
+  const { name, phones } = customer;
+  if (
+    typeof name !== "string" ||
+    !Array.isArray(phones) ||
+    phones.some((p) => typeof p !== "string")
+  ) {
+    return { error: "customer must be a name and a list of phones" };
+  }
+  const kept = { name: name.trim(), phones: phones.map((p) => p.trim()).filter(Boolean) };
+  return kept.name || kept.phones.length > 0 ? JSON.stringify(kept) : null;
+}
+
+function readDraftCustomer(text: string | null): DraftInput["customer"] {
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as { name: string; phones: string[] };
+  } catch {
+    return null;
+  }
+}
 
 /** Persist a draft/quotation and REPLACE its lines. No stock, no ledger — pure cart storage. */
 export async function saveDraftToDb(db: D1Database, draft: DraftInput): Promise<SaveDraftResult> {
@@ -4896,6 +5179,8 @@ export async function saveDraftToDb(db: D1Database, draft: DraftInput): Promise<
   if (buyerKind !== null && buyerKind !== "customer" && buyerKind !== "mechanic") {
     return { ok: false, error: "buyerKind must be 'customer' or 'mechanic'" };
   }
+  const customer = draftCustomerText(draft.customer);
+  if (customer !== null && typeof customer === "object") return { ok: false, ...customer };
   // A finalized bill must never be reopened as an editable draft. Reusing a bill's id here would
   // flip its stage/totals via the upsert and strip its lines via the unconditional delete below —
   // silently corrupting a real financial record. New drafts mint fresh ids, so this only trips when
@@ -4924,10 +5209,10 @@ export async function saveDraftToDb(db: D1Database, draft: DraftInput): Promise<
       .prepare(
         `INSERT INTO onsite_sales
            (id, client_uuid, sale_number, sale_type, license_plate, plate_province, vehicle, notes,
-            mileage_km, buyer_name, buyer_kind, sync_status, subtotal_satang, discount_total_satang,
-            tax_total_satang, grand_total_satang, discount_kind, discount_value, sale_status, stage,
+            mileage_km, buyer_name, buyer_kind, device_id, sync_status, subtotal_satang,
+            discount_total_satang, tax_total_satang, grand_total_satang, discount_kind, discount_value, sale_status, stage,
             created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?, ?, 'open', ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?, ?, 'open', ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            sale_number = excluded.sale_number,
            sale_type = excluded.sale_type,
@@ -4938,6 +5223,7 @@ export async function saveDraftToDb(db: D1Database, draft: DraftInput): Promise<
            mileage_km = excluded.mileage_km,
            buyer_name = excluded.buyer_name,
            buyer_kind = excluded.buyer_kind,
+           device_id = excluded.device_id,
            subtotal_satang = excluded.subtotal_satang,
            discount_total_satang = excluded.discount_total_satang,
            tax_total_satang = excluded.tax_total_satang,
@@ -4958,6 +5244,7 @@ export async function saveDraftToDb(db: D1Database, draft: DraftInput): Promise<
         extras.mileageKm,
         extras.buyerName,
         buyerKind,
+        customer,
         totals.subtotalSatang,
         billDiscount,
         totals.taxTotalSatang,
@@ -5011,12 +5298,13 @@ export async function listOpenDrafts(db: D1Database): Promise<unknown[]> {
       `SELECT id, client_uuid AS clientUuid, sale_number AS saleNumber, sale_type AS saleType,
               license_plate AS licensePlate, plate_province AS plateProvince, vehicle, notes, stage,
               mileage_km AS mileageKm, buyer_name AS buyerName, buyer_kind AS buyerKind,
+              device_id AS customerText,
               grand_total_satang AS grandTotalSatang, discount_total_satang AS discountTotalSatang,
               discount_kind AS discountKind, discount_value AS discountValue, created_at AS createdAt
        FROM onsite_sales WHERE stage IN ('draft', 'quotation')
        ORDER BY created_at DESC LIMIT ${LIST_LIMIT}`,
     )
-    .all<{ id: string }>();
+    .all<{ id: string; customerText: string | null }>();
   const rows = heads.results ?? [];
   const ids = rows.map((r) => r.id);
   const byDraft = new Map<string, unknown[]>();
@@ -5027,9 +5315,10 @@ export async function listOpenDrafts(db: D1Database): Promise<unknown[]> {
                 line_type AS lineType, description, barcode_value AS barcodeValue, quantity,
                 unit_price_satang AS unitPriceSatang, discount_satang AS discountSatang,
                 tax_satang AS taxSatang, unit_cost_satang AS unitCostSatang
-         FROM onsite_sale_lines WHERE onsite_sale_id IN (${ids.map(() => "?").join(",")})`,
+         FROM onsite_sale_lines
+         WHERE onsite_sale_id IN (SELECT value FROM json_each(?))`,
       )
-      .bind(...ids)
+      .bind(JSON.stringify(ids))
       .all<{ onsiteSaleId: string }>();
     for (const l of lines.results ?? []) {
       const list = byDraft.get(l.onsiteSaleId) ?? [];
@@ -5037,7 +5326,11 @@ export async function listOpenDrafts(db: D1Database): Promise<unknown[]> {
       byDraft.set(l.onsiteSaleId, list);
     }
   }
-  return rows.map((r) => ({ ...r, lines: byDraft.get(r.id) ?? [] }));
+  return rows.map(({ customerText, ...r }) => ({
+    ...r,
+    customer: readDraftCustomer(customerText),
+    lines: byDraft.get(r.id) ?? [],
+  }));
 }
 
 /** Delete a draft/quotation and its lines. The stage guard makes it impossible to delete a bill —
@@ -5262,7 +5555,7 @@ export async function getCustomerDetail(
               subtotal_satang AS subtotalSatang, discount_total_satang AS discountTotalSatang,
               tax_total_satang AS taxTotalSatang, grand_total_satang AS grandTotalSatang,
               notes, vehicle, mileage_km AS mileageKm, buyer_name AS buyerName,
-              payment_method AS paymentMethod
+              payment_method AS paymentMethod, sale_status AS saleStatus
        FROM onsite_sales
        WHERE license_plate = ? AND plate_province = ? AND stage IN ('bill', 'quotation')
        ORDER BY created_at DESC LIMIT ${LIST_LIMIT}`,
@@ -5287,9 +5580,9 @@ export async function getCustomerDetail(
          LEFT JOIN product_variants v ON v.id = l.product_variant_id
          LEFT JOIN products p ON p.id = v.product_id
          LEFT JOIN brands b ON b.id = p.brand_id
-         WHERE l.onsite_sale_id IN (${ids.map(() => "?").join(",")})`,
+         WHERE l.onsite_sale_id IN (SELECT value FROM json_each(?))`,
       )
-      .bind(...ids)
+      .bind(JSON.stringify(ids))
       .all<{ onsiteSaleId: string }>();
     for (const l of lines.results ?? []) {
       const arr = byId.get(l.onsiteSaleId) ?? [];
@@ -5725,7 +6018,7 @@ export interface BarcodeLookup {
  * "DI446610-17104W  1PC"), then that code as a Product ID on the product's first variant.
  */
 export async function lookupBarcode(db: D1Database, code: string): Promise<BarcodeLookup | null> {
-  const byBarcode = (value: string) =>
+  const byBarcode = (value: string, leftover: boolean) =>
     db
       .prepare(
         `SELECT b.barcode_value AS barcode,
@@ -5737,6 +6030,7 @@ export async function lookupBarcode(db: D1Database, code: string): Promise<Barco
          JOIN product_variants v ON v.id = b.product_variant_id
          JOIN products p ON p.id = v.product_id
          WHERE b.barcode_value = ?
+           AND ${leftover ? "" : "NOT "}${LEFTOVER}
            AND p.status <> 'archived'
          LIMIT 1`,
       )
@@ -5745,10 +6039,9 @@ export async function lookupBarcode(db: D1Database, code: string): Promise<Barco
   const raw = code.trim();
   const part = scannedCode(raw);
   if (!part) return null;
-  const exact = await byBarcode(raw);
-  if (exact) return exact;
-  if (part !== raw) {
-    const hit = await byBarcode(part);
+  const codes = part === raw ? [raw] : [raw, part];
+  for (const c of codes) {
+    const hit = await byBarcode(c, false);
     if (hit) return hit;
   }
   const byRef = await db
@@ -5767,7 +6060,13 @@ export async function lookupBarcode(db: D1Database, code: string): Promise<Barco
     )
     .bind(part, part)
     .first<BarcodeLookup>();
-  return byRef ?? null;
+  if (byRef) return byRef;
+  // Last: the old code of a renamed product, so its printed labels scan while nobody else uses it.
+  for (const c of codes) {
+    const hit = await byBarcode(c, true);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 export function ean13CheckDigit(digits12: string): string {
@@ -6024,7 +6323,9 @@ export async function updateProduct(
 ): Promise<void> {
   await db
     .prepare(
-      "UPDATE products SET name = ?, description = ?, status = ?, shopee_listed = ?, lazada_listed = IFNULL(?,lazada_listed), thaimart_listed = IFNULL(?,thaimart_listed), shopee_item_id = ?, product_ref = ?, category = ?, weight_grams = ?, width_mm = ?, length_mm = ?, height_mm = ?, brand_id = ?, type_id = ?, usage_id = ?, updated_at = ? WHERE id = ?",
+      "UPDATE products SET name = ?, description = ?, status = ?, shopee_listed = ?, lazada_listed = IFNULL(?,lazada_listed), thaimart_listed = IFNULL(?,thaimart_listed), shopee_item_id = ?, product_ref = ?, category = ?, weight_grams = ?, width_mm = ?, length_mm = ?, height_mm = ?, brand_id = ?, type_id = ?, usage_id = ?, " +
+        BUMP_UPDATED +
+        " WHERE id = ?",
     )
     .bind(
       fields.name.trim(),
@@ -6457,6 +6758,37 @@ export async function countFitmentsUsingAttribute(
   return 0;
 }
 
+/**
+ * How many coupons are only for this brand, category or car (ใช้กับ). Deleting it would leave them
+ * for nothing at all. A car brand counts its models' coupons too: they go with it.
+ */
+async function countCouponsFor(db: D1Database, table: string, id: string): Promise<number> {
+  const models =
+    table === "car_brands"
+      ? " OR target_id IN (SELECT id FROM car_models WHERE car_brand_id = ?1)"
+      : "";
+  const row = await db
+    .prepare(
+      `SELECT COUNT(DISTINCT coupon_id) AS n FROM coupon_targets WHERE target_id = ?1${models}`,
+    )
+    .bind(id)
+    .first<{ n: number }>();
+  return Number(row?.n ?? 0);
+}
+
+const couponsRefusal = (n: number) =>
+  json({ error: `still used by ${n} coupon(s)`, count: n }, 409);
+
+/** The cover picture of a category or brand about to go, for `deleteUnusedImages` afterwards. */
+async function coverOf(db: D1Database, table: string, id: string): Promise<string | null> {
+  if (!Object.values(TAXONOMY_IMAGE_TABLE).includes(table)) return null;
+  const row = await db
+    .prepare(`SELECT image_key AS imageKey FROM ${table} WHERE id = ?`)
+    .bind(id)
+    .first<{ imageKey: string | null }>();
+  return row?.imageKey ?? null;
+}
+
 /** Remove an option. Callers must first ensure no product references it (see the DELETE route). */
 export async function deleteAttribute(db: D1Database, table: string, id: string): Promise<void> {
   await db.prepare(`DELETE FROM ${table} WHERE id = ?`).bind(id).run();
@@ -6793,24 +7125,18 @@ export async function setProductFitments(
 }
 
 /**
- * Set a variant's primary barcode and make it scannable. Upserts the barcodes table (ignoring a
- * value already taken globally) so POS lookup finds it. Empty value is a no-op.
+ * Set a variant's primary barcode and make it scannable (see takeCode), letting go of `oldCode`.
+ * Empty value is a no-op.
  */
 export async function setVariantBarcode(
   db: D1Database,
   variantId: string,
   value: string,
+  oldCode: string | null = null,
 ): Promise<void> {
   const v = value.trim();
   if (!v) return;
-  await db.batch([
-    db.prepare("UPDATE product_variants SET barcode_primary = ? WHERE id = ?").bind(v, variantId),
-    db
-      .prepare(
-        "INSERT INTO barcodes (id, product_variant_id, barcode_value, is_primary, is_internal_generated, created_at) VALUES (?, ?, ?, 1, 0, ?) ON CONFLICT(barcode_value) DO NOTHING",
-      )
-      .bind(crypto.randomUUID(), variantId, v, Date.now()),
-  ]);
+  await db.batch(takeCode(db, variantId, v, oldCode, Date.now()));
 }
 
 /**
@@ -6829,8 +7155,8 @@ export async function setVariantBarcode(
  */
 export async function setProductPaused(db: D1Database, id: string, paused: boolean): Promise<void> {
   await db
-    .prepare("UPDATE products SET status = ? WHERE id = ?")
-    .bind(paused ? "paused" : "active", id)
+    .prepare(`UPDATE products SET status = ?, ${BUMP_UPDATED} WHERE id = ?`)
+    .bind(paused ? "paused" : "active", Date.now(), id)
     .run();
 }
 
@@ -6840,7 +7166,8 @@ export async function setProductPaused(db: D1Database, id: string, paused: boole
  * `sales_order_lines` and `onsite_sale_lines` point at a VARIANT and keep no product name of their
  * own, so removing the product would leave a past order holding a line that cannot say what was in
  * it — and Finance is built from those lines. The stock ledger is an append-only audit trail for
- * the same reason. Any one of the three means "archive it, do not delete it".
+ * the same reason, and a repair job's line names the part being fitted. Any one of them means
+ * "archive it, do not delete it".
  */
 export async function productHasHistory(db: D1Database, id: string): Promise<boolean> {
   const row = await db
@@ -6852,6 +7179,8 @@ export async function productHasHistory(db: D1Database, id: string): Promise<boo
             JOIN product_variants v ON v.id = l.product_variant_id WHERE v.product_id = ?1)
        + (SELECT COUNT(*) FROM stock_ledger_entries e
             JOIN product_variants v ON v.id = e.product_variant_id WHERE v.product_id = ?1)
+       + (SELECT COUNT(*) FROM repair_job_lines l
+            JOIN product_variants v ON v.id = l.product_variant_id WHERE v.product_id = ?1)
        AS n`,
     )
     .bind(id)
@@ -6859,7 +7188,9 @@ export async function productHasHistory(db: D1Database, id: string): Promise<boo
   return (row?.n ?? 0) > 0;
 }
 
-export type DeleteProductResult = { ok: true } | { ok: false; reason: "has_history" };
+export type DeleteProductResult =
+  | { ok: true; /** Its pictures, for the route to take away. */ imageKeys: string[] }
+  | { ok: false; reason: "has_history" };
 
 /**
  * Delete a product FOR REAL — the owner's "delete = delete from the system" (2026-08-24).
@@ -6878,6 +7209,18 @@ export async function deleteProductForever(
 ): Promise<DeleteProductResult> {
   if (await productHasHistory(db, id)) return { ok: false, reason: "has_history" };
   const variantIds = `SELECT id FROM product_variants WHERE product_id = ?`;
+  const { results: pictures } = await db
+    .prepare(
+      `SELECT image_key AS k FROM product_images WHERE product_id = ?1
+       UNION SELECT image_key FROM product_variants WHERE product_id = ?1
+       UNION SELECT image_key FROM products WHERE id = ?1`,
+    )
+    .bind(id)
+    .all<{ k: string | null }>();
+  const group = await db
+    .prepare("SELECT group_id AS g FROM products WHERE id = ?")
+    .bind(id)
+    .first<{ g: string | null }>();
   await db.batch([
     db.prepare(`DELETE FROM campaign_prices WHERE product_variant_id IN (${variantIds})`).bind(id),
     db.prepare(`DELETE FROM pricing_profiles WHERE product_variant_id IN (${variantIds})`).bind(id),
@@ -6886,9 +7229,17 @@ export async function deleteProductForever(
     db.prepare(`DELETE FROM product_fitments WHERE product_id = ?`).bind(id),
     db.prepare(`DELETE FROM product_images WHERE product_id = ?`).bind(id),
     db.prepare(`DELETE FROM product_terms WHERE product_id = ?`).bind(id),
+    db.prepare(`DELETE FROM coupon_targets WHERE target_id = ?`).bind(id),
     db.prepare(`DELETE FROM products WHERE id = ?`).bind(id),
+    // A group never holds fewer than two (productChoices.ts): the one left behind leaves it.
+    db
+      .prepare(
+        `UPDATE products SET group_id = NULL
+          WHERE group_id = ?1 AND (SELECT COUNT(*) FROM products WHERE group_id = ?1) < 2`,
+      )
+      .bind(group?.g ?? null),
   ]);
-  return { ok: true };
+  return { ok: true, imageKeys: pictures.flatMap((p) => (p.k ? [p.k] : [])) };
 }
 
 export interface VariantPricing {
@@ -7040,7 +7391,13 @@ function readCampaignPricesEdit(v: unknown): CampaignPricesEdit | null {
   return { add, update, remove: remove as string[] };
 }
 
-function campaignPriceRefusal(error: "variant_not_found" | "duplicate"): Response {
+function campaignPriceRefusal(error: CampaignPriceProblem["error"]): Response {
+  if (error === "price_too_high") {
+    return json(
+      { error: "the flash price must be below the product's normal price", reason: error },
+      400,
+    );
+  }
   return error === "variant_not_found"
     ? json({ error: "product variant not found" }, 404)
     : json({ error: "this product is already in the campaign" }, 409);
@@ -7427,7 +7784,10 @@ export async function deleteCoupon(
     .first<{ n: number }>();
   const redemptions = Number(row?.n ?? 0);
   if (redemptions > 0) return { deleted: false, redemptions };
-  await db.prepare("DELETE FROM coupons WHERE id = ?").bind(id).run();
+  await db.batch([
+    db.prepare("DELETE FROM coupon_targets WHERE coupon_id = ?").bind(id),
+    db.prepare("DELETE FROM coupons WHERE id = ?").bind(id),
+  ]);
   return { deleted: true, redemptions: 0 };
 }
 
@@ -7519,21 +7879,40 @@ export interface CampaignPriceInput {
   stockCap: number | null;
 }
 
-type CampaignPriceProblem = { error: "variant_not_found" | "duplicate" };
+type CampaignPriceProblem = { error: "variant_not_found" | "duplicate" | "price_too_high" };
 
-/** Every variant id exists (product_variants), or which problem stops the save. */
+/** The normal AirPlus price of each variant that exists; 0 when it was never priced. */
+async function normalPrices(
+  db: D1Database,
+  variantIds: readonly string[],
+): Promise<Map<string, number>> {
+  const { results } = await db
+    .prepare(
+      `SELECT v.id, COALESCE((SELECT pp.online_price_satang FROM pricing_profiles pp
+                               WHERE pp.product_variant_id = v.id
+                               ORDER BY pp.active_from DESC LIMIT 1), 0) AS price
+         FROM product_variants v WHERE v.id IN (SELECT value FROM json_each(?))`,
+    )
+    .bind(JSON.stringify(variantIds))
+    .all<{ id: string; price: number }>();
+  return new Map((results ?? []).map((r) => [r.id, Number(r.price)]));
+}
+
+/** Every variant exists, once, and is really cheaper in the sale; or which problem stops the save. */
 async function variantsProblem(
   db: D1Database,
-  prices: readonly CampaignPriceInput[],
+  prices: readonly { productVariantId: string; campaignPriceSatang: number }[],
 ): Promise<CampaignPriceProblem | null> {
   const ids = [...new Set(prices.map((p) => p.productVariantId))];
   if (ids.length !== prices.length) return { error: "duplicate" };
   if (ids.length === 0) return null;
-  const { results } = await db
-    .prepare(`SELECT id FROM product_variants WHERE id IN (${ids.map(() => "?").join(", ")})`)
-    .bind(...ids)
-    .all<{ id: string }>();
-  return (results ?? []).length === ids.length ? null : { error: "variant_not_found" };
+  const normal = await normalPrices(db, ids);
+  if (normal.size !== ids.length) return { error: "variant_not_found" };
+  return prices.some((p) =>
+    flashPriceTooHigh(p.campaignPriceSatang, normal.get(p.productVariantId)!),
+  )
+    ? { error: "price_too_high" }
+    : null;
 }
 
 /** Each insert gets its own created_at step, so the products list back in the order they were picked. */
@@ -7602,19 +7981,27 @@ export async function saveCampaignEdit(
   patch: CampaignPatch & { prices?: CampaignPricesEdit },
 ): Promise<{ ok: true } | CampaignPriceProblem> {
   const { add = [], update = [], remove = [] } = patch.prices ?? {};
-  if (add.length > 0) {
-    const problem = await variantsProblem(db, add);
-    if (problem) return problem;
+  if (add.length > 0 || update.length > 0) {
     const { results } = await db
       .prepare(
-        "SELECT id, product_variant_id AS variantId FROM campaign_prices WHERE campaign_id = ?",
+        `SELECT id, product_variant_id AS variantId, campaign_price_satang AS price
+           FROM campaign_prices WHERE campaign_id = ?`,
       )
       .bind(id)
-      .all<{ id: string; variantId: string }>();
-    const kept = new Set(
-      (results ?? []).filter((r) => !remove.includes(r.id)).map((r) => r.variantId),
-    );
+      .all<{ id: string; variantId: string; price: number }>();
+    const rows = results ?? [];
+    const kept = new Set(rows.filter((r) => !remove.includes(r.id)).map((r) => r.variantId));
     if (add.some((p) => kept.has(p.productVariantId))) return { error: "duplicate" };
+    // Only a price that moves is checked: the normal price may have dropped under a running sale,
+    // and changing its limit must still save.
+    const moved = update.flatMap((u) => {
+      const row = rows.find((r) => r.id === u.id);
+      return row && row.price !== u.campaignPriceSatang && kept.has(row.variantId)
+        ? [{ productVariantId: row.variantId, campaignPriceSatang: u.campaignPriceSatang }]
+        : [];
+    });
+    const problem = await variantsProblem(db, [...add, ...moved]);
+    if (problem) return problem;
   }
   const fields = campaignUpdate(db, id, patch);
   await db.batch([
@@ -7680,12 +8067,9 @@ export async function addCampaignPrice(
   db: D1Database,
   campaignId: string,
   input: { productVariantId: string; campaignPriceSatang: number; stockCap?: number | null },
-): Promise<{ id: string } | { error: "variant_not_found" | "duplicate" }> {
-  const variant = await db
-    .prepare("SELECT id FROM product_variants WHERE id = ?")
-    .bind(input.productVariantId)
-    .first<{ id: string }>();
-  if (!variant) return { error: "variant_not_found" };
+): Promise<{ id: string } | CampaignPriceProblem> {
+  const problem = await variantsProblem(db, [input]);
+  if (problem) return problem;
   const dup = await db
     .prepare("SELECT id FROM campaign_prices WHERE campaign_id = ? AND product_variant_id = ?")
     .bind(campaignId, input.productVariantId)
@@ -7971,14 +8355,12 @@ const worker = {
     if (url.pathname === "/staff/login" && request.method === "POST") {
       const now = Date.now();
       const throttleKey = loginThrottleKey(clientAddress(request));
-      const shut = await refuseIfThrottled(env.DB, throttleKey, now);
+      // Counted before the password is even read, so a burst can't be checked in full first.
+      const shut = await takeLoginAttempt(env.DB, throttleKey, now);
       if (shut) return withResponseHeaders(shut);
       const body = await readJson<{ email?: string; password?: string }>(request);
       const out = await loginStaff(env.DB, body?.email ?? "", body?.password ?? "", now);
-      if (!out.ok) {
-        await recordLoginFailure(env.DB, throttleKey, now);
-        return json({ error: "invalid", reason: out.reason }, 401);
-      }
+      if (!out.ok) return json({ error: "invalid", reason: out.reason }, 401);
       await clearLoginFailures(env.DB, throttleKey);
       return json({ token: out.token, expiresAt: out.expiresAt, staff: out.identity });
     }
@@ -8037,17 +8419,14 @@ const worker = {
     if (url.pathname === "/staff/login-recovery" && request.method === "POST") {
       const now = Date.now();
       const throttleKey = recoveryThrottleKey(clientAddress(request));
-      const shut = await refuseIfThrottled(env.DB, throttleKey, now, RECOVERY_MAX_FAILURES);
+      const shut = await takeLoginAttempt(env.DB, throttleKey, now, RECOVERY_MAX_FAILURES);
       if (shut) return withResponseHeaders(shut);
       if (!env.STAFF_PIN_PEPPER) return json({ error: "recovery_unavailable" }, 503);
       const body = await readJson<{ key?: string }>(request);
       const out = await loginWithRecoveryKey(env.DB, body?.key ?? "", now, env.STAFF_PIN_PEPPER);
-      if (!out.ok) {
-        await recordLoginFailure(env.DB, throttleKey, now);
-        // One answer for every failure — see loginWithRecoveryKey. No `reason` is echoed back,
-        // because the only thing a reason could tell a stranger is which guess was closer.
-        return json({ error: "invalid" }, 401);
-      }
+      // One answer for every failure — see loginWithRecoveryKey. No `reason` is echoed back,
+      // because the only thing a reason could tell a stranger is which guess was closer.
+      if (!out.ok) return json({ error: "invalid" }, 401);
       await clearLoginFailures(env.DB, throttleKey);
       // Written into the work history: an emergency sign-in is exactly the event the owner should
       // be able to find afterwards, whether or not it was them.
@@ -8077,6 +8456,7 @@ const worker = {
           body?.password ?? "",
           Date.now(),
           env.STAFF_SECRET_KEY ?? "",
+          request.headers.get(STAFF_SESSION_HEADER) ?? "",
         );
       }
       if (url.pathname === "/staff/me/pin" && request.method === "POST") {
@@ -8088,6 +8468,7 @@ const worker = {
           Date.now(),
           env.STAFF_PIN_PEPPER ?? "",
           env.STAFF_SECRET_KEY ?? "",
+          request.headers.get(STAFF_SESSION_HEADER) ?? "",
         );
       }
       // The owner's emergency key, set from their own profile. Super admin alone — enforced in the
@@ -8167,8 +8548,7 @@ const worker = {
         return salaryMonth(env.DB, who, url.searchParams.get("month") ?? "");
       }
       /**
-       * Confirming a wage payment. The month, the method, the day paid and the payer (`paidBy`)
-       * are query params; a TRANSFER additionally carries its slip as the raw image body.
+       * Confirming a wage payment. The month, the method and the payer (`paidBy`) are query params; a TRANSFER additionally carries its slip as the raw image body.
        *
        * Cash needs no body (owner, 2026-08-24) — the shop mostly hands over cash, and demanding an
        * image for it was pushing people into not recording the payment — but MAY carry a photo
@@ -8184,32 +8564,33 @@ const worker = {
         }
         const period = url.searchParams.get("period") ?? "";
         const method = url.searchParams.get("method") ?? "";
-        const paidOn = url.searchParams.get("paidOn") ?? undefined;
         // คนจ่าย — an active super admin; markSalaryPaid defaults it to whoever is signed in.
         const paidBy = url.searchParams.get("paidBy") ?? undefined;
         let key: string | null = null;
         const bytes = await request.arrayBuffer();
         const contentType = request.headers.get("content-type") ?? "";
         if (method === "transfer") {
-          if (!bytes.byteLength || !contentType.startsWith("image/")) {
-            return json({ error: "a transfer needs its slip attached" }, 400);
-          }
+          if (!bytes.byteLength) return json({ error: "a transfer needs its slip attached" }, 400);
+          const problem = photoUploadProblem(contentType, bytes.byteLength, SLIP_MAX_MB);
+          if (problem) return problem;
           key = `salary-slip/${paid[1]!}/${period}/${crypto.randomUUID()}.jpg`;
           await env.IMAGES.put(key, bytes, { httpMetadata: { contentType } });
         } else if (method === "cash" && bytes.byteLength) {
           // Cash may bring a photo too (รูป · ไม่บังคับ, owner 2026-11) — kept exactly like a
           // transfer slip: same place, same gate, same three-month sweep, stored first.
-          const problem = photoUploadProblem(contentType, bytes.byteLength);
+          const problem = photoUploadProblem(contentType, bytes.byteLength, SLIP_MAX_MB);
           if (problem) return problem;
           key = `salary-slip/${paid[1]!}/${period}/${crypto.randomUUID()}.jpg`;
           await env.IMAGES.put(key, bytes, { httpMetadata: { contentType } });
         }
-        return markSalaryPaid(env.DB, who, paid[1]!, period, Date.now(), {
+        const saved = await markSalaryPaid(env.DB, who, paid[1]!, period, Date.now(), {
           method,
           slipKey: key,
-          paidOn,
           paidBy,
         });
+        // Refused, so nothing names the picture just stored (the month was already paid, say).
+        if (!saved.ok && key) await deleteImageQuietly(env.IMAGES, key);
+        return saved;
       }
 
       // One person's wage history. Lives on the person, not the salary run — see staffPayments.
@@ -8256,9 +8637,9 @@ const worker = {
         const period = url.searchParams.get("period") ?? "";
         const bytes = await request.arrayBuffer();
         const contentType = request.headers.get("content-type") ?? "";
-        if (!bytes.byteLength || !contentType.startsWith("image/")) {
-          return json({ error: "a slip image is required" }, 400);
-        }
+        if (!bytes.byteLength) return json({ error: "a slip image is required" }, 400);
+        const problem = photoUploadProblem(contentType, bytes.byteLength, SLIP_MAX_MB);
+        if (problem) return problem;
         const key = `advance-slip/${advanceSlip[1]!}/${period}/${crypto.randomUUID()}.jpg`;
         await env.IMAGES.put(key, bytes, { httpMetadata: { contentType } });
         return json({ key });
@@ -8417,7 +8798,8 @@ const worker = {
 
       const one = url.pathname.match(/^\/staff\/([^/]+)$/);
       if (one && request.method === "DELETE") {
-        return deleteStaff(env.DB, who, one[1]!, Date.now(), env.SUPER_ADMIN_EMAILS ?? "");
+        const owners = env.SUPER_ADMIN_EMAILS ?? "";
+        return deleteStaff(env.DB, who, one[1]!, Date.now(), owners, env.IMAGES);
       }
       if (one && request.method === "PATCH") {
         const body = await readJson<UpdateStaffInput>(request);
@@ -8457,6 +8839,8 @@ const worker = {
     const isPublic =
       url.pathname.startsWith("/img/") && (request.method === "GET" || request.method === "HEAD");
     let userEmail: string | null = null;
+    /** Who did it, for an order's timeline: the email, or the name of someone who has none. */
+    let actor: string | null = null;
     /** The operator, kept for the role decisions below — never re-derived from an email list. */
     let viewerStaff: StaffIdentity | null = null;
     if (!isPublic) {
@@ -8464,11 +8848,14 @@ const worker = {
       if (who instanceof Response) return who;
       viewerStaff = who;
       userEmail = who.email;
+      actor = who.email ?? who.name;
     }
-    if (request.method !== "GET") {
+    // Reading writes no row: a stranger's HEAD on a picture used to add one each time.
+    if (request.method !== "GET" && request.method !== "HEAD") {
       const entity = entityFromPath(url.pathname);
       await writeAuditLog(env.DB, {
         actorEmail: userEmail,
+        userId: viewerStaff?.userId ?? null,
         method: request.method,
         path: url.pathname,
         entityType: entity.entityType,
@@ -8563,7 +8950,7 @@ const worker = {
       return json({ expenses: await queryExpenses(env.DB) });
     }
     if (url.pathname === "/finance/expenses" && request.method === "POST") {
-      const body = (await request.json().catch(() => ({}))) as Partial<ExpenseInput>;
+      const body = (await readJson<Partial<ExpenseInput> & { id?: string }>(request)) ?? {};
       const result = await createExpenseInDb(env.DB, body);
       return json(result, result.ok ? 200 : 400);
     }
@@ -8576,7 +8963,7 @@ const worker = {
     }
     const expenseId = url.pathname.match(/^\/finance\/expenses\/([^/]+)$/);
     if (expenseId && request.method === "PUT") {
-      const body = (await request.json().catch(() => ({}))) as Partial<ExpenseInput>;
+      const body = (await readJson<Partial<ExpenseInput>>(request)) ?? {};
       const result = await updateExpenseInDb(env.DB, decodeURIComponent(expenseId[1]!), body);
       return result.ok
         ? json({ ok: true, expense: result.expense })
@@ -8674,7 +9061,7 @@ const worker = {
       return json({ drafts: seesCost(viewerStaff) ? drafts : drafts.map(withoutLineCost) });
     }
     if (url.pathname === "/onsite/drafts" && request.method === "POST") {
-      const body = (await request.json().catch(() => ({}))) as Partial<DraftInput>;
+      const body = (await readJson<Partial<DraftInput>>(request)) ?? {};
       if (!body.draftId || !Array.isArray(body.lines)) {
         return json({ ok: false, error: "draftId and lines are required" }, 400);
       }
@@ -8697,7 +9084,7 @@ const worker = {
       return json({ customers: await searchCustomers(env.DB, url.searchParams.get("q") ?? "") });
     }
     if (url.pathname === "/customers/by-plate" && request.method === "PUT") {
-      const body = (await request.json().catch(() => ({}))) as Partial<CustomerUpsert>;
+      const body = (await readJson<Partial<CustomerUpsert>>(request)) ?? {};
       if (!body.licensePlate) return json({ ok: false, error: "licensePlate required" }, 400);
       const result = await upsertCustomerByPlate(env.DB, body as CustomerUpsert);
       return json(result, result.ok ? 200 : 400);
@@ -8730,7 +9117,7 @@ const worker = {
     }
     const sfMarketing = url.pathname.match(/^\/storefront-customers\/([^/]+)\/marketing$/);
     if (sfMarketing && request.method === "PUT") {
-      const body = (await request.json().catch(() => ({}))) as { optedIn?: boolean };
+      const body = (await readJson<{ optedIn?: boolean }>(request)) ?? {};
       if (typeof body.optedIn !== "boolean") {
         return json({ ok: false, error: "optedIn (boolean) required" }, 400);
       }
@@ -8814,6 +9201,8 @@ const worker = {
     }
     if (url.pathname === "/payments" && request.method === "POST") {
       const body = await readJson<{
+        /** The app's id for this payment (a bill's is the bill's own), so a retry is saved once. */
+        id?: unknown;
         methodLabel?: string;
         promptpayId?: string;
         amountSatang?: number;
@@ -8833,9 +9222,10 @@ const worker = {
         return json({ error: "saleNumber must be text of 40 characters or fewer" }, 400);
       }
       const saleNumber = typeof rawSale === "string" && rawSale.trim() ? rawSale.trim() : null;
+      if (badSaveId(body!.id)) return json({ error: "id must be a uuid" }, 400);
       const now = Date.now();
       const payment = {
-        id: crypto.randomUUID(),
+        id: (body!.id as string | undefined) ?? crypto.randomUUID(),
         methodLabel: label,
         promptpayId: account,
         amountSatang: body!.amountSatang!,
@@ -8844,10 +9234,11 @@ const worker = {
         createdAt: now,
         approvedAt: now,
       };
-      await env.DB.prepare(
+      const saved = await env.DB.prepare(
         `INSERT INTO payments (id, method_label, promptpay_id, amount_satang, sale_number, status,
                                created_at, approved_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO NOTHING`,
       )
         .bind(
           payment.id,
@@ -8860,6 +9251,17 @@ const worker = {
           payment.approvedAt,
         )
         .run();
+      if (saved.meta?.changes === 0) {
+        const stored = await env.DB.prepare(
+          `SELECT id, method_label AS methodLabel, promptpay_id AS promptpayId,
+                  amount_satang AS amountSatang, sale_number AS saleNumber, status,
+                  created_at AS createdAt, approved_at AS approvedAt
+           FROM payments WHERE id = ?`,
+        )
+          .bind(payment.id)
+          .first();
+        return json({ payment: stored, duplicate: true });
+      }
       return json({ payment }, 201);
     }
 
@@ -8874,16 +9276,22 @@ const worker = {
     }
 
     // The dashboard "Update on Shopee" worklist: what still needs reconciling, and the Clear that
-    // marks products done. POST body: { productIds: string[] }.
+    // marks products done. POST body: { items: { id, lastChangedAt }[] } — what the page showed — or an
+    // older app's { productIds: string[] }.
     if (url.pathname === "/stock/shopee-worklist" && request.method === "GET") {
       return shopeeSyncWorklist(env);
     }
     if (url.pathname === "/stock/shopee-synced" && request.method === "POST") {
-      const body = await readJson<{ productIds?: string[] }>(request);
-      const ids = Array.isArray(body?.productIds)
-        ? body!.productIds.filter((x) => typeof x === "string")
-        : [];
-      return markShopeeSynced(env, ids, Date.now());
+      const body = await readJson<{ productIds?: unknown; items?: unknown }>(request);
+      const done = Array.isArray(body?.items)
+        ? body.items.filter(
+            (x): x is { id: string; lastChangedAt: number } =>
+              typeof x?.id === "string" && Number.isFinite(x.lastChangedAt),
+          )
+        : Array.isArray(body?.productIds)
+          ? body.productIds.filter((x): x is string => typeof x === "string")
+          : [];
+      return markShopeeSynced(env, done, Date.now());
     }
 
     if (url.pathname === "/terms/template" && request.method === "GET") {
@@ -8952,7 +9360,7 @@ const worker = {
         out.qrKey = qrKey;
         return json(out);
       }
-      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const body = (await readJson<Record<string, unknown>>(request)) ?? {};
       // Checked before anything is written, so a bad tax ID saves none of the form.
       const taxProblem = shopTaxEditProblem(body);
       if (taxProblem) return json({ error: taxProblem }, 400);
@@ -9005,6 +9413,7 @@ const worker = {
           400,
         );
       }
+      if (badSaveId(body.requestId)) return json({ error: "requestId must be a uuid" }, 400);
       const stub = ledgerOf(env);
       return json(
         await stub.applyAdjustment({
@@ -9014,6 +9423,7 @@ const worker = {
             : { quantityDelta: body.quantityDelta }),
           movementType,
           reason: body.reason,
+          requestId: body.requestId,
         }),
       );
     }
@@ -9021,7 +9431,7 @@ const worker = {
     // Holds get their own endpoint rather than a movementType on /stock/adjust: the manual endpoint
     // deliberately refuses non-manual movement types, and hold/unhold carry their own invariants.
     if (url.pathname === "/stock/hold" && request.method === "POST") {
-      const body = await readJson<{ lines?: HoldLine[] }>(request);
+      const body = await readJson<{ lines?: HoldLine[]; requestId?: string }>(request);
       const lines = Array.isArray(body?.lines) ? body.lines : [];
       if (lines.length === 0) return json({ error: "lines[] is required" }, 400);
       const malformed = lines.some(
@@ -9034,8 +9444,9 @@ const worker = {
           400,
         );
       }
+      if (badSaveId(body?.requestId)) return json({ error: "requestId must be a uuid" }, 400);
       const stub = ledgerOf(env);
-      return json({ results: await stub.applyHold(lines) });
+      return json({ results: await stub.applyHold(lines, body?.requestId) });
     }
 
     const refundMatch = url.pathname.match(/^\/sales\/([^/]+)\/refund$/);
@@ -9117,11 +9528,8 @@ const worker = {
       if (!value) return json({ match: null });
       let match: unknown = null;
       if (kind === "ref") {
-        match = await env.DB.prepare(
-          "SELECT id, name, product_ref AS productRef, status FROM products WHERE product_ref = ? COLLATE NOCASE LIMIT 1",
-        )
-          .bind(value)
-          .first();
+        // A Product ID is also the barcode, so a size's code or a scanned barcode counts as taken.
+        match = await codeOwner(env.DB, value);
       } else if (kind === "shopee") {
         match = await env.DB.prepare(
           "SELECT id, name, product_ref AS productRef, status FROM products WHERE shopee_item_id = ? COLLATE NOCASE LIMIT 1",
@@ -9275,7 +9683,11 @@ const worker = {
         const n = Number(held?.n ?? 0);
         if (n > 0) return json({ error: `still holds ${n} categories`, count: n }, 409);
       }
+      const coupons = await countCouponsFor(env.DB, table, attrDel[2]!);
+      if (coupons > 0) return couponsRefusal(coupons);
+      const cover = await coverOf(env.DB, table, attrDel[2]!);
       await deleteAttribute(env.DB, table, attrDel[2]!);
+      await deleteUnusedImages(env.DB, env.IMAGES, [cover]);
       return json({ ok: true });
     }
     // Thai / English display names (migration 0060). PATCH, not PUT: this edits only the two
@@ -9366,7 +9778,11 @@ const worker = {
       // or those fitments would be silently orphaned. The admin client turns this 409 into a message.
       const inUse = await countFitmentsUsingAttribute(env.DB, "car_brands", cfBrandDel[1]!);
       if (inUse > 0) return json({ error: `still used by ${inUse} fitment(s)`, count: inUse }, 409);
+      const coupons = await countCouponsFor(env.DB, "car_brands", cfBrandDel[1]!);
+      if (coupons > 0) return couponsRefusal(coupons);
+      const cover = await coverOf(env.DB, "car_brands", cfBrandDel[1]!);
       await deleteCarBrand(env.DB, cfBrandDel[1]!);
+      await deleteUnusedImages(env.DB, env.IMAGES, [cover]);
       return json({ ok: true });
     }
     const cfModelDel = url.pathname.match(/^\/car-fitment\/models\/([^/]+)$/);
@@ -9375,6 +9791,8 @@ const worker = {
       // model vanishes and those fitments show a blank vehicle. Reassign, then delete.
       const inUse = await countFitmentsUsingAttribute(env.DB, "car_models", cfModelDel[1]!);
       if (inUse > 0) return json({ error: `still used by ${inUse} fitment(s)`, count: inUse }, 409);
+      const coupons = await countCouponsFor(env.DB, "car_models", cfModelDel[1]!);
+      if (coupons > 0) return couponsRefusal(coupons);
       await deleteAttribute(env.DB, "car_models", cfModelDel[1]!);
       return json({ ok: true });
     }
@@ -9406,48 +9824,18 @@ const worker = {
       // write gate above has already refused a mechanic; this decides between the other two.
       const priceActor = await requireStaff(request, env);
       if (priceActor instanceof Response) return priceActor;
-      const body = await readJson<{
-        itemCostSatang?: number;
-        targetPriceSatang?: number;
-        onlinePriceSatang?: number;
-        shopeePriceSatang?: number;
-        lazadaPriceSatang?: number;
-        thaimartPriceSatang?: number;
-        b2bPriceSatang?: number;
-        onlineCommissionBp?: number;
-        taxOnCost?: boolean;
-      }>(request);
-      // Reject (don't coalesce) a malformed body — the ?? 0 fallbacks below would zero all pricing.
+      const productId = productPricing[1]!;
+      const body = await readJson(request);
       if (!body) return json({ error: "invalid JSON body" }, 400);
-      const priceRefusal = await refuseSellingPriceChange(
-        env.DB,
-        productPricing[1]!,
-        {
-          targetPriceSatang: body.targetPriceSatang ?? 0,
-          b2bPriceSatang: body.b2bPriceSatang ?? 0,
-          onlinePriceSatang: body.onlinePriceSatang ?? 0,
-          shopeePriceSatang: body.shopeePriceSatang ?? 0,
-          lazadaPriceSatang: body.lazadaPriceSatang ?? 0,
-          thaimartPriceSatang: body.thaimartPriceSatang ?? 0,
-          onlineCommissionBp: body.onlineCommissionBp ?? 0,
-        },
-        priceActor.role,
-      );
-      if (priceRefusal) return priceRefusal;
-      const detail = await getProductDetail(env.DB, productPricing[1]!);
+      const detail = await getProductDetail(env.DB, productId);
       if (!detail?.variantId) return json({ error: "product or variant not found" }, 404);
-      await setVariantPricing(env.DB, detail.variantId, {
-        itemCostSatang: body.itemCostSatang ?? 0,
-        targetPriceSatang: body.targetPriceSatang ?? 0,
-        onlinePriceSatang: body.onlinePriceSatang ?? 0,
-        shopeePriceSatang: body.shopeePriceSatang ?? 0,
-        lazadaPriceSatang: body.lazadaPriceSatang ?? 0,
-        thaimartPriceSatang: body.thaimartPriceSatang ?? 0,
-        b2bPriceSatang: body.b2bPriceSatang ?? 0,
-        onlineCommissionBp: body.onlineCommissionBp ?? 0,
-        taxOnCost: body.taxOnCost ?? false,
-      });
-      return json({ ok: true });
+      const pricing = readPricing(body, detail.pricing);
+      if (!pricing) return json({ error: BAD_PRICING }, 400);
+      const refused = await refuseSellingPriceChange(env.DB, productId, pricing, priceActor.role);
+      if (refused) return refused;
+      await setVariantPricing(env.DB, detail.variantId, pricing);
+      await touchProduct(env.DB, productId).run();
+      return json({ ok: true, updatedAt: await updatedAtOf(env.DB, productId) });
     }
 
     // Atomic create/recover: the whole product (fields + pricing + fitments) in one transaction, so
@@ -9456,6 +9844,10 @@ const worker = {
     if (url.pathname === "/products/full" && request.method === "POST") {
       const body = await readJson<{
         id?: string;
+        /** The id for a NEW product, made by the app, so sending it again is the same product. */
+        newId?: string;
+        /** What GET /products/:id answered when the page opened. */
+        updatedAt?: number | null;
         productRef?: string;
         name?: string;
         description?: string;
@@ -9479,45 +9871,50 @@ const worker = {
       if (!body?.productRef?.trim() || !body?.name?.trim() || !body?.status) {
         return json({ error: "productRef, name and status are required" }, 400);
       }
-      const brandId = await resolveAttribute(env.DB, "brands", body.brandName);
-      const usageId = await resolveAttribute(env.DB, "usage_categories", body.usageName);
+      if (!PRODUCT_STATUSES.includes(body.status)) return json({ error: BAD_STATUS }, 400);
+      if (body.newId !== undefined && !UUID.test(String(body.newId))) {
+        return json({ error: "newId must be a uuid" }, 400);
+      }
+      const target = await findSaveTarget(env.DB, {
+        id: body.id,
+        newId: body.newId,
+        productRef: body.productRef,
+      });
+      if (body.id && !target) return json({ error: "product not found" }, 404);
+      // The page was opened before someone (or this person elsewhere) changed the product: saving it
+      // whole would quietly put the old prices and switches back.
+      if (
+        target &&
+        body.updatedAt !== undefined &&
+        (body.updatedAt ?? null) !== (target.updatedAt ?? null)
+      ) {
+        return json({ error: "changed_since_opened", reason: "changed_since_opened" }, 409);
+      }
+      // A new product never writes over a finished one that has its code. A draft with that code is
+      // picked up again: that is an add page that saved before.
+      const named = target !== null && (target.id === body.id || target.id === body.newId);
+      if (target && !named && target.status !== "draft") return codeTakenRefusal();
+      if (await saveTakesACode(env.DB, target, body.productRef, body.barcode)) {
+        return codeTakenRefusal();
+      }
+      const pricing = body.pricing
+        ? readPricing(body.pricing, target && (await storedLaterPrices(env.DB, target.id)))
+        : null;
+      if (body.pricing && !pricing) return json({ error: BAD_PRICING }, 400);
       // The edit page saves through HERE, not through the small single-purpose routes — guarding
       // only those would have left the real door open. Both owner-only things an edit can move,
       // the selling prices and the sales channels, are therefore checked again on this save.
       // Each compares against what is stored, so an admin editing anything else is not blocked.
-      if (body.id) {
+      if (target) {
         const editor = await requireStaff(request, env);
         if (editor instanceof Response) return editor;
-        const channelRefusal = await refuseChannelChange(
-          env.DB,
-          body.id,
-          {
-            status: body.status,
-            shopeeListed: body.shopeeListed,
-            lazadaListed: body.lazadaListed,
-            thaimartListed: body.thaimartListed,
-          },
-          editor.role,
-        );
-        if (channelRefusal) return channelRefusal;
-        if (body.pricing) {
-          const refusal = await refuseSellingPriceChange(
-            env.DB,
-            body.id,
-            {
-              targetPriceSatang: body.pricing.targetPriceSatang ?? 0,
-              b2bPriceSatang: body.pricing.b2bPriceSatang ?? 0,
-              onlinePriceSatang: body.pricing.onlinePriceSatang ?? 0,
-              shopeePriceSatang: body.pricing.shopeePriceSatang ?? 0,
-              lazadaPriceSatang: body.pricing.lazadaPriceSatang ?? 0,
-              thaimartPriceSatang: body.pricing.thaimartPriceSatang ?? 0,
-              onlineCommissionBp: body.pricing.onlineCommissionBp ?? 0,
-            },
-            editor.role,
-          );
-          if (refusal) return refusal;
-        }
+        const refusal =
+          (await refuseChannelChange(env.DB, target.id, body, editor.role)) ??
+          (pricing && (await refuseSellingPriceChange(env.DB, target.id, pricing, editor.role)));
+        if (refusal) return refusal;
       }
+      const brandId = await resolveAttribute(env.DB, "brands", body.brandName);
+      const usageId = await resolveAttribute(env.DB, "usage_categories", body.usageName);
       // Product categories are a subset of car systems (migration 0064): a brand-new category typed on
       // Add product is created under the selected system. An existing category keeps its own system.
       const typeId = await resolveAttribute(env.DB, "product_types", body.typeName, { usageId });
@@ -9526,30 +9923,39 @@ const worker = {
           .map((s) => s?.trim())
           .filter(Boolean)
           .join(" · ") || undefined;
-      const out = await saveFullProduct(env.DB, {
-        id: body.id,
-        productRef: body.productRef,
-        name: body.name,
-        description: body.description,
-        descriptionLinked: body.descriptionLinked,
-        status: body.status,
-        shopeeListed: body.shopeeListed,
-        lazadaListed: body.lazadaListed,
-        thaimartListed: body.thaimartListed,
-        shopeeItemId: body.shopeeItemId,
-        category,
-        weightGrams: body.weightGrams,
-        widthMm: body.widthMm,
-        lengthMm: body.lengthMm,
-        heightMm: body.heightMm,
-        brandId,
-        typeId,
-        usageId,
-        barcode: body.barcode,
-        fitments: body.fitments,
-        pricing: body.pricing,
-      });
-      return json(out, out.created ? 201 : 200);
+      try {
+        const out = await saveFullProduct(
+          env.DB,
+          {
+            newId: body.newId,
+            productRef: body.productRef,
+            name: body.name,
+            description: body.description,
+            descriptionLinked: body.descriptionLinked,
+            status: body.status,
+            shopeeListed: body.shopeeListed,
+            lazadaListed: body.lazadaListed,
+            thaimartListed: body.thaimartListed,
+            shopeeItemId: body.shopeeItemId,
+            category,
+            weightGrams: body.weightGrams,
+            widthMm: body.widthMm,
+            lengthMm: body.lengthMm,
+            heightMm: body.heightMm,
+            brandId,
+            typeId,
+            usageId,
+            barcode: body.barcode,
+            fitments: body.fitments,
+            pricing,
+          },
+          target,
+        );
+        return json(out, out.created ? 201 : 200);
+      } catch (err) {
+        if (isCodeClash(err)) return codeTakenRefusal();
+        throw err;
+      }
     }
 
     const productById = url.pathname.match(/^\/products\/([^/]+)$/);
@@ -9586,6 +9992,12 @@ const worker = {
       if (!body?.name || !body?.status) {
         return json({ error: "name and status are required" }, 400);
       }
+      const productId = productById[1]!;
+      const target = await findSaveTarget(env.DB, { id: productId, productRef: "" });
+      if (!target) return json({ error: "product not found" }, 404);
+      const productRef = body.productRef?.trim() || target.productRef || undefined;
+      if (await saveTakesACode(env.DB, target, productRef ?? "", body.barcode))
+        return codeTakenRefusal();
       // The old whole-product save. It set status (archived = gone) and the Shopee listing with none
       // of the owner-only checks the other doors make, and a missing shopeeListed quietly unlisted
       // the product (bug hunt 15 Nov 2026). Same rule as /products/full now; an omitted listing keeps
@@ -9602,6 +10014,7 @@ const worker = {
         actor.role,
       );
       if (refused) return refused;
+      if (!PRODUCT_STATUSES.includes(body.status)) return json({ error: BAD_STATUS }, 400);
       const storedListing = await env.DB.prepare(
         `SELECT shopee_listed AS l FROM products WHERE id = ?`,
       )
@@ -9627,7 +10040,7 @@ const worker = {
         lazadaListed: body.lazadaListed,
         thaimartListed: body.thaimartListed,
         shopeeItemId: body.shopeeItemId,
-        productRef: body.productRef,
+        productRef,
         category,
         weightGrams: body.weightGrams,
         widthMm: body.widthMm,
@@ -9643,12 +10056,14 @@ const worker = {
         )
           .bind(productById[1]!)
           .first<{ id: string }>();
-        if (variant) await setVariantBarcode(env.DB, variant.id, body.barcode);
+        if (variant) {
+          await setVariantBarcode(env.DB, variant.id, body.barcode, target.productRef);
+        }
       }
       if (Array.isArray(body.fitments)) {
         await setProductFitments(env.DB, productById[1]!, body.fitments);
       }
-      return json({ ok: true });
+      return json({ ok: true, updatedAt: await updatedAtOf(env.DB, productId) });
     }
     // Shopee listing flag — BOOKKEEPING ONLY, and the comment matters more than the code.
     //
@@ -9672,10 +10087,11 @@ const worker = {
       const shop = shopeeListMatch[2] as "shopee" | "lazada" | "thaimart";
       const listing = shopeeListMatch[3] === "list";
       // The column comes from the fixed list in the route above, never from free text.
-      await env.DB.prepare(`UPDATE products SET ${shop}_listed = ? WHERE id = ?`)
-        .bind(listing ? 1 : 0, shopeeListMatch[1]!)
+      await env.DB.prepare(`UPDATE products SET ${shop}_listed = ?, ${BUMP_UPDATED} WHERE id = ?`)
+        .bind(listing ? 1 : 0, Date.now(), shopeeListMatch[1]!)
         .run();
-      return json({ ok: true, [`${shop}Listed`]: listing });
+      const updatedAt = await updatedAtOf(env.DB, shopeeListMatch[1]!);
+      return json({ ok: true, [`${shop}Listed`]: listing, updatedAt });
     }
 
     // Pause / resume — "not live", and reversible. The counterpart to DELETE below: this keeps
@@ -9694,7 +10110,8 @@ const worker = {
       // on sale. That is a publish, which is why it is super-admin only and the button says so.
       const pausing = pauseMatch[2] === "pause";
       await setProductPaused(env.DB, pauseMatch[1]!, pausing);
-      return json({ ok: true, status: pausing ? "paused" : "active" });
+      const updatedAt = await updatedAtOf(env.DB, pauseMatch[1]!);
+      return json({ ok: true, status: pausing ? "paused" : "active", updatedAt });
     }
 
     if (productById && request.method === "DELETE") {
@@ -9711,31 +10128,43 @@ const worker = {
         return json(
           {
             error:
-              "This product has already been sold or has stock movements, so it cannot be deleted. Archive it instead — it will stop showing in the shop and everything is kept.",
+              "This product has already been sold, is on a repair job or has stock movements, so it cannot be deleted. Archive it instead — it will stop showing in the shop and everything is kept.",
             reason: out.reason,
           },
           409,
         );
       }
+      await deleteUnusedImages(env.DB, env.IMAGES, out.imageKeys);
       return json({ ok: true });
     }
 
     // Gallery: add an image (POST) up to 10, or remove one (DELETE /products/:id/images/:imageId).
     // ── ตัวเลือกสินค้า and กลุ่มสินค้า (drawn and approved 7 Nov 2026, migration 0101) ──────────────
     // A mechanic is already refused above (products area); selling prices stay the owner's.
+    /** Done, with the product's new updatedAt so the page that made the change can still save. */
+    const changed = async (productId: string, more: object = { ok: true }, status = 200) =>
+      json({ ...more, updatedAt: await updatedAtOf(env.DB, productId) }, status);
+    const imageOfChoice = async (productId: string, variantId: string) =>
+      (
+        await env.DB.prepare(
+          "SELECT image_key AS imageKey FROM product_variants WHERE id = ? AND product_id = ?",
+        )
+          .bind(variantId, productId)
+          .first<{ imageKey: string | null }>()
+      )?.imageKey;
     const options = url.pathname.match(/^\/products\/([^/]+)\/options$/);
     if (options && (request.method === "POST" || request.method === "PUT")) {
       const body = await readJson<{ name?: unknown; values?: unknown }>(request);
       if (!body || typeof body.name !== "string") return json({ error: "invalid JSON body" }, 400);
       if (request.method === "PUT") {
         const out = await renameOption(env.DB, options[1]!, body.name);
-        return out.ok ? json({ ok: true }) : choiceRefusal(out.reason);
+        return out.ok ? changed(options[1]!) : choiceRefusal(out.reason);
       }
       if (!Array.isArray(body.values) || body.values.some((v) => typeof v !== "string")) {
         return json({ error: "invalid JSON body" }, 400);
       }
       const out = await setUpChoices(env.DB, options[1]!, body.name, body.values as string[]);
-      return out.ok ? json({ ok: true }, 201) : choiceRefusal(out.reason);
+      return out.ok ? changed(options[1]!, { ok: true }, 201) : choiceRefusal(out.reason);
     }
     const choiceImage = url.pathname.match(/^\/products\/([^/]+)\/choices\/([^/]+)\/image$/);
     if (choiceImage && request.method === "POST") {
@@ -9749,13 +10178,19 @@ const worker = {
       }
       const key = `products/${choiceImage[1]!}/${crypto.randomUUID()}.${ext}`;
       await env.IMAGES.put(key, bytes, { httpMetadata: { contentType: type! } });
+      const old = await imageOfChoice(choiceImage[1]!, choiceImage[2]!);
       const out = await setChoiceImage(env.DB, choiceImage[1]!, choiceImage[2]!, key);
+      // The photo it replaced, or this one when there is no such choice.
+      await deleteUnusedImages(env.DB, env.IMAGES, [old, key]);
       return out.ok ? json({ imageKey: key }, 201) : choiceRefusal(out.reason);
     }
     const choice = url.pathname.match(/^\/products\/([^/]+)\/choices(?:\/([^/]+))?$/);
     if (choice && choice[2] && request.method === "DELETE") {
+      const photo = await imageOfChoice(choice[1]!, choice[2]);
       const out = await removeChoice(env.DB, choice[1]!, choice[2]);
-      return out.ok ? json({ ok: true }) : choiceRefusal(out.reason);
+      if (!out.ok) return choiceRefusal(out.reason);
+      await deleteUnusedImages(env.DB, env.IMAGES, [photo]);
+      return changed(choice[1]!);
     }
     if (
       choice &&
@@ -9769,10 +10204,12 @@ const worker = {
         const refusal = await refuseChoicePriceChange(env.DB, choice[2], input.pricing, actor.role);
         if (refusal) return refusal;
         const out = await updateChoice(env.DB, choice[1]!, choice[2], input);
-        return out.ok ? json({ ok: true }) : choiceRefusal(out.reason);
+        return out.ok ? changed(choice[1]!) : choiceRefusal(out.reason);
       }
       const out = await addChoice(env.DB, choice[1]!, input);
-      return out.ok ? json({ variantId: out.variantId }, 201) : choiceRefusal(out.reason);
+      return out.ok
+        ? changed(choice[1]!, { variantId: out.variantId }, 201)
+        : choiceRefusal(out.reason);
     }
     const group = url.pathname.match(/^\/products\/([^/]+)\/group(?:\/([^/]+))?$/);
     if (group && !group[2] && request.method === "POST") {
@@ -9824,7 +10261,7 @@ const worker = {
       }
     }
 
-    if (url.pathname.startsWith("/img/") && request.method === "GET") {
+    if (isPublic) {
       const key = decodeURIComponent(url.pathname.slice("/img/".length));
       // This route is public (auth-exempt) so <img> tags work. The IMAGES bucket also holds the
       // daily full-DB backup (backups/*.json) — restrict public reads to the image namespaces only,
@@ -9842,7 +10279,7 @@ const worker = {
       // absent) is NOT retried — that is a real answer and still means 404.
       const obj = await retryRead(() => env.IMAGES.get(key));
       if (!obj) return new Response("Not found", { status: 404, headers: responseHeaders });
-      return new Response(obj.body, {
+      return new Response(request.method === "HEAD" ? null : obj.body, {
         headers: {
           ...responseHeaders,
           "content-type": obj.httpMetadata?.contentType ?? "application/octet-stream",
@@ -9978,7 +10415,7 @@ const worker = {
         orderReview[1]!,
         decision,
         body?.reason ?? null,
-        userEmail,
+        actor,
       );
       return out.ok
         ? json({ ok: true, paymentStatus: out.paymentStatus })
@@ -9998,7 +10435,7 @@ const worker = {
       const out = await ledger.cancelOrder(
         orderCancel[1]!,
         { reason: body?.reason ?? "", note: body?.note ?? null },
-        userEmail,
+        actor,
       );
       return out.ok
         ? json({ ok: true, restockedUnits: out.restockedUnits })
@@ -10022,7 +10459,7 @@ const worker = {
         return json({ error: "a refund slip image is required" }, 400);
       const key = `refund-slip/${orderRefund[1]!}/${crypto.randomUUID()}.jpg`;
       await env.IMAGES.put(key, bytes, { httpMetadata: { contentType } });
-      const out = await recordRefund(env.DB, orderRefund[1]!, key, userEmail);
+      const out = await recordRefund(env.DB, orderRefund[1]!, key, actor);
       return out.ok ? json({ ok: true }) : json({ error: out.reason }, out.code);
     }
 
@@ -10045,7 +10482,7 @@ const worker = {
         return json({ error: "a refund slip image is required" }, 400);
       const key = `refund-slip/${claimRefund[1]!}/${crypto.randomUUID()}.jpg`;
       await env.IMAGES.put(key, bytes, { httpMetadata: { contentType } });
-      const out = await recordClaimRefund(env.DB, claimRefund[1]!, key, userEmail);
+      const out = await recordClaimRefund(env.DB, claimRefund[1]!, key, actor);
       return out.ok ? json({ ok: true }) : json({ error: out.reason }, out.code);
     }
 
@@ -10077,7 +10514,7 @@ const worker = {
           trackingNo: body?.trackingNo ?? "",
           shippingFeeSatang: fee,
         },
-        userEmail,
+        actor,
       );
       return out.ok ? json({ ok: true }) : json({ error: out.reason }, out.code);
     }
@@ -10089,7 +10526,7 @@ const worker = {
     if (orderClaims && request.method === "POST") {
       const body = await readJson<ClaimCreate>(request);
       if (!body) return json({ error: "invalid JSON body" }, 400);
-      const out = await createClaim(env.DB, orderClaims[1]!, body, userEmail);
+      const out = await createClaim(env.DB, orderClaims[1]!, body, actor);
       return out.ok
         ? json({ claimId: out.claimId }, 201)
         : json({ error: out.reason ?? "refused" }, 422);
@@ -10118,7 +10555,7 @@ const worker = {
       if (!body?.state) return json({ error: "state is required" }, 400);
       // Shipping the replacement (exchange resolution) needs the carrier + tracking + what the carrier
       // charged us; every other move ignores them.
-      const out = await transitionClaim(env.DB, claimById[1]!, body.state, userEmail, Date.now(), {
+      const out = await transitionClaim(env.DB, claimById[1]!, body.state, actor, Date.now(), {
         note: typeof body.reason === "string" ? body.reason.trim() || null : null,
         assignee: typeof body.assignee === "string" ? body.assignee.trim() || null : null,
         carrier: typeof body.carrier === "string" ? body.carrier.trim() || null : null,
@@ -10142,8 +10579,8 @@ const worker = {
         const gate = await requireRole(request, env, canReviewPaymentRole, "not_for_mechanics");
         if (gate instanceof Response) return gate;
       }
-      // userEmail comes from the Access gate above, and becomes the timeline entry's actor.
-      const out = await updateOrder(env.DB, orderById[1]!, body, userEmail);
+      // `actor` is whoever is signed in, and becomes the timeline entry's actor.
+      const out = await updateOrder(env.DB, orderById[1]!, body, actor);
       if (!out.ok) return json({ error: out.reason }, out.code);
       // The saved row carries profit; a mechanic never gets it back (bug hunt 15 Nov 2026).
       return json({
@@ -10324,11 +10761,7 @@ const worker = {
         campaignPriceSatang: body.campaignPriceSatang,
         stockCap: body.stockCap ?? null,
       });
-      if ("error" in added) {
-        return added.error === "variant_not_found"
-          ? json({ error: "product variant not found" }, 404)
-          : json({ error: "this product is already in the campaign" }, 409);
-      }
+      if ("error" in added) return campaignPriceRefusal(added.error);
       return json(added, 201);
     }
     const campaignById = url.pathname.match(/^\/campaigns\/([^/]+)$/);
@@ -10536,21 +10969,42 @@ const worker = {
   },
 } satisfies ExportedHandler<Env>;
 
-/** One shop's nightly jobs (plan 10.3: run for every shop). */
+/**
+ * One shop's nightly jobs (plan 10.3: run for every shop). Each on its own: a failed backup used to
+ * skip the expiry and the slip clean-up that night. Any failure still fails the run.
+ */
 async function nightlyJobs(env: Env, shop: Shop, at: number): Promise<void> {
-  const key = await runDailyBackup(env, at);
-  console.log(`[${shop.id}] backup: wrote ${key}`);
+  const failed: string[] = [];
+  const job = async (name: string, run: () => Promise<void>) => {
+    try {
+      await run();
+    } catch (err) {
+      console.error(`[${shop.id}] ${name} failed:`, err);
+      failed.push(name);
+    }
+  };
+
+  await job("backup", async () => {
+    const key = await runDailyBackup(env, at);
+    console.log(`[${shop.id}] backup: wrote ${key}`);
+  });
 
   // Unpaid AirPlus orders expire — only a shop with the AirPlus website has them.
   if (shop.profiles.includes("airplus")) {
-    const expired = await expireUnpaidOrders(env.DB, at);
-    if (expired > 0) console.log(`[${shop.id}] expired ${expired} unpaid orders`);
+    await job("order expiry", async () => {
+      const expired = await expireUnpaidOrders(env.DB, at);
+      if (expired > 0) console.log(`[${shop.id}] expired ${expired} unpaid orders`);
+    });
   }
 
   // Wage slips are kept three months and no longer (owner, 2026-08-04). The payslip records
   // themselves are never touched — only the images hanging off them.
-  const slips = await purgeExpiredSalarySlips(env.DB, env.IMAGES, at);
-  if (slips > 0) console.log(`[${shop.id}] purged ${slips} wage slips past their three months`);
+  await job("wage slip clean-up", async () => {
+    const slips = await purgeExpiredSalarySlips(env.DB, env.IMAGES, at);
+    if (slips > 0) console.log(`[${shop.id}] purged ${slips} wage slips past their three months`);
+  });
+
+  if (failed.length > 0) throw new Error(`${failed.join(", ")} failed`);
 }
 
 /**
@@ -10560,13 +11014,31 @@ async function nightlyJobs(env: Env, shop: Shop, at: number): Promise<void> {
  */
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    let res: Response;
     try {
-      return await worker.fetch(request, env, ctx);
+      res = await worker.fetch(request, env, ctx);
     } catch (err) {
-      const { pathname } = new URL(request.url);
-      console.error(`[api] ${request.method} ${pathname} failed:`, err);
-      return json({ error: "internal error" }, 500);
+      // A broken %-code in the address (decodeURIComponent): the caller's mistake, not ours.
+      if (err instanceof URIError) {
+        res = json({ error: "bad address" }, 400);
+      } else {
+        const { pathname } = new URL(request.url);
+        console.error(`[api] ${request.method} ${pathname} failed:`, err);
+        res = json({ error: "internal error" }, 500);
+      }
     }
+    // The headers every reply is built with are shared by the whole Worker, so a request arriving
+    // meanwhile from another address leaves its own there, and the browser then hides this reply
+    // (bug hunt 24 Dec 2026). The last word is always THIS request's.
+    const own = new Response(res.body, res);
+    own.headers.delete("access-control-allow-credentials");
+    own.headers.delete("vary");
+    for (const [name, value] of Object.entries(
+      buildCorsHeaders(request, env.ALLOWED_CORS_ORIGINS),
+    )) {
+      own.headers.set(name, value);
+    }
+    return own;
   },
   scheduled: worker.scheduled,
   // Plan 13.2: the LINE job cards, sent in the background.

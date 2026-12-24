@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { moved, orderPatches, slotRows, type Banner, type BannerSlot } from "@/lib/bannerPage";
 import { fetchBanners, reorderBanners } from "@/lib/bannersApi";
 import { API_BASE } from "@/lib/config";
+import { saveTrouble } from "@/lib/saveTrouble";
 import { oneAtATime } from "@/lib/oneAtATime";
 import { useAuth } from "../AppProviders";
 import { takeToast } from "./parts";
@@ -61,11 +62,7 @@ export function useBannerList() {
     void saves
       .run(() => reorderBanners(fetch, API_BASE, token, patches))
       .catch((e: unknown) => {
-        const why = e instanceof Error ? e.message : "";
-        showToast(
-          { th: "เลื่อนไม่สำเร็จ", en: "Not moved" },
-          { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-        );
+        showToast({ th: "เลื่อนไม่สำเร็จ", en: "Not moved" }, saveTrouble(e));
       })
       .finally(() => {
         if (saves.idle()) void load();

@@ -25,6 +25,7 @@ import {
   buildBillSale,
   customerUpsert,
   discountOf,
+  emptyBill,
   forBuyer,
   nextDocNumber,
   nextQuoteNumber,
@@ -34,19 +35,31 @@ import {
   type DocKind,
   type PosLine,
 } from "@/lib/posBill";
+import { clearCar, fillCar, otherCar, type CarFill } from "@/lib/carFill";
 import { fetchCarList } from "@/lib/customersApi";
 import { billFromDraft } from "@/lib/posDraft";
 import {
   isNetworkError,
-  parseQueue,
   queueAdd,
   queueAfterSend,
+  queueKeeper,
   billPayment,
+  paymentToSend,
   queueRefusal,
+  saleToSend,
   type QueuedBill,
+  type SendOutcome,
 } from "@/lib/posQueue";
 import { recordPayment, todaysSaleNumbers } from "@/lib/scanApi";
 import { numberTaken, saleRefusal, saleSaved, type Buyer } from "@/lib/scanSale";
+import { inTurn, keepForThisTab, unlessBusy } from "@/lib/tabLock";
+import {
+  readWorkingBill,
+  saveWorkingBill,
+  workingBillKey,
+  worthKeeping,
+  type IssueAttempt,
+} from "@/lib/workingBill";
 import { useAuth } from "../AppProviders";
 import { readPref, writePref } from "../prefs";
 import { PREF } from "@/lib/prefNames";
@@ -111,30 +124,40 @@ const RETRY_MS = 60_000;
 
 const NO_LOOKUP: Lookup = { plate: "", province: "", status: "idle", summary: null };
 
-export const emptyBill = (): BillState => ({
-  doc: "bill",
-  buyer: "customer",
-  plate: "",
-  province: "",
-  customerName: "",
-  phones: [""],
-  car: "",
-  mileage: "",
-  mechanicName: "",
-  lines: [],
-  discount: { kind: "thb", value: "" },
-  note: "",
-});
+/** How long to wait for a tab that is closing or reloading to let go of the bill being made. */
+const OTHER_TAB_MS = 1_500;
 
 const newId = () => Crypto.randomUUID();
+
+let lastChange: Promise<unknown> = Promise.resolve();
+/** The bills waiting on this phone, changed one at a time, in this tab and any other. */
+const waiting = queueKeeper({
+  read: () => readPref(QUEUE_KEY),
+  write: (raw) => writePref(QUEUE_KEY, raw),
+  inTurn: (change) => {
+    const mine = lastChange.then(() => inTurn(QUEUE_KEY, change));
+    lastChange = mine.catch(() => undefined);
+    return mine;
+  },
+});
+
+/** The bills being made that this tab keeps; a second open tab leaves the saved one alone. */
+const keptHere = new Map<string, Promise<boolean>>();
+function keepsHere(key: string): Promise<boolean> {
+  const asked = keptHere.get(key) ?? keepForThisTab(key, OTHER_TAB_MS);
+  keptHere.set(key, asked);
+  void asked.then((ours) => ours || keptHere.delete(key));
+  return asked;
+}
 
 export function usePosSession() {
   const auth = useAuth();
   const token = auth.status === "signed-in" ? auth.token : "";
+  const workingKey = auth.status === "signed-in" ? workingBillKey(auth.staff.userId) : "";
   const data: PosData = usePosData();
   const [bill, setBillState] = useState<BillState>(emptyBill);
-  const [draftId, setDraftId] = useState<string | null>(null);
-  const [quoteNumber, setQuoteNumber] = useState<string | null>(null);
+  const [draftId, setDraftIdState] = useState<string | null>(null);
+  const [quoteNumber, setQuoteNumberState] = useState<string | null>(null);
   const [print, setPrint] = useState<PrintSettings>({ style: "receipt", lang: "th", date: null });
   const [lookup, setLookup] = useState<Lookup>(NO_LOOKUP);
   const [sheet, setSheet] = useState<PosSheet | null>(null);
@@ -148,11 +171,20 @@ export function usePosSession() {
   const [issued, setIssued] = useState<IssuedDoc | null>(null);
   const [queue, setQueueState] = useState<QueuedBill[]>([]);
   const [lastBill, setLastBill] = useState<string | null>(null);
+  /** This tab keeps the bill being made on the phone (set once a saved one has been read). */
+  const [keeping, setKeeping] = useState(false);
   // One try of one bill keeps its id and number, so a retry is never a second sale (the server
   // keys on clientUuid). Any change to the bill starts a new try.
-  /** One bill being issued: its id stays across taps; its number is dropped after a clash. */
-  const attempt = useRef<{ uuid: string; number: string | null } | null>(null);
-  const issuing = useRef(false);
+  const attempt = useRef<IssueAttempt | null>(null);
+  /** The bill as it is now, for a step that waits on the server and then carries on. */
+  const live = useRef({ bill, draftId, quoteNumber });
+  /** What the plate filled in, so it goes when the plate changes. */
+  const fill = useRef<CarFill | null>(null);
+  const lookups = useRef(0);
+  /** Keeping, opening, issuing: one at a time, so two quick taps never save or sell twice. */
+  const job = useRef<Promise<unknown> | null>(null);
+  /** Resolves when the saved bill, if any, is back on screen. */
+  const restored = useRef<Promise<unknown>>(Promise.resolve());
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((title: Phrase, detail: Phrase) => {
@@ -161,22 +193,54 @@ export function usePosSession() {
     toastTimer.current = setTimeout(() => setToastState(null), 3500);
   }, []);
 
+  const putBill = useCallback((change: (b: BillState) => BillState) => {
+    live.current.bill = change(live.current.bill);
+    setBillState(live.current.bill);
+  }, []);
+  const setDraftId = useCallback((id: string | null) => {
+    live.current.draftId = id;
+    setDraftIdState(id);
+  }, []);
+  const setQuoteNumber = useCallback((number: string | null) => {
+    live.current.quoteNumber = number;
+    setQuoteNumberState(number);
+  }, []);
+  const setBill = useCallback(
+    (change: (b: BillState) => BillState) => {
+      attempt.current = null;
+      setShort({});
+      putBill(change);
+    },
+    [putBill],
+  );
+
+  const showQueue = useCallback((next: readonly QueuedBill[]) => {
+    setQueueState((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : [...next]));
+  }, []);
+
   useEffect(() => {
-    void readPref(QUEUE_KEY).then((raw) => setQueueState(parseQueue(raw)));
+    void waiting.read().then(showQueue);
     void readPref(RECEIVER_KEY).then((v) => setReceiverState(v ?? ""));
     void readPref(LAST_BILL_KEY).then(setLastBill);
-  }, []);
+  }, [showQueue]);
 
-  const saveQueue = useCallback((next: QueuedBill[]) => {
-    setQueueState(next);
-    void writePref(QUEUE_KEY, JSON.stringify(next));
-  }, []);
-
-  const setBill = useCallback((change: (b: BillState) => BillState) => {
-    attempt.current = null;
-    setShort({});
-    setBillState(change);
-  }, []);
+  /** Runs unless something is already being saved; then the tap does nothing. */
+  async function once<T>(run: () => Promise<T>): Promise<T | null> {
+    if (job.current) return null;
+    const mine = run();
+    job.current = mine.catch(() => undefined);
+    try {
+      return await mine;
+    } finally {
+      job.current = null;
+    }
+  }
+  /** For a page that sent staff here with a bill to open: it waits its turn instead. */
+  async function whenFree<T>(run: () => Promise<T>): Promise<T | null> {
+    await restored.current;
+    while (job.current) await job.current;
+    return once(run);
+  }
 
   const setReceiver = (name: string) => {
     setReceiverState(name);
@@ -187,12 +251,20 @@ export function usePosSession() {
   /**
    * The car on the bill: a car is its plate AND its province (plan 13.11). With only the plate
    * typed, a car the shop knows fills its province in when it is the only car with that plate;
-   * otherwise the lookup waits for staff to type the province.
+   * otherwise the lookup waits for staff to type the province. Another car first takes away what
+   * the last one filled in, and only the newest lookup may answer.
    */
   const lookupPlate = useCallback(
     async (plate: string, province = "") => {
+      const mine = ++lookups.current;
       const p = plate.trim();
-      const typed = province.trim();
+      let typed = province.trim();
+      const was = fill.current;
+      if (was && otherCar(was, p, typed)) {
+        if (typed === was.boxes.province) typed = "";
+        fill.current = null;
+        putBill((b) => clearCar(b, was));
+      }
       if (!p || !token) {
         setLookup({ ...NO_LOOKUP, plate: p, province: typed });
         return;
@@ -201,27 +273,63 @@ export function usePosSession() {
       try {
         const prov =
           typed || (onlyCarProvince(await fetchCarList(fetch, API_BASE, token, p), p) ?? "");
+        if (mine !== lookups.current) return;
         if (!prov) {
           setLookup({ ...NO_LOOKUP, plate: p });
           return;
         }
         const summary = customerSummary(await fetchCustomer(fetch, API_BASE, token, p, prov));
+        if (mine !== lookups.current) return;
         setLookup({ plate: p, province: prov, status: "done", summary });
         if (summary.known) {
-          setBill((b) => ({
-            ...b,
-            province: b.province || prov,
-            customerName: summary.name ?? "",
-            phones: summary.phones.length > 0 ? summary.phones : [""],
-            car: b.car || summary.car || "",
-          }));
+          putBill((b) => {
+            const next = fillCar(b, p, prov, summary);
+            fill.current = next.fill;
+            return next.bill;
+          });
         }
       } catch {
+        if (mine !== lookups.current) return;
         setLookup({ plate: p, province: typed, status: "error", summary: null });
       }
     },
-    [token, setBill],
+    [token, putBill],
   );
+
+  // ── the bill being made, kept on this phone ─────────────────────────────────────────────────
+  useEffect(() => {
+    if (!workingKey) return;
+    let mounted = true;
+    restored.current = (async () => {
+      if (!(await keepsHere(workingKey)) || !mounted) return;
+      const saved = readWorkingBill(await readPref(workingKey));
+      if (!mounted) return;
+      if (saved && !worthKeeping(live.current.bill)) {
+        putBill(() => saved.bill);
+        setDraftId(saved.draftId);
+        setQuoteNumber(saved.quoteNumber);
+        setPrint(saved.print);
+        attempt.current = saved.attempt;
+        fill.current = saved.fill;
+        if (saved.bill.plate) void lookupPlate(saved.bill.plate, saved.bill.province);
+      }
+      setKeeping(true);
+    })();
+    return () => {
+      mounted = false;
+      setKeeping(false);
+    };
+    // Once per sign-in: a new `lookupPlate` is only a new token.
+  }, [workingKey]);
+
+  const keepWorking = () =>
+    writePref(
+      workingKey,
+      saveWorkingBill({ ...live.current, print, attempt: attempt.current, fill: fill.current }),
+    );
+  useEffect(() => {
+    if (keeping) void keepWorking();
+  }, [keeping, bill, draftId, quoteNumber, print]);
 
   // ── items ───────────────────────────────────────────────────────────────────────────────────
   const addPart = (p: ProductRow) => {
@@ -264,6 +372,8 @@ export function usePosSession() {
 
   // ── drafts and quotations ───────────────────────────────────────────────────────────────────
   const reset = () => {
+    lookups.current += 1;
+    fill.current = null;
     setBill(() => emptyBill());
     setDraftId(null);
     setQuoteNumber(null);
@@ -284,14 +394,15 @@ export function usePosSession() {
   }
 
   async function storeDraft(asDoc: DocKind): Promise<{ id: string; number: string | null } | null> {
-    const id = draftId ?? newId();
+    const now = live.current;
+    const id = now.draftId ?? newId();
     try {
-      const number = asDoc === "quote" ? (quoteNumber ?? (await newQuoteNumber())) : null;
+      const number = asDoc === "quote" ? (now.quoteNumber ?? (await newQuoteNumber())) : null;
       await saveDraft(
         fetch,
         API_BASE,
         token,
-        buildBillDraft({ ...bill, doc: asDoc }, { draftId: id, saleNumber: number }),
+        buildBillDraft({ ...live.current.bill, doc: asDoc }, { draftId: id, saleNumber: number }),
       );
       setDraftId(id);
       setQuoteNumber(number);
@@ -312,17 +423,26 @@ export function usePosSession() {
     }
   }
 
+  /** Keeps the bill on screen as a draft; again when it was changed while it was being saved. */
+  async function park(): Promise<boolean> {
+    for (;;) {
+      const kept = live.current.bill;
+      if (!(await storeDraft(kept.doc))) return false;
+      if (live.current.bill === kept) return true;
+    }
+  }
+
   /** เก็บบิลนี้เป็นร่าง — park it and start a new bill. */
-  async function keepDraft(): Promise<boolean> {
-    if (bill.lines.length === 0) {
+  const keepDraft = async (): Promise<boolean> => (await once(keepDraftNow)) ?? false;
+  async function keepDraftNow(): Promise<boolean> {
+    if (live.current.bill.lines.length === 0) {
       showToast(
         { th: "ยังไม่มีรายการ", en: "Nothing on the bill yet" },
         { th: "เพิ่มสินค้าหรือบริการก่อน", en: "Add a part or service first" },
       );
       return false;
     }
-    const saved = await storeDraft(bill.doc);
-    if (!saved) return false;
+    if (!(await park())) return false;
     reset();
     showToast(
       { th: "เก็บเป็นร่างแล้ว", en: "Kept as a draft" },
@@ -332,22 +452,23 @@ export function usePosSession() {
   }
 
   /** Opening a draft never loses the bill on screen: it is kept as a draft first. */
-  async function openDraft(d: OpenDraft) {
-    if (bill.lines.length > 0 && draftId !== d.id) {
-      const saved = await storeDraft(bill.doc);
-      if (!saved) return;
-    }
-    const { bill: restored, quoteNumber: qt } = billFromDraft(d, data.products, newId);
-    setBill(() => ({ ...restored, phones: restored.phones.length ? restored.phones : [""] }));
+  const openDraft = async (d: OpenDraft) => void (await once(() => openDraftNow(d)));
+  async function openDraftNow(d: OpenDraft) {
+    const now = live.current;
+    if (now.bill.lines.length > 0 && now.draftId !== d.id && !(await park())) return;
+    reset();
+    const { bill: opened, quoteNumber: qt } = billFromDraft(d, data.products, newId);
+    setBill(() => ({ ...opened, phones: opened.phones.length ? opened.phones : [""] }));
     setDraftId(d.id);
     setQuoteNumber(qt);
     setSheet(null);
-    setTried(false);
-    if (restored.plate) void lookupPlate(restored.plate, restored.province);
+    if (opened.plate) void lookupPlate(opened.plate, opened.province);
   }
 
   /** Scan's ลูกค้า sale, parked as a draft: open it here, ready for the customer's details. */
-  async function openFromScan(id: string, from: "scan" | "customer" = "scan") {
+  const openFromScan = async (id: string, from: "scan" | "customer" = "scan") =>
+    void (await whenFree(() => openFromScanNow(id, from)));
+  async function openFromScanNow(id: string, from: "scan" | "customer") {
     const scan = from === "scan";
     try {
       const found = (await fetchDrafts(fetch, API_BASE, token)).find((d) => d.id === id);
@@ -360,7 +481,7 @@ export function usePosSession() {
         );
         return;
       }
-      await openDraft(found);
+      await openDraftNow(found);
       showToast(
         scan
           ? { th: "รับของจากหน้าสแกนแล้ว", en: "Items from Scan are in" }
@@ -383,8 +504,10 @@ export function usePosSession() {
    * ลูกค้า's ทำใบเสนอราคา or ทำบิลให้: a fresh bill or quotation with this car already in. The bill on
    * screen is kept as a draft first, as opening a draft does.
    */
-  async function startForCar(plate: string, doc: DocKind, province = "") {
-    if (bill.lines.length > 0 && !(await storeDraft(bill.doc))) return;
+  const startForCar = async (plate: string, doc: DocKind, province = "") =>
+    void (await whenFree(() => startForCarNow(plate, doc, province)));
+  async function startForCarNow(plate: string, doc: DocKind, province: string) {
+    if (live.current.bill.lines.length > 0 && !(await park())) return;
     reset();
     setBill(() => ({ ...emptyBill(), plate: plate.trim(), province: province.trim(), doc }));
     void lookupPlate(plate, province);
@@ -393,7 +516,7 @@ export function usePosSession() {
   async function removeDraft(id: string) {
     try {
       await deleteDraft(fetch, API_BASE, token, id);
-      if (draftId === id) setDraftId(null);
+      if (live.current.draftId === id) setDraftId(null);
       await data.reloadDrafts();
     } catch {
       showToast({ th: "ลบไม่ได้", en: "Not deleted" }, { th: "ลองอีกครั้ง", en: "Try again" });
@@ -402,10 +525,11 @@ export function usePosSession() {
 
   /** A file of the bill before payment is kept as a quotation (drawn note: not a sale yet). */
   async function fileAsQuote(): Promise<string | null> {
-    return (await storeDraft("quote"))?.number ?? null;
+    return (await once(() => storeDraft("quote")))?.number ?? null;
   }
 
-  async function saveQuote() {
+  const saveQuote = async () => void (await once(saveQuoteNow));
+  async function saveQuoteNow() {
     setTried(true);
     if (missing.length > 0) {
       showToast(
@@ -422,7 +546,7 @@ export function usePosSession() {
       kind: "quote",
       number: saved.number,
       at: Date.now(),
-      bill,
+      bill: live.current.bill,
       print,
       shopName: data.shopName,
       paymentMethod: null,
@@ -451,23 +575,26 @@ export function usePosSession() {
     data.accounts[0] ??
     null;
 
-  async function issue() {
-    // A ref, not only the busy state: the number is looked up on the server before the bill goes,
-    // and a second tap in that moment must not issue it twice.
-    if (busy || issuing.current) return;
-    issuing.current = true;
+  /** A second tap while the bill is on its way does nothing: it must not be issued twice. */
+  const issue = async () => {
     try {
-      await issueOnce();
+      await once(issueNow);
     } finally {
-      issuing.current = false;
+      setBusy(false);
     }
-  }
+  };
 
-  async function issueOnce() {
+  async function issueNow() {
     setBusy(true);
     const now = Date.now();
-    attempt.current ??= { uuid: newId(), number: null };
-    if (attempt.current.number === null) {
+    // The bill as it is at this tap; the screen starts a new one before the last steps finish.
+    const sold = live.current.bill;
+    const sum = subtotal(sold.lines) - discountOf(subtotal(sold.lines), sold.discount);
+    // Its own id, held here: a customer looked up meanwhile changes the bill on screen, and the
+    // sale must still go out under an id (audit, 24 Dec 2026).
+    const uuid = attempt.current?.uuid ?? newId();
+    let number = attempt.current?.number ?? null;
+    if (number === null) {
       // Today's numbers from the server right now, and Scan's last one on this phone — not only the
       // list this page loaded (bug hunt 15 Nov 2026: two bills got one number). Offline: that list.
       const fresh = await todaysSaleNumbers(fetch, API_BASE, token).catch(() => []);
@@ -475,26 +602,33 @@ export function usePosSession() {
       const known = [
         ...data.issuedNumbers,
         ...fresh,
-        ...queue.map((q) => q.sale.saleNumber),
+        ...(await waiting.read()).map((q) => q.sale.saleNumber),
         lastBill,
         scanLast,
       ];
-      attempt.current = { ...attempt.current, number: nextDocNumber("DAS", known, now) };
+      number = nextDocNumber("DAS", known, now);
     }
-    const { uuid } = attempt.current;
-    const number = attempt.current.number as string;
-    const sale = buildBillSale(bill, {
+    // Kept with the bill before it goes: after a page that died waiting, the same bill is tried
+    // again under the same id.
+    attempt.current = { uuid, number };
+    if (keeping) await keepWorking();
+    const sale = buildBillSale(sold, {
       clientUuid: uuid,
       saleNumber: number,
       paymentMethod: payMethod,
       receivedBy: receiver,
     });
+    const after = {
+      customer: customerUpsert(sold),
+      draftId: live.current.draftId,
+      payment: billPayment(payMethod, account, sum, number),
+    };
     let offline = false;
     try {
       const result = await sendBill(fetch, API_BASE, token, sale);
       if (!saleSaved(result)) {
         // Nothing was saved, so the next tap takes a new number (the id stays the same).
-        if (numberTaken(result)) attempt.current = { uuid, number: null };
+        attempt.current = { uuid, number: numberTaken(result) ? null : number };
         setBusy(false);
         setSheet(null);
         setShort(
@@ -512,56 +646,61 @@ export function usePosSession() {
         return;
       }
       offline = true;
-      saveQueue(
-        queueAdd(queue, {
-          sale,
-          issuedAt: now,
-          totalSatang: total,
-          label: bill.buyer === "customer" ? bill.plate.trim() : bill.mechanicName.trim(),
-          status: "waiting",
-          reason: null,
-          after: {
-            customer: customerUpsert(bill),
-            draftId,
-            payment: billPayment(payMethod, account, total, sale.saleNumber),
-          },
-        }),
-      );
+      const bill: QueuedBill = {
+        sale,
+        issuedAt: now,
+        totalSatang: sum,
+        label: sold.buyer === "customer" ? sold.plate.trim() : sold.mechanicName.trim(),
+        status: "waiting",
+        reason: null,
+        after,
+      };
+      showQueue(await waiting.change((q) => queueAdd(q, bill)));
     }
     setLastBill(number);
     void writePref(LAST_BILL_KEY, number);
     // Scan reads this one, so it follows a bill made here.
     void writePref(SCAN_LAST_BILL_KEY, number);
-    if (!offline) void afterIssue(sale.saleNumber);
     setIssued({
       kind: "bill",
       number,
       at: now,
-      bill,
+      bill: sold,
       print,
       shopName: data.shopName,
       paymentMethod: payMethod,
       receivedBy: payMethod === "cash" ? receiver.trim() : "",
       offline,
     });
-    attempt.current = null;
+    // Issued: the page starts an empty bill at once, so going back can never sell this one again
+    // (audit, 24 Dec 2026).
+    reset();
     setBusy(false);
     setSheet(null);
     router.push("/pos/done");
+    if (!offline) void finishSent(sale, after, "issued");
   }
 
   /** The rest of a saved bill: the money record, the customer's car, the parked draft. Never silent. */
-  async function afterIssue(saleNumber: string) {
+  async function finishSent(
+    sale: QueuedBill["sale"],
+    after: QueuedBill["after"],
+    how: "issued" | "sent",
+  ) {
     const tasks: Promise<unknown>[] = [];
-    const payment = billPayment(payMethod, account, total, saleNumber);
-    if (payment) tasks.push(recordPayment(fetch, API_BASE, token, payment));
-    const car = customerUpsert(bill);
-    if (car) tasks.push(saveCustomer(fetch, API_BASE, token, car));
-    if (draftId) tasks.push(deleteDraft(fetch, API_BASE, token, draftId));
+    if (after?.payment) {
+      const payment = paymentToSend(after.payment, sale.clientUuid);
+      tasks.push(recordPayment(fetch, API_BASE, token, payment));
+    }
+    if (after?.customer) tasks.push(saveCustomer(fetch, API_BASE, token, after.customer));
+    if (after?.draftId) tasks.push(deleteDraft(fetch, API_BASE, token, after.draftId));
     const results = await Promise.allSettled(tasks);
     if (results.some((r) => r.status === "rejected")) {
+      const n = sale.saleNumber;
       showToast(
-        { th: `ออกบิล ${saleNumber} แล้ว`, en: `Bill ${saleNumber} issued` },
+        how === "issued"
+          ? { th: `ออกบิล ${n} แล้ว`, en: `Bill ${n} issued` }
+          : { th: `ส่ง ${n} เข้าระบบแล้ว`, en: `${n} sent` },
         {
           th: "แต่บันทึกข้อมูลลูกค้าหรือการโอนไม่ครบ ลองแก้ในหน้าลูกค้า",
           en: "But the customer or payment record did not save",
@@ -573,54 +712,43 @@ export function usePosSession() {
 
   // ── bills waiting on this phone ─────────────────────────────────────────────────────────────
   const sending = useRef(false);
+  /**
+   * Sends every waiting bill once, one after another. Each is taken from the queue as it is saved
+   * at that moment, so a bill issued meanwhile goes too and one already sent does not go again.
+   * One tab sends at a time.
+   */
   const resend = useCallback(async () => {
     if (sending.current || !token) return;
     sending.current = true;
-    let next: readonly QueuedBill[] = queue;
-    for (const q of queue) {
-      try {
-        const result = await sendBill(fetch, API_BASE, token, q.sale);
-        const saved = saleSaved(result);
-        next = queueAfterSend(
-          next,
-          q.sale.clientUuid,
-          saved ? { kind: "saved" } : { kind: "refused", reason: queueRefusal(q.sale, result) },
-        );
-        if (saved) void finishSent(q);
-      } catch (e) {
-        next = queueAfterSend(
-          next,
-          q.sale.clientUuid,
-          isNetworkError(e)
-            ? { kind: "offline" }
-            : { kind: "refused", reason: String((e as Error).message) },
-        );
-        if (isNetworkError(e)) break;
-      }
+    try {
+      await unlessBusy(`${QUEUE_KEY}_send`, async () => {
+        const tried = new Set<string>();
+        for (;;) {
+          const q = (await waiting.read()).find((b) => !tried.has(b.sale.clientUuid));
+          if (!q) return;
+          const { clientUuid } = q.sale;
+          tried.add(clientUuid);
+          const settle = async (outcome: SendOutcome) =>
+            showQueue(await waiting.change((all) => queueAfterSend(all, clientUuid, outcome)));
+          try {
+            const result = await sendBill(fetch, API_BASE, token, saleToSend(q.sale, q.issuedAt));
+            if (saleSaved(result)) {
+              await settle({ kind: "saved" });
+              void finishSent(q.sale, q.after, "sent");
+            } else {
+              await settle({ kind: "refused", reason: queueRefusal(q.sale, result) });
+            }
+          } catch (e) {
+            if (isNetworkError(e)) return;
+            await settle({ kind: "refused", reason: String((e as Error).message) });
+          }
+        }
+      });
+    } finally {
+      sending.current = false;
+      showQueue(await waiting.read());
     }
-    sending.current = false;
-    // Saved only when something changed: saving starts another round (bug hunt 15 Nov 2026).
-    if (next !== queue) saveQueue([...next]);
-  }, [queue, token, saveQueue]);
-
-  /** A waiting bill now in the system: the car's record and its draft, as a bill sent at once gets. */
-  async function finishSent(q: QueuedBill) {
-    const tasks: Promise<unknown>[] = [];
-    if (q.after?.payment) tasks.push(recordPayment(fetch, API_BASE, token, q.after.payment));
-    if (q.after?.customer) tasks.push(saveCustomer(fetch, API_BASE, token, q.after.customer));
-    if (q.after?.draftId) tasks.push(deleteDraft(fetch, API_BASE, token, q.after.draftId));
-    const results = await Promise.allSettled(tasks);
-    if (results.some((r) => r.status === "rejected")) {
-      showToast(
-        { th: `ส่ง ${q.sale.saleNumber} เข้าระบบแล้ว`, en: `${q.sale.saleNumber} sent` },
-        {
-          th: "แต่บันทึกข้อมูลลูกค้าหรือการโอนไม่ครบ ลองแก้ในหน้าลูกค้า",
-          en: "But the customer or payment record did not save",
-        },
-      );
-    }
-    void data.reload();
-  }
+  }, [token, showQueue]);
 
   // Back online → the waiting bills go by themselves: when the phone says so, and every minute,
   // because shop wifi can stay "connected" while the internet behind it is down.
@@ -637,7 +765,8 @@ export function usePosSession() {
   }, [queue.length, resend]);
 
   const newBill = () => {
-    reset();
+    // An issued bill has already left the page; a saved quotation is still on it.
+    if (issued?.kind !== "bill") reset();
     setIssued(null);
     router.replace("/pos");
   };

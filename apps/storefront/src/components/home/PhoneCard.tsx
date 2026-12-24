@@ -35,8 +35,7 @@ export function PhoneCard({ item }: { item: CatalogItem }) {
       void pick.open();
       return;
     }
-    track("add_to_cart", item.productId);
-    addToCart(
+    const added = addToCart(
       {
         variantId: item.variantId,
         productId: item.productId,
@@ -48,6 +47,8 @@ export function PhoneCard({ item }: { item: CatalogItem }) {
       },
       1,
     );
+    if (!added) return;
+    track("add_to_cart", item.productId);
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1500);
   }

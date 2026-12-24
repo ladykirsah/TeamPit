@@ -54,6 +54,20 @@ export function shippingRow(s: { satang: number; isRemote: boolean } | null): {
   };
 }
 
+/**
+ * The discount and the total, on the button and sent with the order. A shipping coupon cuts the fee,
+ * so the discount may be more than the items alone (bug hunt, 24 Dec 2026).
+ */
+export function checkoutTotals(
+  subtotal: number,
+  coupon: { discountSatang: number } | null,
+  shipping: { satang: number } | null,
+): { discount: number; total: number } {
+  const before = subtotal + (shipping?.satang ?? 0);
+  const discount = Math.min(coupon?.discountSatang ?? 0, before);
+  return { discount, total: before - discount };
+}
+
 /** The value on the คูปอง row. */
 export function couponValue(code: string | null): string {
   return code ?? "ใส่โค้ด";
@@ -102,6 +116,8 @@ export function buildCheckoutRequest(o: {
   ref: string;
   payment: CheckoutPaymentMethod;
   lines: CartLine[];
+  /** the total on the button */
+  total: number;
   coupon: string | null;
   /** Only when the account has no name yet (asked once). */
   name: string | null;
@@ -115,6 +131,7 @@ export function buildCheckoutRequest(o: {
       qty: l.qty,
       expectedPriceSatang: l.priceSatang,
     })),
+    expectedTotalSatang: o.total,
   };
   if (o.name) body.name = o.name;
   if (o.coupon) body.couponCode = o.coupon;

@@ -1,6 +1,7 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { API_BASE } from "@/lib/config";
+import { requestCounter } from "@/lib/newestOnly";
 import type { PayRow, PaymentMonth } from "@/lib/staffPage";
 import {
   fetchActivity,
@@ -20,15 +21,20 @@ export function useRead<T>(read: (token: string) => Promise<T>, key: string, sta
   const auth = useAuth();
   const token = auth.status === "signed-in" ? auth.token : "";
   const [data, setData] = useState<{ key: string; value: T } | null>(null);
-  const [failed, setFailed] = useState(false);
+  // What was asked for when it failed: another month's failure is not this one's.
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  // Only the newest request may fill the page: a slow answer for the last month never wins.
+  const [ask] = useState(requestCounter);
   const load = useCallback(async () => {
     if (!token) return;
+    const isNewest = ask();
     try {
       const value = await read(token);
+      if (!isNewest()) return;
       setData({ key, value });
-      setFailed(false);
+      setFailedKey(null);
     } catch {
-      setFailed(true);
+      if (isNewest()) setFailedKey(key);
     }
     // `read` is rebuilt every render; `key` says what it asks for.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -39,7 +45,7 @@ export function useRead<T>(read: (token: string) => Promise<T>, key: string, sta
     }, [load]),
   );
   // A month just switched shows nothing old while the new one loads.
-  return { value: data?.key === key ? data.value : null, failed, load };
+  return { value: data?.key === key ? data.value : null, failed: failedKey === key, load };
 }
 
 export function useSalary(month: string, stamp = 0) {
@@ -57,12 +63,17 @@ export function useDaysOff(month: string, stamp = 0, of?: string) {
 }
 
 export function useActivity(person: string | null, month: string, stamp = 0) {
-  const r = useRead<ActivityRow[]>(
+  const r = useRead<{ rows: ActivityRow[]; more: boolean }>(
     (t) => fetchActivity(fetch, API_BASE, t, { person, month }),
     `${person ?? ""}|${month}`,
     stamp,
   );
-  return { rows: r.value, failed: r.failed, load: r.load };
+  return {
+    rows: r.value?.rows ?? null,
+    more: r.value?.more ?? false,
+    failed: r.failed,
+    load: r.load,
+  };
 }
 
 export function usePayments(id: string, stamp = 0) {

@@ -26,17 +26,20 @@ export async function fetchShopeeWorklist(
   return ((await res.json()) as { items: ShopeeWorkItem[] }).items;
 }
 
-/** ล้างที่ทำแล้ว: these products are up to date on Shopee, so they leave the list until stock moves. */
+/**
+ * ล้างที่ทำแล้ว: these products are up to date on Shopee, so they leave the list until stock moves.
+ * Each goes with the last change the page showed: stock sold since then keeps it on the list.
+ */
 export async function markShopeeSynced(
   fetchFn: FetchFn,
   base: string,
   token: string,
-  ids: readonly string[],
+  done: readonly { id: string; lastChangedAt: number }[],
 ): Promise<void> {
   const res = await fetchFn(`${base}/stock/shopee-synced`, {
     method: "POST",
     headers: { ...session(token), "content-type": "application/json" },
-    body: JSON.stringify({ productIds: ids }),
+    body: JSON.stringify({ productIds: done.map((d) => d.id), items: done }),
   });
   if (!res.ok) throw new Error(`Shopee list failed to clear (HTTP ${res.status})`);
 }

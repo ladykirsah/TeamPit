@@ -16,6 +16,7 @@ import {
   addressWho,
   addressWhere,
   buildCheckoutRequest,
+  checkoutTotals,
   couponValue,
   discountRow,
   postcodeFill,
@@ -24,6 +25,7 @@ import {
 } from "@/lib/checkoutPhone";
 import { baht } from "@/lib/format";
 import { imgUrl } from "@/lib/img";
+import { useShippingQuote } from "@/lib/useShippingQuote";
 import { loadPostcodes, resolvePostcode, type PostcodeEntry } from "@/lib/thaiGeo";
 import { Icon } from "@/components/Icon";
 import { SizeTag } from "@/components/SizeTag";
@@ -56,7 +58,7 @@ const EMPTY_NEW: CheckoutAddress = {
 export function CheckoutPhone() {
   const router = useRouter();
   const lines = useCart();
-  const [ref] = useState(generateRef);
+  const [ref, setRef] = useState(generateRef);
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [nameInput, setNameInput] = useState("");
   const [addresses, setAddresses] = useState<AddressRow[]>([]);
@@ -66,11 +68,12 @@ export function CheckoutPhone() {
   const [payment, setPayment] = useState<CheckoutPaymentMethod>("promptpay");
   const [coupon, setCoupon] = useState<{ code: string; discountSatang: number } | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
-  const [shipping, setShipping] = useState<{ satang: number; isRemote: boolean } | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [submitting, setSubmitting] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // An order this page already made, linked from the error.
+  const [madeRef, setMadeRef] = useState<string | null>(null);
 
   const refreshMe = useCallback(async () => {
     try {
@@ -117,41 +120,10 @@ export function CheckoutPhone() {
     (sameRecipient || (draft.recipientName.trim() !== "" && draft.phone.trim() !== ""));
   const postcode =
     choice === "new" ? (newReady ? draft.postalCode : "") : (saved?.postalCode ?? "");
-  const cartKey = lines.map((l) => `${l.variantId}x${l.qty}`).join(",");
+  const cartKey = lines.map((l) => `${l.variantId}x${l.qty}@${l.priceSatang}`).join(",");
 
   // Live Flash Express fee for the summary; the server recomputes it at สั่งซื้อ.
-  useEffect(() => {
-    if (lines.length === 0 || !/^\d{5}$/.test(postcode)) {
-      setShipping(null);
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await fetch("/api/shipping/quote", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            lines: lines.map((l) => ({ variantId: l.variantId, qty: l.qty })),
-            postcode,
-          }),
-        });
-        const data = (await res.json()) as { shippingSatang?: number; isRemote?: boolean };
-        if (!cancelled)
-          setShipping(
-            res.ok && typeof data.shippingSatang === "number"
-              ? { satang: data.shippingSatang, isRemote: data.isRemote === true }
-              : null,
-          );
-      } catch {
-        if (!cancelled) setShipping(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartKey, postcode]);
+  const { shipping, setShipping, quoting } = useShippingQuote(lines, postcode);
 
   async function checkCoupon(code: string): Promise<CouponCheckResponse> {
     const res = await fetch("/api/coupons/check", {
@@ -190,8 +162,7 @@ export function CheckoutPhone() {
   }, [cartKey, postcode]);
 
   const subtotal = cartTotalSatang(lines);
-  const discount = coupon ? Math.min(coupon.discountSatang, subtotal) : 0;
-  const total = subtotal - discount + (shipping?.satang ?? 0);
+  const { discount, total } = checkoutTotals(subtotal, coupon, shipping);
   const needName = me != null && me.name === "";
   const addressOk = choice === "new" ? newReady : saved != null;
   const valid =
@@ -201,10 +172,12 @@ export function CheckoutPhone() {
     if (!valid || submitting || !me) return;
     setSubmitting(true);
     setError(null);
+    setMadeRef(null);
     const body = buildCheckoutRequest({
       ref,
       payment,
       lines,
+      total,
       coupon: coupon?.code ?? null,
       name: needName ? nameInput.trim() : null,
       address:
@@ -233,6 +206,16 @@ export function CheckoutPhone() {
       if (!res.ok || "error" in data) {
         if ("error" in data && data.reason === "prices_changed" && data.lines)
           syncCartPrices(data.lines);
+        // The real fee and discount: shown, and the customer presses again.
+        if ("error" in data && data.reason === "total_changed") {
+          setShipping({ satang: data.shippingSatang ?? 0, isRemote: data.isRemote === true });
+          if (coupon) setCoupon({ ...coupon, discountSatang: data.discountSatang ?? 0 });
+        }
+        // This order number is used up, so the next press is a new order.
+        if ("error" in data && (data.reason === "order_closed" || data.reason === "order_exists")) {
+          setRef(generateRef());
+          setMadeRef(data.orderRef ?? null);
+        }
         if ("error" in data && data.requiresLogin) setMe(null);
         setError("error" in data ? data.error : "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง");
         setSubmitting(false);
@@ -374,7 +357,22 @@ export function CheckoutPhone() {
           <span>รวมทั้งหมด</span>
           <span>{baht(total)}</span>
         </div>
-        {error && !stock && <p className="ck-err">{error}</p>}
+        {error && !stock && (
+          <p className="ck-err">
+            {error}
+            {madeRef && me && (
+              <>
+                {" "}
+                <a
+                  href={`/orders?ref=${encodeURIComponent(madeRef)}&phone=${encodeURIComponent(me.phone)}`}
+                  style={{ textDecoration: "underline", whiteSpace: "nowrap" }}
+                >
+                  ดูคำสั่งซื้อ
+                </a>
+              </>
+            )}
+          </p>
+        )}
       </div>
 
       {me && (
@@ -386,7 +384,7 @@ export function CheckoutPhone() {
           <button
             type="button"
             className="cp-btn-red cp-bar-btn"
-            disabled={!valid || submitting}
+            disabled={!valid || submitting || quoting}
             onClick={() => void submit()}
           >
             สั่งซื้อ

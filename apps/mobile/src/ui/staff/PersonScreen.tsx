@@ -3,11 +3,19 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { API_BASE } from "@/lib/config";
-import { draftOf, profileChanges, type PersonDraft } from "@/lib/staffForm";
+import {
+  dayRateProblem,
+  draftOf,
+  hasPlace,
+  profileChanges,
+  type PersonDraft,
+} from "@/lib/staffForm";
 import { refusalWords, roleWord, showsDelete, shownName } from "@/lib/staffPage";
 import {
+  StaffError,
   StaffRefusal,
   deleteStaff,
+  failedWords,
   fetchProfile,
   photoPath,
   updateProfile,
@@ -70,7 +78,7 @@ export function PersonScreen() {
       setPerson(await fetchProfile(fetch, API_BASE, token, id));
       setState("ok");
     } catch (e) {
-      setState(e instanceof Error && /404/.test(e.message) ? "gone" : "failed");
+      setState(e instanceof StaffError && e.status === 404 ? "gone" : "failed");
     }
   }, [token, id]);
   useFocusEffect(
@@ -89,8 +97,10 @@ export function PersonScreen() {
 
   const save = async () => {
     if (!person || !draft || busy) return;
+    const unread = dayRateProblem(draft);
+    setProblems(unread);
+    if (Object.keys(unread).length > 0) return;
     setBusy(true);
-    setProblems({});
     try {
       const patch = profileChanges(person, draft);
       if (Object.keys(patch).length > 0) {
@@ -103,8 +113,10 @@ export function PersonScreen() {
       setDraft(null);
       done({ th: "บันทึกแล้ว", en: "Saved" });
     } catch (e) {
-      if (e instanceof StaffRefusal && e.field) {
+      if (e instanceof StaffRefusal && e.field && hasPlace(e.field)) {
         setProblems({ [e.field]: refusalWords(e.code, e.message) });
+      } else if (e instanceof StaffRefusal) {
+        showToast({ th: "บันทึกไม่สำเร็จ", en: "Not saved" }, refusalWords(e.code, e.message));
       } else {
         showToast(
           { th: "บันทึกไม่สำเร็จ", en: "Not saved" },
@@ -182,7 +194,7 @@ export function PersonScreen() {
       setOpen(null);
       showToast(
         { th: "ลบไม่สำเร็จ", en: "Not deleted" },
-        { th: e instanceof Error ? e.message : "ลองอีกครั้ง", en: "Try again" },
+        e instanceof StaffError ? failedWords(e) : { th: "ลองอีกครั้ง", en: "Try again" },
       );
     } finally {
       setBusy(false);

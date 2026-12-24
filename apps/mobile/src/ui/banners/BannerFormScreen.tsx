@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { addTitle, choiceLabel, rowName, windowLabel } from "@/lib/bannerPage";
 import { useLang, useTheme } from "../AppProviders";
-import { CAMERA_ICON } from "../affiliate/parts";
+import { CAMERA_ICON, Retry } from "../affiliate/parts";
 import { BigButton } from "../BigButton";
 import { Empty } from "../customers/parts";
 import { LineIcon } from "../LineIcon";
@@ -59,9 +59,7 @@ export function BannerFormScreen() {
             detail={t({ th: "อาจถูกลบไปแล้ว", en: "It may have been deleted" })}
           />
         ) : edit.problem === "failed" ? (
-          <Text style={[TYPE.subhead, { color: theme.text }]}>
-            {t({ th: "โหลดไม่ได้ ลองอีกครั้ง", en: "It did not load. Try again" })}
-          </Text>
+          <Retry onPress={() => void edit.load()} />
         ) : (
           <ActivityIndicator color={theme.textMuted} style={{ marginTop: SPACE.xxxl }} />
         )}

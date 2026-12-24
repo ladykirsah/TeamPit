@@ -24,6 +24,7 @@ import {
   uploadBannerImage,
 } from "@/lib/bannersApi";
 import { API_BASE } from "@/lib/config";
+import { saveTrouble } from "@/lib/saveTrouble";
 import type { ProductRow } from "@/lib/productList";
 import { fetchAttributes, fetchCarBrands, fetchProductRows, imageProblem } from "@/lib/productsApi";
 import type { Named } from "@/lib/productPickers";
@@ -166,11 +167,7 @@ export function useBannerForm(id: string | null, newSlot: BannerSlot) {
       }
       leave();
     } catch (e) {
-      const why = e instanceof Error ? e.message : "";
-      showToast(
-        { th: "บันทึกไม่สำเร็จ", en: "Not saved" },
-        { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-      );
+      showToast({ th: "บันทึกไม่สำเร็จ", en: "Not saved" }, saveTrouble(e));
     } finally {
       setBusy(false);
     }
@@ -185,11 +182,7 @@ export function useBannerForm(id: string | null, newSlot: BannerSlot) {
       leave();
     } catch (e) {
       setSheet(null);
-      const why = e instanceof Error ? e.message : "";
-      showToast(
-        { th: "ลบไม่สำเร็จ", en: "Not deleted" },
-        { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-      );
+      showToast({ th: "ลบไม่สำเร็จ", en: "Not deleted" }, saveTrouble(e));
     } finally {
       setBusy(false);
     }
@@ -204,6 +197,7 @@ export function useBannerForm(id: string | null, newSlot: BannerSlot) {
     listsFailed,
     loadLists,
     problem,
+    load,
     errors,
     index,
     sheet,

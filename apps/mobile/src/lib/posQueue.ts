@@ -118,3 +118,50 @@ export function queueRefusal(sale: BillSale, result: SyncResult): string {
   }
   return saleRefusal(result).th;
 }
+
+/** Where the queue is kept: the browser's storage, or the phone's. */
+export interface QueueStorage {
+  read: () => Promise<string | null>;
+  write: (raw: string) => Promise<void>;
+  /** One change at a time, other open tabs included. */
+  inTurn: <T>(change: () => Promise<T>) => Promise<T>;
+}
+
+/**
+ * The saved queue. Every change is made to the queue as it is saved at that moment, never to a copy
+ * read earlier: a copy lost a bill issued while others were being sent (audit, 24 Dec 2026). When the
+ * browser refuses to save, the queue stays in this page, so a bill is not lost there either.
+ */
+export function queueKeeper(storage: QueueStorage) {
+  let unsaved: readonly QueuedBill[] | null = null;
+  const now = async () => unsaved ?? parseQueue(await storage.read());
+  return {
+    read: now,
+    change: (edit: (q: readonly QueuedBill[]) => readonly QueuedBill[]) =>
+      storage.inTurn(async () => {
+        const before = await now();
+        const after = edit(before);
+        if (after === before && !unsaved) return after;
+        const raw = JSON.stringify(after);
+        await storage.write(raw).catch(() => undefined);
+        const saved = await storage.read().catch(() => null);
+        unsaved = saved === raw ? null : after;
+        return after;
+      }),
+  };
+}
+
+/** The bill as POST /sync takes it, with the moment it was issued: a bill sent late keeps its day. */
+export const saleToSend = (sale: BillSale, issuedAt: number): BillSale & { issuedAt: number } => ({
+  ...sale,
+  issuedAt,
+});
+
+/**
+ * A bill's payment as POST /payments takes it. Its id is the bill's own, so the same payment sent
+ * twice (two tabs, a lost answer) is listed once; bills already waiting on a phone get it too.
+ */
+export const paymentToSend = (payment: BillPayment, clientUuid: string) => ({
+  id: clientUuid,
+  ...payment,
+});

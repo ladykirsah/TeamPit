@@ -14,12 +14,15 @@ export async function fetchPayments(
   return { payments: body.payments, slipCheckOn: body.slipVerifyEnabled === true };
 }
 
-/** ลูกค้าโอนแล้ว · บันทึก: the money goes on the list; the saved row comes back for รับเงินแล้ว. */
+/**
+ * ลูกค้าโอนแล้ว · บันทึก: the money goes on the list; the saved row comes back for รับเงินแล้ว. `id`
+ * is the QR's own (qrId), so pressing again after a lost answer records the money once.
+ */
 export async function takePayment(
   fetchFn: FetchFn,
   base: string,
   token: string,
-  take: { methodLabel: string; promptpayId: string; amountSatang: number },
+  take: { id: string; methodLabel: string; promptpayId: string; amountSatang: number },
 ): Promise<PaymentRow> {
   const res = await fetchFn(`${base}/payments`, sendJson(token, take));
   if (!res.ok) throw await failure(res, "Payment was not recorded");

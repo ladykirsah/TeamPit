@@ -166,6 +166,8 @@ const CATALOG_SELECT = `
                  LIMIT 1)`;
 const CATALOG_NOW_BINDS = 4;
 const BEST_SELLER_DAYS = 90;
+/** A cancelled or expired order sold nothing (bug hunt, 24 Dec 2026). */
+const SOLD_ORDER = "COALESCE(o.order_status, '') NOT IN ('cancelled', 'expired')";
 
 /** ORDER BY per sort. Price is what the shopper pays now (an active flash price wins); ties fall back
  *  to the newest change so the order never jumps between visits. */
@@ -179,7 +181,8 @@ const CATALOG_ORDER: Record<SortKey, string> = {
   best: `(SELECT COALESCE(SUM(l.quantity), 0) FROM sales_order_lines l
             JOIN sales_orders o ON o.id = l.sales_order_id
             JOIN product_variants lv ON lv.id = l.product_variant_id
-           WHERE lv.product_id = p.id AND o.channel = 'airplus' AND o.order_created_at >= ?) DESC,
+           WHERE lv.product_id = p.id AND o.channel = 'airplus' AND o.order_created_at >= ?
+             AND ${SOLD_ORDER}) DESC,
          COALESCE(p.updated_at, p.created_at) DESC`,
 };
 
@@ -315,7 +318,7 @@ export async function bestSellers(
       `SELECT v.product_id AS productId, SUM(l.quantity) AS sold
        FROM sales_order_lines l JOIN sales_orders o ON o.id = l.sales_order_id
        JOIN product_variants v ON v.id = l.product_variant_id
-       WHERE o.channel = 'airplus' AND o.order_created_at >= ?
+       WHERE o.channel = 'airplus' AND o.order_created_at >= ? AND ${SOLD_ORDER}
        GROUP BY v.product_id ORDER BY sold DESC LIMIT ${limit}`,
     )
     .bind(since)

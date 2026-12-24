@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { memo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { sizesLine, stockLine, type ProductRow } from "@/lib/productList";
 import { useLang, useTheme } from "../AppProviders";
@@ -8,12 +9,15 @@ import { ICON } from "../orders/icons";
 import { RADIUS, SPACE, TYPE } from "../theme";
 import { Photo } from "./parts";
 
-/** One product in the list (canvas v194): photo, name, code to copy, what is left, two buttons. */
-export function ProductCard(props: {
+/**
+ * One product in the list (canvas v194): photo, name, code to copy, what is left, two buttons. Drawn
+ * again only when its own product changes, so a toast or a letter typed does not redraw them all.
+ */
+export const ProductCard = memo(function ProductCard(props: {
   row: ProductRow;
   canEdit: boolean;
   onCopy: (code: string) => void;
-  onStock: () => void;
+  onStock: (row: ProductRow) => void;
 }) {
   const { theme } = useTheme();
   const { t } = useLang();
@@ -73,7 +77,7 @@ export function ProductCard(props: {
       <View style={styles.buttons}>
         <CardButton
           label={t({ th: "สต็อกและราคา", en: "Stock & prices" })}
-          onPress={props.onStock}
+          onPress={() => props.onStock(row)}
         />
         {props.canEdit && (
           <CardButton label={t({ th: "แก้ไข", en: "Edit" })} onPress={() => open("/edit")} />
@@ -81,7 +85,7 @@ export function ProductCard(props: {
       </View>
     </View>
   );
-}
+});
 
 function CardButton({ label, onPress }: { label: string; onPress: () => void }) {
   const { theme } = useTheme();

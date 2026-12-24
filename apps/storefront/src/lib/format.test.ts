@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatDateTime, mmss } from "./format";
+import { formatDateTime, mmss, normalizePhone } from "./format";
 
 describe("mmss > countdown label m:ss", () => {
   it("pads seconds to two digits", () => {
@@ -36,4 +36,16 @@ describe("formatDateTime > always Bangkok time", () => {
   it("given an afternoon order > then the Bangkok hour", () => {
     expect(formatDateTime(Date.UTC(2026, 0, 31, 8, 5))).toBe("31/01/2026 · 15:05");
   });
+});
+
+describe("normalizePhone > one number, however it is typed", () => {
+  it.each([
+    ["081-234 5678", "0812345678"],
+    ["+66 81 234 5678", "0812345678"],
+    ["66812345678", "0812345678"],
+    ["+66 (0)81 234 5678", "0812345678"],
+    ["0066812345678", "0812345678"],
+    ["+66 2 123 4567", "021234567"],
+    ["0661234567", "0661234567"], // a Thai mobile that starts 066
+  ])("%s", (typed, phone) => expect(normalizePhone(typed)).toBe(phone));
 });

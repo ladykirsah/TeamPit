@@ -1,4 +1,5 @@
 import type { Phrase } from "@l-shopee/shared/lang";
+import * as Crypto from "expo-crypto";
 import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE } from "@/lib/config";
@@ -9,24 +10,25 @@ import {
   carryFrom,
   draftKey,
   draftReady,
-  openingMoves,
+  newStockMoves,
   type Carry,
 } from "@/lib/productAdd";
 import { validateForm, type FormErrors, type ProductForm } from "@/lib/productEdit";
 import {
   codeTakenBy,
-  countStock,
   fetchAttributes,
   fetchCarBrands,
   saveProduct,
-  uploadProductImage,
   type Attributes,
   type CarBrand,
   type CodeOwner,
 } from "@/lib/productsApi";
-import { moveHold } from "@/lib/scanApi";
+import { photoSaver } from "@/lib/photoSave";
+import { isCodeTaken, partlySaved, saveProblem } from "@/lib/productSave";
+import { stockSaver, type StockSaver } from "@/lib/stockSave";
 import { useAuth } from "../AppProviders";
-import { usePhotoPicks, type EditSheet } from "./useProductEdit";
+import { photoCalls, stockCalls } from "./saveCalls";
+import { usePhotoPicks, type EditPhoto, type EditSheet } from "./useProductEdit";
 import { useRights } from "./useRights";
 
 const TOAST_MS = 3500;
@@ -41,10 +43,10 @@ const DRAFT_FAILED: Phrase = {
   en: "Draft not saved · trying again",
 };
 
-/** The steps of one บันทึก that already went through, so trying again never adds stock twice. */
-interface Done {
-  stock: boolean;
-  photos: Set<string>;
+/** What บันทึก has already done for this product, so tapping it again repeats nothing. */
+interface Savers {
+  stock: StockSaver;
+  photos: ReturnType<typeof photoSaver<EditPhoto>>;
 }
 
 /**
@@ -78,7 +80,9 @@ export function useProductAdd(startCode: string) {
   const draftId = useRef<string | null>(null);
   const savedKey = useRef("");
   const drafting = useRef<Promise<void> | null>(null);
-  const done = useRef<Done>({ stock: false, photos: new Set() });
+  /** The id this form gives its product: kept until the next product, so a retry finds its own. */
+  const newId = useRef(Crypto.randomUUID());
+  const savers = useRef<Savers | null>(null);
   const closeTried = useRef(false);
 
   const showToast = useCallback((title: Phrase, detail: Phrase = { th: "", en: "" }) => {
@@ -110,7 +114,7 @@ export function useProductAdd(startCode: string) {
     if (!token || !code) return;
     let live = true;
     const wait = setTimeout(() => {
-      codeTakenBy(fetch, API_BASE, token, code, draftId.current)
+      codeTakenBy(fetch, API_BASE, token, code, draftId.current ?? newId.current)
         .then((owner) => {
           if (!live) return;
           setCodeOwner(owner);
@@ -133,12 +137,18 @@ export function useProductAdd(startCode: string) {
   const codeUnsure = codeOwner != null || checkedCode !== code;
   const key = draftKey(form);
 
+  /** The server says another product has the code (added meanwhile): name it under the box. */
+  const showOwner = useCallback(async () => {
+    const self = draftId.current ?? newId.current;
+    setCodeOwner(await codeTakenBy(fetch, API_BASE, token, form.code, self).catch(() => null));
+  }, [token, form.code]);
+
   const saveDraft = useCallback(async () => {
     const out = await saveProduct(
       fetch,
       API_BASE,
       token,
-      addBody(form, rights, draftId.current, false),
+      addBody(form, rights, draftId.current, false, newId.current),
     );
     draftId.current = out.productId;
     savedKey.current = key;
@@ -149,7 +159,8 @@ export function useProductAdd(startCode: string) {
   useEffect(() => {
     if (busy || key === savedKey.current || !draftReady(form, codeUnsure)) return;
     const wait = setTimeout(() => {
-      const run = saveDraft().catch(() => {
+      const run = saveDraft().catch((e: unknown) => {
+        if (isCodeTaken(e)) return showOwner();
         setNote(DRAFT_FAILED);
         setTimeout(() => setRetry((n) => n + 1), DRAFT_RETRY_MS);
       });
@@ -157,7 +168,7 @@ export function useProductAdd(startCode: string) {
     }, DRAFT_MS);
     return () => clearTimeout(wait);
     // `retry` re-runs a draft that failed.
-  }, [form, key, codeUnsure, busy, retry, saveDraft]);
+  }, [form, key, codeUnsure, busy, retry, saveDraft, showOwner]);
 
   const set = (next: Partial<ProductForm>) => {
     setForm((f) => ({ ...f, ...next }));
@@ -199,7 +210,8 @@ export function useProductAdd(startCode: string) {
     setCheckFailed(false);
     draftId.current = null;
     savedKey.current = "";
-    done.current = { stock: false, photos: new Set() };
+    newId.current = Crypto.randomUUID();
+    savers.current = null;
     setRound((n) => n + 1);
   };
 
@@ -218,7 +230,13 @@ export function useProductAdd(startCode: string) {
     try {
       // A draft still on its way would otherwise look like another product with this code.
       await drafting.current?.catch(() => undefined);
-      const owner = await codeTakenBy(fetch, API_BASE, token, form.code, draftId.current);
+      const owner = await codeTakenBy(
+        fetch,
+        API_BASE,
+        token,
+        form.code,
+        draftId.current ?? newId.current,
+      );
       if (owner) {
         setCodeOwner(owner);
         return;
@@ -227,28 +245,33 @@ export function useProductAdd(startCode: string) {
         fetch,
         API_BASE,
         token,
-        addBody(form, rights, draftId.current, true),
+        addBody(form, rights, draftId.current, true, newId.current),
       );
       draftId.current = out.productId;
-      if (!done.current.stock) {
-        const moves = openingMoves(out.variantId, form);
-        if (moves.adjust) await countStock(fetch, API_BASE, token, moves.adjust);
-        if (moves.hold) await moveHold(fetch, API_BASE, token, [moves.hold]);
-        done.current.stock = true;
-      }
-      for (const p of photos) {
-        if (p.kind !== "new" || done.current.photos.has(p.id)) continue;
-        await uploadProductImage(fetch, API_BASE, token, out.productId, p.blob);
-        done.current.photos.add(p.id);
-      }
+      // On sale now: the background draft save must not turn it back while a photo is retried.
+      savedKey.current = key;
+      savers.current ??= {
+        stock: stockSaver({
+          calls: stockCalls(token, out.productId, out.variantId),
+          before: { onHand: 0, held: 0 },
+          plan: (before, typed) => newStockMoves(out.variantId, before, typed),
+        }),
+        photos: photoSaver(photoCalls(token, out.productId), []),
+      };
+      const refused = await savers.current.stock.save(form);
+      await savers.current.photos.save(photos);
       startNext(form);
-      showToast({ th: `บันทึกแล้ว · ${form.code.trim()}`, en: `Saved · ${form.code.trim()}` });
+      const saved = form.code.trim();
+      if (refused.length > 0) {
+        const said = partlySaved(refused);
+        showToast(
+          { th: `${said.title.th} · ${saved}`, en: `${said.title.en} · ${saved}` },
+          said.detail,
+        );
+      } else showToast({ th: `บันทึกแล้ว · ${saved}`, en: `Saved · ${saved}` });
     } catch (e) {
-      const why = e instanceof Error ? e.message : "";
-      showToast(
-        { th: "บันทึกไม่สำเร็จ", en: "Not saved" },
-        { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-      );
+      if (isCodeTaken(e)) await showOwner();
+      showToast({ th: "บันทึกไม่สำเร็จ", en: "Not saved" }, saveProblem(e));
     } finally {
       setBusy(false);
     }

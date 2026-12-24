@@ -1,5 +1,6 @@
 import { getEnv } from "@/lib/db";
 import { normalizePhone } from "@/lib/format";
+import { jsonObject } from "@/lib/requestBody";
 
 /**
  * POST /api/orders/refund-slip — serve OUR outgoing refund transfer slip back to the customer as
@@ -12,12 +13,8 @@ const notFound = () => new Response("Not found", { status: 404 });
 
 export async function POST(req: Request): Promise<Response> {
   try {
-    let b: Record<string, unknown>;
-    try {
-      b = (await req.json()) as Record<string, unknown>;
-    } catch {
-      return new Response("Bad request", { status: 400 });
-    }
+    const b = await jsonObject(req);
+    if (!b) return new Response("Bad request", { status: 400 });
     const ref = typeof b.ref === "string" ? b.ref.trim().toUpperCase() : "";
     const phone = normalizePhone(typeof b.phone === "string" ? b.phone : "");
     if (!ref || !phone) return notFound();

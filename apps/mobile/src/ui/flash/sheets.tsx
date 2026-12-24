@@ -166,7 +166,7 @@ export function PriceSheet(props: {
   const cost = props.seesCost && props.product ? costed : null;
   const saleRows = sale ? saleLines(costed, toSatang(sale), !!cost) : [];
   const loss = saleRows.some((l) => l.loss);
-  const problem = tried ? priceProblem(sale) : null;
+  const problem = tried ? priceProblem(sale, base) : null;
 
   const toggle = (key: Opened) =>
     setOpen((o) => {
@@ -176,7 +176,7 @@ export function PriceSheet(props: {
     });
   const done = () => {
     setTried(true);
-    if (priceProblem(sale)) return;
+    if (priceProblem(sale, base)) return;
     props.onDone(sale, cap);
   };
 

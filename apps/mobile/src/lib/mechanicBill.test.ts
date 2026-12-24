@@ -25,6 +25,7 @@ const SAVED: SyncResult = { applied: 1, duplicates: 0, conflicts: [], validation
 function fakeShop(over: Partial<BillDeps> = {}) {
   const sent: SaleRecord[] = [];
   const paid: {
+    id: string;
     methodLabel: string;
     promptpayId: string;
     amountSatang: number;
@@ -104,6 +105,8 @@ describe("issueMechanicBill", () => {
     expect(shop.order).toEqual(["sale", "payment"]);
     expect(shop.paid).toEqual([
       {
+        // The sale's own id, so a payment sent twice is listed once.
+        id: "u-1",
         methodLabel: "ร้าน",
         promptpayId: "0812345678",
         amountSatang: 58000,
@@ -157,11 +160,11 @@ describe("issueMechanicBill", () => {
   });
 
   it("given a retry after a dropped connection > then the same sale and number are sent again, and the PromptPay payment is not recorded twice", async () => {
-    let calls = 0;
+    const sent: SaleRecord[] = [];
     const shop = fakeShop({
-      sendSale: async () => {
-        calls++;
-        if (calls === 1) throw new TypeError("Failed to fetch");
+      sendSale: async (sale) => {
+        sent.push(sale);
+        if (sent.length === 1) throw new TypeError("Failed to fetch");
         return { ...SAVED, applied: 0, duplicates: 1 };
       },
     });
@@ -173,6 +176,9 @@ describe("issueMechanicBill", () => {
     expect(second.ok).toBe(true);
     expect(shop.paid).toHaveLength(1);
     expect(second.ok && second.bill.saleNumber).toBe("DAS202610-26005");
+    // Sent again another day, it still carries the day it was made.
+    expect(sent[0]).not.toHaveProperty("issuedAt");
+    expect(sent[1]).toMatchObject({ clientUuid: "u-1", issuedAt: AT });
   });
 
   it("given the system failed outright > then the retry takes a fresh bill number, in case another device took this one", async () => {

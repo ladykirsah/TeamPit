@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveEffectivePrice, type CampaignPriceInfo } from "./campaigns";
+import { flashPriceTooHigh, resolveEffectivePrice, type CampaignPriceInfo } from "./campaigns";
 
 const NOW = 1_800_000_000_000;
 
@@ -52,5 +52,11 @@ describe("resolveEffectivePrice", () => {
   it("given a campaign price NOT cheaper than base > ignored (flash sales only discount)", () => {
     const notCheaper = { ...LIVE, campaignPriceSatang: 145000 };
     expect(resolveEffectivePrice(145000, notCheaper, NOW).onSale).toBe(false);
+  });
+});
+
+describe("flashPriceTooHigh", () => {
+  it("is true at or above the normal price, false below it", () => {
+    expect([999, 1000, 1001].map((p) => flashPriceTooHigh(p, 1000))).toEqual([false, true, true]);
   });
 });

@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import {
   activityText,
   dayHeading,
@@ -17,13 +17,12 @@ import {
 import { photoPath, type DayOff } from "@/lib/teamApi";
 import { startOfDay } from "@/lib/orderList";
 import { useLang, useTheme } from "../AppProviders";
-import { Retry } from "../affiliate/parts";
 import { useWide } from "../desk/useWide";
 import { MenuButton } from "../orders/MenuButton";
 import { Group } from "../orders/parts";
 import { Divider } from "../products/parts";
 import { SPACE, TYPE } from "../theme";
-import { Avatar, Chevron, DayLabel } from "./parts";
+import { Avatar, Chevron, DayLabel, Hint, Loading } from "./parts";
 import { DaysOffTable, PeopleTable, SalaryTable } from "./StaffTables";
 import { useActivity, useDaysOff, useSalary } from "./useStaffData";
 import type { TeamMember } from "./useTeam";
@@ -31,15 +30,6 @@ import { APP_FONT_STYLE } from "@/ui/appFont";
 
 export const BASE = "/settings/staff";
 const MONTHS_SHOWN = 6;
-
-function Loading({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
-  const { theme } = useTheme();
-  return failed ? (
-    <Retry onPress={onRetry} />
-  ) : (
-    <ActivityIndicator color={theme.textMuted} style={{ marginTop: SPACE.xxxl }} />
-  );
-}
 
 function Nothing({ text }: { text: string }) {
   const { theme } = useTheme();
@@ -362,6 +352,14 @@ export function HistoryTab(props: {
             </Group>
           </View>
         ))
+      )}
+      {history.more && (
+        <Hint
+          text={t({
+            th: `แสดง ${rows?.length ?? 0} รายการล่าสุดของเดือนนี้ · เลือกคนเพื่อดูเพิ่ม`,
+            en: `The latest ${rows?.length ?? 0} this month · Pick a person to see more`,
+          })}
+        />
       )}
     </View>
   );

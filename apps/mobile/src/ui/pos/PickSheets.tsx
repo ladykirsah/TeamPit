@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { typedSatang } from "@/lib/amount";
 import { formatBaht } from "@/lib/money";
 import type { CarBrand } from "@/lib/posApi";
 import {
   billLineText,
   discountOf,
+  discountProblem,
   subtotal,
   withMechanicPrice,
   type Discount,
@@ -58,10 +60,11 @@ export function EditLineSheet({ lineKey, onClose }: { lineKey: string; onClose: 
   const line = pos.bill.lines.find((l) => l.key === lineKey);
   const [draft, setDraft] = useState(line);
   const [price, setPrice] = useState(line ? String(line.priceSatang / 100) : "");
+  const [wrong, setWrong] = useState(false);
   if (!line || !draft) return null;
   const save = () => {
-    const baht = parseFloat(price.replace(/,/g, ""));
-    const priceSatang = baht >= 0 ? Math.round(baht * 100) : draft.priceSatang;
+    const priceSatang = typedSatang(price);
+    if (priceSatang === null) return setWrong(true);
     pos.updateLine({
       ...draft,
       priceSatang,
@@ -95,7 +98,19 @@ export function EditLineSheet({ lineKey, onClose }: { lineKey: string; onClose: 
           value={price}
           placeholder="0"
           keyboardType="decimal-pad"
-          onChange={setPrice}
+          onChange={(v) => {
+            setPrice(v);
+            setWrong(false);
+          }}
+          error={
+            wrong
+              ? t(
+                  price.trim()
+                    ? { th: "ใส่เป็นตัวเลข", en: "Type a number" }
+                    : { th: "ใส่ราคา", en: "Enter a price" },
+                )
+              : null
+          }
           last={!(line.kind === "part" && line.mechanicSatang > 0)}
         />
         {line.kind === "part" && line.mechanicSatang > 0 && (
@@ -117,6 +132,7 @@ export function EditLineSheet({ lineKey, onClose }: { lineKey: string; onClose: 
                 const next = withMechanicPrice(draft, on);
                 setDraft(next);
                 setPrice(String(next.priceSatang / 100));
+                setWrong(false);
               }}
               trackColor={{ true: theme.primary, false: theme.border }}
               accessibilityLabel={t({ th: "ใช้ราคาช่าง", en: "Mechanic price" })}
@@ -149,6 +165,7 @@ export function DiscountSheet({ onClose }: { onClose: () => void }) {
   const [d, setD] = useState<Discount>(pos.bill.discount);
   const sub = subtotal(pos.bill.lines);
   const off = discountOf(sub, d);
+  const problem = discountProblem(d);
   return (
     <Sheet title={t({ th: "ส่วนลดทั้งบิล", en: "Bill discount" })} onClose={onClose}>
       <Segmented
@@ -171,6 +188,7 @@ export function DiscountSheet({ onClose }: { onClose: () => void }) {
           placeholder="0"
           keyboardType="decimal-pad"
           onChange={(value) => setD({ ...d, value })}
+          error={problem && t(problem)}
           last
         />
       </Group>
@@ -187,6 +205,7 @@ export function DiscountSheet({ onClose }: { onClose: () => void }) {
       <BigButton
         label={t({ th: "ใช้ส่วนลด", en: "Apply" })}
         onPress={() => {
+          if (problem) return;
           pos.setDiscount(d);
           onClose();
         }}

@@ -139,17 +139,27 @@ export async function codeTakenBy(
   return match && match.id !== selfId ? match : null;
 }
 
+/** The product's new แก้ไขล่าสุด, when the server says it; the next save sends it along. */
+export function newUpdatedAt(body: unknown): number | null {
+  const at = (body as { updatedAt?: unknown } | null)?.updatedAt;
+  return typeof at === "number" ? at : null;
+}
+
 /** The whole product in one write (fields, prices, cars); returns its id and its stock row's. */
 export async function saveProduct(
   fetchFn: FetchFn,
   base: string,
   token: string,
   body: SaveBody | NewProductBody,
-): Promise<{ productId: string; variantId: string }> {
+): Promise<{ productId: string; variantId: string; updatedAt: number | null }> {
   const res = await fetchFn(`${base}/products/full`, sendJson(token, body));
   if (!res.ok) throw await failure(res, "Product was not saved");
   const saved = (await res.json()) as { productId: string; variantId: string };
-  return { productId: saved.productId, variantId: saved.variantId };
+  return {
+    productId: saved.productId,
+    variantId: saved.variantId,
+    updatedAt: newUpdatedAt(saved),
+  };
 }
 
 export async function countStock(
@@ -157,8 +167,10 @@ export async function countStock(
   base: string,
   token: string,
   move: StockCount | OpeningStock,
+  /** The same move sent again with the same id counts once. */
+  requestId: string,
 ): Promise<{ applied: boolean; reason?: string }> {
-  const res = await fetchFn(`${base}/stock/adjust`, sendJson(token, move));
+  const res = await fetchFn(`${base}/stock/adjust`, sendJson(token, { ...move, requestId }));
   if (!res.ok) throw await failure(res, "Stock was not saved");
   return (await res.json()) as { applied: boolean; reason?: string };
 }
@@ -179,9 +191,31 @@ export async function deleteProduct(
 /** A ขายออนไลน์ switch: AirPlus is the product's status, the other three a flag each. */
 export type OnlineShop = "airplus" | "shopee" | "lazada" | "thaimart";
 
+type Product = ProductDetail["product"];
+
+/** What a switch shows on the page: that one field of the product, nothing else. */
+export function onlineOf(p: Product, shop: OnlineShop): Partial<Product> {
+  if (shop === "airplus") return { status: p.status };
+  if (shop === "shopee") return { shopeeListed: p.shopeeListed };
+  return shop === "lazada"
+    ? { lazadaListed: p.lazadaListed }
+    : { thaimartListed: p.thaimartListed };
+}
+
+/** The same field after a tap. AirPlus off takes a live product off sale and leaves a draft a draft. */
+export function withOnline(p: Product, shop: OnlineShop, on: boolean): Partial<Product> {
+  const listed = on ? 1 : 0;
+  if (shop === "airplus") {
+    return { status: on ? "active" : p.status === "active" ? "paused" : p.status };
+  }
+  if (shop === "shopee") return { shopeeListed: listed };
+  return shop === "lazada" ? { lazadaListed: listed } : { thaimartListed: listed };
+}
+
 /**
  * One ขายออนไลน์ switch, saved on its own from the product page (owner 8 Dec 2026): AirPlus goes
- * through pause/resume, the marketplaces through their list/unlist flag. The owner's only.
+ * through pause/resume, the marketplaces through their list/unlist flag. The owner's only. Gives
+ * back the product's new แก้ไขล่าสุด.
  */
 export async function setOnline(
   fetchFn: FetchFn,
@@ -190,13 +224,14 @@ export async function setOnline(
   id: string,
   shop: OnlineShop,
   on: boolean,
-): Promise<void> {
+): Promise<number | null> {
   const path = shop === "airplus" ? (on ? "resume" : "pause") : `${shop}/${on ? "list" : "unlist"}`;
   const res = await fetchFn(`${productUrl(base, id)}/${path}`, {
     method: "POST",
     headers: session(token),
   });
   if (!res.ok) throw await failure(res, "Not saved");
+  return newUpdatedAt(await res.json().catch(() => null));
 }
 
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];

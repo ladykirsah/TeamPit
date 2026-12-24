@@ -340,8 +340,19 @@ describe("the ราคาลด sheet", () => {
   });
 
   it("priceProblem > an empty sale price says so", () => {
-    expect(priceProblem("")).toEqual({ th: "ยังไม่ได้ใส่ราคาลด", en: "No sale price yet" });
-    expect(priceProblem("1,090")).toBeNull();
+    expect(priceProblem("", 129000)).toEqual({
+      th: "ยังไม่ได้ใส่ราคาลด",
+      en: "No sale price yet",
+    });
+    expect(priceProblem("1,090", 129000)).toBeNull();
+  });
+
+  // Audit, 24 Dec 2026: such a sale read กำลังลดอยู่ while customers paid the normal price.
+  it("priceProblem > a sale price at or over the normal price is refused", () => {
+    const tooHigh = { th: "ราคาลดต้องต่ำกว่าราคาปกติ", en: "Must be below the normal price" };
+    expect(priceProblem("1,290", 129000)).toEqual(tooHigh);
+    expect(priceProblem("1,300", 129000)).toEqual(tooHigh);
+    expect(priceProblem("1,289.99", 129000)).toBeNull();
   });
 });
 

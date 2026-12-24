@@ -33,6 +33,11 @@ export function couponLinesOf(lines: readonly CouponCartLine[]): CouponLine[] {
   }));
 }
 
+/** An order holds this many kinds of items, this many pieces of each (checkout, cart, quotes). */
+export const MAX_CART_LINES = 20;
+export const MAX_LINE_QTY = 99;
+export const CART_LINES_ERROR = `รายการสินค้าต้องมี 1-${MAX_CART_LINES} รายการ`;
+
 /** `[{ variantId, qty }]` from a request body; null for anything else. */
 export function parseCartLines(input: unknown): { variantId: string; qty: number }[] | null {
   if (!Array.isArray(input)) return null;

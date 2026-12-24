@@ -236,3 +236,19 @@ describe("job photo addresses (plan 13.3), through the Worker", () => {
     expect((await send(`/img/${key}`, {}, false)).status).toBe(404);
   });
 });
+
+describe("getJobPhoto > the bucket fails once", () => {
+  it("given a passing storage error > then the read is tried again and the photo comes", async () => {
+    const { db, bucket, jobId } = await shopWithJob();
+    const [photo] = ok(await addJobPhoto(db, bucket, jobId, jpeg(3), at(1))).photos;
+    let tries = 0;
+    const shaky = {
+      get: (key: string) => {
+        tries += 1;
+        if (tries === 1) throw new Error("get: We encountered an internal error (10001)");
+        return bucket.get(key);
+      },
+    } as unknown as R2Bucket;
+    expect((await getJobPhoto(db, shaky, jobId, photo!.id))?.body.byteLength).toBe(3);
+  });
+});

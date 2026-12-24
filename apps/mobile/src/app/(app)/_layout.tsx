@@ -3,6 +3,7 @@ import { Redirect, Slot, useGlobalSearchParams, usePathname, useSegments } from 
 import { ActivityIndicator, View } from "react-native";
 import { addressOf, movedAddress, signInAddress } from "@/lib/oldAddresses";
 import { useAuth, useTheme } from "@/ui/AppProviders";
+import { CantReach } from "@/ui/CantReach";
 import { PosSessionProvider } from "@/ui/pos/PosSessionProvider";
 import { ScanSessionProvider } from "@/ui/scan/ScanSessionProvider";
 import { ShopReachProvider, useShopReach } from "@/ui/ShopReach";
@@ -35,6 +36,7 @@ export default function SignedInLayout() {
       </View>
     );
   }
+  if (auth.status === "unreachable") return <CantReach />;
   if (auth.status === "signed-out") {
     const here = addressOf(pathname, segments, params);
     return <Redirect href={signInAddress(here, auth.byChoice === true) as never} />;

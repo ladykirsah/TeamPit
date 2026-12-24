@@ -169,12 +169,15 @@ export interface VisitCard {
   /** The bill to open; old visits have no bill page. */
   billId: string | null;
   items: string[];
+  /** The bill's money went back: its card says คืนเงินแล้ว. */
+  refunded: boolean;
 }
 
 interface BillIn {
   id: string;
   saleNumber: string | null;
   createdAt: number;
+  saleStatus?: string | null;
   lines: readonly { description: string }[];
 }
 interface LegacyIn {
@@ -195,6 +198,7 @@ export function visitCards(bills: readonly BillIn[], legacy: readonly LegacyIn[]
       number: b.saleNumber,
       billId: b.id,
       items: descriptions(b.lines),
+      refunded: b.saleStatus === "refunded",
     })),
     ...legacy.map((e) => ({
       key: e.id,
@@ -202,6 +206,7 @@ export function visitCards(bills: readonly BillIn[], legacy: readonly LegacyIn[]
       number: null,
       billId: null,
       items: descriptions(e.lines),
+      refunded: false,
     })),
   ].sort((a, b) => b.at - a.at);
 }

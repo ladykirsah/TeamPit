@@ -1,7 +1,7 @@
 import { canonicalPlate, parsePaymentMethods } from "@l-shopee/core";
 import { firstCarModel } from "./billName";
 import { carPath } from "./customerPage";
-import type { BillDraft, BillSale, CustomerUpsert, PosLine } from "./posBill";
+import type { BillDraft, BillSale, CustomerUpsert, DraftCustomer, PosLine } from "./posBill";
 import { failure, sendJson, session } from "./scanApi";
 import type { Buyer, SyncResult } from "./scanSale";
 import type { FetchFn } from "./signIn";
@@ -170,6 +170,8 @@ export interface OpenDraft {
   buyerName?: string | null;
   /** Who it is for; null on drafts saved before 16 Nov 2026, where the name decides. */
   buyerKind?: "customer" | "mechanic" | null;
+  /** The customer typed on it; none on drafts saved before 24 Dec 2026. */
+  customer?: DraftCustomer | null;
   lines: {
     productVariantId: string | null;
     lineType: "part" | "service";
@@ -308,13 +310,26 @@ export async function deleteDraft(
 }
 
 /** The issued bill into the sales ledger: stock comes off, keyed on clientUuid so a resend is safe. */
+const SEND_TIMEOUT_MS = 60_000;
+
 export async function sendBill(
   fetchFn: FetchFn,
   base: string,
   token: string,
   sale: BillSale,
 ): Promise<SyncResult> {
-  const res = await fetchFn(`${base}/sync`, sendJson(token, { sales: [sale] }));
+  // A send that hangs would hold up every bill behind it, in every tab. It fails like a lost
+  // connection, and the same bill sent again is never a second sale.
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(new TypeError("no answer")), SEND_TIMEOUT_MS);
+  const res = await fetchFn(`${base}/sync`, {
+    ...sendJson(token, { sales: [sale] }),
+    signal: giveUp.signal,
+  })
+    .catch((e: unknown) => {
+      throw giveUp.signal.aborted ? new TypeError("no answer") : e;
+    })
+    .finally(() => clearTimeout(timer));
   if (!res.ok) throw await failure(res, "Bill was not saved");
   return (await res.json()) as SyncResult;
 }

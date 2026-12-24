@@ -41,6 +41,8 @@ export interface CarSale {
   id: string;
   saleNumber: string | null;
   stage: string;
+  /** "refunded" once its money went back. */
+  saleStatus?: string | null;
   createdAt: number;
   subtotalSatang: number;
   discountTotalSatang: number;

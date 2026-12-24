@@ -15,6 +15,7 @@ import {
   SLIP_RETENTION_MONTHS,
   roleCanBeLocked,
   salaryDueDate,
+  startDayOf,
 } from "./staffPay";
 
 describe("daysInMonth", () => {
@@ -279,5 +280,36 @@ describe("recoveryKeyProblem", () => {
   it("given spaces inside > then they count", () => {
     expect(recoveryKeyProblem("a b")).toContain("4");
     expect(recoveryKeyProblem("a  b")).toBeNull();
+  });
+});
+
+describe("payForMonth > the first month", () => {
+  const pay = (period: string, startDay: string | null, offHalves = 0) =>
+    payForMonth({ dayRateSatang: 50000, period, offHalves, startDay });
+
+  it("given a start inside the month > then days count from it, the start day included", () => {
+    expect(pay("2026-10", "2026-10-16", 2)).toEqual({
+      daysInMonth: 16,
+      workingHalves: 30,
+      amountSatang: 750000,
+    });
+    expect(pay("2026-10", "2026-10-31").workingHalves).toBe(2);
+  });
+
+  it("given a start on the 1st, in an earlier month, or none > then the whole month", () => {
+    for (const start of ["2026-10-01", "2026-03-20", null]) {
+      expect(pay("2026-10", start).daysInMonth).toBe(31);
+    }
+  });
+
+  it("given a start in a later month > then nothing", () => {
+    expect(pay("2026-10", "2026-11-01")).toMatchObject({ daysInMonth: 0, amountSatang: 0 });
+  });
+});
+
+describe("startDayOf", () => {
+  it("given a stored start > then its day; given none, or one no calendar has > then null", () => {
+    expect(startDayOf(Date.UTC(2026, 9, 16))).toBe("2026-10-16");
+    for (const bad of [null, undefined, Number.NaN, 9e15]) expect(startDayOf(bad)).toBeNull();
   });
 });

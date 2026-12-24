@@ -19,23 +19,35 @@ describe("currentStaff", () => {
 
     const who = await currentStaff(fetchFn, "http://api", "tok-1");
 
-    expect(who).toEqual(staff);
+    expect(who).toEqual({ kind: "signed-in", staff });
     expect(calls[0]?.url).toBe("http://api/staff/me");
     expect(calls[0]?.init.headers).toEqual({ "X-Staff-Session": "tok-1" });
   });
 
-  it("given an expired session, a garbled reply or no network > nobody is signed in", async () => {
-    const expired = recording(async () =>
-      Response.json({ error: "unauthorized" }, { status: 401 }),
-    );
-    const garbled = recording(async () => Response.json({ staff: { name: "no role" } }));
-    const offline = recording(async () => {
-      throw new TypeError("Network request failed");
-    });
+  it("given the API refuses the session > it is over", async () => {
+    for (const status of [401, 403]) {
+      const { fetchFn } = recording(async () =>
+        Response.json({ error: "unauthorized" }, { status }),
+      );
+      expect(await currentStaff(fetchFn, "http://api", "t")).toEqual({ kind: "refused" });
+    }
+  });
 
-    expect(await currentStaff(expired.fetchFn, "http://api", "t")).toBeNull();
-    expect(await currentStaff(garbled.fetchFn, "http://api", "t")).toBeNull();
-    expect(await currentStaff(offline.fetchFn, "http://api", "t")).toBeNull();
+  // Audit, 24 Dec 2026: a moment without internet, or a server restart, signed everyone out.
+  it("given no network, a broken server or a garbled reply > nothing is known, so nobody is signed out", async () => {
+    const replies = [
+      async () => {
+        throw new TypeError("Network request failed");
+      },
+      async () => Response.json({}, { status: 503 }),
+      async () => Response.json({}, { status: 429 }),
+      async () => Response.json({ staff: { name: "no role" } }),
+      async () => new Response("<html>"),
+    ];
+    for (const reply of replies) {
+      const { fetchFn } = recording(reply);
+      expect(await currentStaff(fetchFn, "http://api", "t")).toEqual({ kind: "unreachable" });
+    }
   });
 });
 

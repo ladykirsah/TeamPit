@@ -58,6 +58,33 @@ export async function hasOwnAddress(db: D1Database, customerId: string): Promise
   return row !== null;
 }
 
+/** The customer's visible address with exactly these words, or null: typed again, it is not new. */
+export async function findSameAddress(
+  db: D1Database,
+  customerId: string,
+  a: Omit<OwnAddress, "id" | "isDefault">,
+): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT id FROM addresses
+       WHERE storefront_customer_id = ? AND hidden_at IS NULL AND recipient_name = ? AND phone = ?
+         AND address_line1 = ? AND subdistrict = ? AND district = ? AND province = ?
+         AND postal_code = ? LIMIT 1`,
+    )
+    .bind(
+      customerId,
+      a.recipientName,
+      a.phone,
+      a.addressLine1,
+      a.subdistrict,
+      a.district,
+      a.province,
+      a.postalCode,
+    )
+    .first<{ id: string }>();
+  return row?.id ?? null;
+}
+
 /**
  * Remove ONE of the customer's own addresses. One an order or a claim was sent to is hidden, not
  * deleted (deleting it hit the order's link and answered "system error", bug hunt 15 Nov 2026).

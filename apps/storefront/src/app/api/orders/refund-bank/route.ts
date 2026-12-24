@@ -1,6 +1,7 @@
 import { classifyRefundAction } from "@l-shopee/core";
 import { getDb } from "@/lib/db";
 import { normalizePhone } from "@/lib/format";
+import { jsonObject } from "@/lib/requestBody";
 
 /**
  * POST /api/orders/refund-bank — a customer owed money back submits the bank account to refund to:
@@ -15,12 +16,8 @@ const NOT_FOUND = "ไม่พบคำสั่งซื้อ กรุณา
 
 export async function POST(req: Request): Promise<Response> {
   try {
-    let b: Record<string, unknown>;
-    try {
-      b = (await req.json()) as Record<string, unknown>;
-    } catch {
-      return Response.json({ error: "คำขอไม่ถูกต้อง" }, { status: 400 });
-    }
+    const b = await jsonObject(req);
+    if (!b) return Response.json({ error: "คำขอไม่ถูกต้อง" }, { status: 400 });
     const ref = typeof b.ref === "string" ? b.ref.trim().toUpperCase() : "";
     const phone = normalizePhone(typeof b.phone === "string" ? b.phone : "");
     const bankName = (typeof b.bankName === "string" ? b.bankName : "").trim();

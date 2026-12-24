@@ -14,6 +14,8 @@
  * Only D1 here; R2 (the choice's photo) stays in the route, like the gallery's.
  */
 
+import { barcodeTaken, clearLeftovers, touchProduct } from "./productCodes";
+
 export interface ChoicePricing {
   itemCostSatang: number;
   targetPriceSatang: number;
@@ -134,70 +136,89 @@ async function variantsOf(db: D1Database, productId: string): Promise<VariantRow
 /** A product has choices once its variants carry a value. */
 const choiceRows = (rows: readonly VariantRow[]) => rows.filter((r) => clean(r.value) !== "");
 
-/** Sold, counted, held or moved: anything the books or the audit trail depend on. */
+/** Rows that name a variant for good: a sale, a repair job's line, a stock movement. */
+const usesOf = (variant: string) => `(
+  (SELECT COUNT(*) FROM sales_order_lines WHERE product_variant_id = ${variant})
+  + (SELECT COUNT(*) FROM onsite_sale_lines WHERE product_variant_id = ${variant})
+  + (SELECT COUNT(*) FROM repair_job_lines WHERE product_variant_id = ${variant})
+  + (SELECT COUNT(*) FROM stock_ledger_entries WHERE product_variant_id = ${variant}))`;
+
+/** Sold, on a repair job, counted, held or moved: anything the books or the audit trail depend on. */
 async function variantInUse(db: D1Database, variantId: string): Promise<boolean> {
   const row = await db
-    .prepare(
-      `SELECT (SELECT COUNT(*) FROM sales_order_lines WHERE product_variant_id = ?1)
-            + (SELECT COUNT(*) FROM onsite_sale_lines WHERE product_variant_id = ?1)
-            + (SELECT COUNT(*) FROM stock_ledger_entries WHERE product_variant_id = ?1) AS n`,
-    )
+    .prepare(`SELECT ${usesOf("?1")} AS n`)
     .bind(variantId)
     .first<{ n: number }>();
   return Number(row?.n ?? 0) > 0;
 }
 
-async function stockOf(
-  db: D1Database,
-  variantId: string,
-): Promise<{ onHand: number; held: number }> {
-  const row = await db
-    .prepare(
-      `SELECT COALESCE(SUM(quantity_delta), 0) AS onHand,
-              COALESCE(SUM(CASE WHEN movement_type IN ('hold', 'unhold') THEN quantity_delta END), 0) AS holds
-         FROM stock_ledger_entries WHERE product_variant_id = ?`,
-    )
-    .bind(variantId)
-    .first<{ onHand: number; holds: number }>();
-  // Held deltas are negative in the ledger (see readHeldForVariant); +0, never -0.
-  const holds = Number(row?.holds ?? 0);
-  return { onHand: Number(row?.onHand ?? 0), held: holds === 0 ? 0 : -holds };
-}
+type ChoiceReadRow = VariantRow &
+  Partial<ChoicePricing> & {
+    onHand: number;
+    holds: number;
+    uses: number;
+    pricingId: string | null;
+  };
 
-async function pricingOf(db: D1Database, variantId: string): Promise<ChoicePricing | null> {
-  return (
-    (await db
-      .prepare(
-        `SELECT item_cost_satang AS itemCostSatang, target_price_satang AS targetPriceSatang,
-                online_price_satang AS onlinePriceSatang, shopee_price_satang AS shopeePriceSatang,
-                lazada_price_satang AS lazadaPriceSatang, thaimart_price_satang AS thaimartPriceSatang,
-                b2b_price_satang AS b2bPriceSatang, online_commission_bp AS onlineCommissionBp,
-                tax_on_cost AS taxOnCost
-           FROM pricing_profiles WHERE product_variant_id = ? ORDER BY active_from DESC LIMIT 1`,
-      )
-      .bind(variantId)
-      .first<ChoicePricing>()) ?? null
-  );
-}
-
-/** The product's choices in the order they were made, each with its code, stock and prices. */
+/**
+ * The product's choices in the order they were made, each with its code, stock and prices: one read
+ * however many sizes there are.
+ */
 export async function readChoices(db: D1Database, productId: string): Promise<ProductChoices> {
-  const rows = choiceRows(await variantsOf(db, productId));
+  const { results } = await db
+    .prepare(
+      `SELECT v.id, v.option_1_value AS value, v.option_1_name AS optionName,
+              v.barcode_primary AS code, v.image_key AS imageKey, v.created_at AS createdAt,
+              COALESCE(s.onHand, 0) AS onHand, COALESCE(s.holds, 0) AS holds,
+              ${usesOf("v.id")} AS uses,
+              pp.id AS pricingId, pp.item_cost_satang AS itemCostSatang,
+              pp.target_price_satang AS targetPriceSatang, pp.online_price_satang AS onlinePriceSatang,
+              pp.shopee_price_satang AS shopeePriceSatang, pp.lazada_price_satang AS lazadaPriceSatang,
+              pp.thaimart_price_satang AS thaimartPriceSatang, pp.b2b_price_satang AS b2bPriceSatang,
+              pp.online_commission_bp AS onlineCommissionBp, pp.tax_on_cost AS taxOnCost
+         FROM product_variants v
+         LEFT JOIN (SELECT e.product_variant_id AS variantId, SUM(e.quantity_delta) AS onHand,
+                           SUM(CASE WHEN e.movement_type IN ('hold', 'unhold')
+                                    THEN e.quantity_delta END) AS holds
+                      FROM stock_ledger_entries e
+                     WHERE e.product_variant_id IN
+                           (SELECT id FROM product_variants WHERE product_id = ?1)
+                     GROUP BY e.product_variant_id) s ON s.variantId = v.id
+         LEFT JOIN pricing_profiles pp ON pp.id =
+              (SELECT id FROM pricing_profiles WHERE product_variant_id = v.id
+                ORDER BY active_from DESC LIMIT 1)
+        WHERE v.product_id = ?1 ORDER BY v.created_at, v.id`,
+    )
+    .bind(productId)
+    .all<ChoiceReadRow>();
+  const rows = results.filter((r) => clean(r.value) !== "");
   if (rows.length === 0) return { optionName: null, choices: [] };
-  const choices: Choice[] = [];
-  for (const r of rows) {
-    const stock = await stockOf(db, r.id);
-    choices.push({
+  const choices = rows.map((r): Choice => {
+    // Held deltas are negative in the ledger (see readHeldForVariant); +0, never -0.
+    const holds = Number(r.holds);
+    return {
       variantId: r.id,
       value: clean(r.value),
       code: clean(r.code) || null,
       imageKey: r.imageKey ?? null,
-      onHand: stock.onHand,
-      held: stock.held,
-      inUse: await variantInUse(db, r.id),
-      pricing: await pricingOf(db, r.id),
-    });
-  }
+      onHand: Number(r.onHand),
+      held: holds === 0 ? 0 : -holds,
+      inUse: Number(r.uses) > 0,
+      pricing: r.pricingId
+        ? {
+            itemCostSatang: r.itemCostSatang!,
+            targetPriceSatang: r.targetPriceSatang!,
+            onlinePriceSatang: r.onlinePriceSatang!,
+            shopeePriceSatang: r.shopeePriceSatang!,
+            lazadaPriceSatang: r.lazadaPriceSatang!,
+            thaimartPriceSatang: r.thaimartPriceSatang!,
+            b2bPriceSatang: r.b2bPriceSatang!,
+            onlineCommissionBp: r.onlineCommissionBp!,
+            taxOnCost: r.taxOnCost!,
+          }
+        : null,
+    };
+  });
   return { optionName: clean(rows[0]!.optionName) || null, choices };
 }
 
@@ -245,7 +266,7 @@ export async function setUpChoices(
         .bind(crypto.randomUUID(), productId, now + i, optionName, value),
     );
   });
-  await db.batch(stmts);
+  await db.batch([...stmts, touchProduct(db, productId)]);
   return { ok: true };
 }
 
@@ -258,13 +279,15 @@ export async function renameOption(
   const optionName = clean(name);
   if (!optionName) return refuse("name_missing");
   if (choiceRows(await variantsOf(db, productId)).length === 0) return refuse("no_choices");
-  await db
-    .prepare(
-      `UPDATE product_variants SET option_1_name = ?
-        WHERE product_id = ? AND TRIM(COALESCE(option_1_value, '')) <> ''`,
-    )
-    .bind(optionName, productId)
-    .run();
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE product_variants SET option_1_name = ?
+          WHERE product_id = ? AND TRIM(COALESCE(option_1_value, '')) <> ''`,
+      )
+      .bind(optionName, productId),
+    touchProduct(db, productId),
+  ]);
   return { ok: true };
 }
 
@@ -275,14 +298,7 @@ async function codeTaken(
   productId: string,
   variantId: string | null,
 ): Promise<boolean> {
-  const barcode = await db
-    .prepare(
-      `SELECT 1 AS x FROM barcodes WHERE barcode_value = ? COLLATE NOCASE
-          AND product_variant_id <> COALESCE(?, '') LIMIT 1`,
-    )
-    .bind(code, variantId)
-    .first();
-  if (barcode) return true;
+  if (await barcodeTaken(db, code, variantId)) return true;
   const ref = await db
     .prepare(`SELECT 1 AS x FROM products WHERE product_ref = ? COLLATE NOCASE AND id <> ? LIMIT 1`)
     .bind(code, productId)
@@ -333,6 +349,7 @@ function codeStatements(db: D1Database, variantId: string, code: string, now: nu
       .prepare("UPDATE product_variants SET barcode_primary = ?, sku = ? WHERE id = ?")
       .bind(code, code, variantId),
     db.prepare("DELETE FROM barcodes WHERE product_variant_id = ?").bind(variantId),
+    clearLeftovers(db, variantId, code),
     db
       .prepare(
         `INSERT INTO barcodes (id, product_variant_id, barcode_value, is_primary, is_internal_generated, created_at)
@@ -380,6 +397,7 @@ export async function addChoice(
       .bind(variantId, productId, now, clean(rows[0]!.optionName) || null, checked.value),
     ...codeStatements(db, variantId, checked.code, now),
     ...pricingStatements(db, variantId, input.pricing, now),
+    touchProduct(db, productId),
   ]);
   return { ok: true, variantId };
 }
@@ -402,6 +420,7 @@ export async function updateChoice(
       .prepare("UPDATE product_variants SET option_1_value = ? WHERE id = ?")
       .bind(checked.value, variantId),
     ...pricingStatements(db, variantId, input.pricing, now),
+    touchProduct(db, productId),
   ];
   if (clean(row.code) !== checked.code)
     stmts.push(...codeStatements(db, variantId, checked.code, now));
@@ -410,7 +429,7 @@ export async function updateChoice(
 }
 
 /**
- * 🗑 / เอาตัวเลือกนี้ออก. A choice that was ever sold, counted or held stays (the books name it);
+ * 🗑 / เอาตัวเลือกนี้ออก. A choice that was ever sold, put on a repair job, counted or held stays (the books name it);
  * the last one stays too, since a product always has one.
  */
 export async function removeChoice(
@@ -427,6 +446,7 @@ export async function removeChoice(
     db.prepare("DELETE FROM pricing_profiles WHERE product_variant_id = ?").bind(variantId),
     db.prepare("DELETE FROM barcodes WHERE product_variant_id = ?").bind(variantId),
     db.prepare("DELETE FROM product_variants WHERE id = ?").bind(variantId),
+    touchProduct(db, productId),
   ]);
   return { ok: true };
 }

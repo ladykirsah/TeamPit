@@ -6,7 +6,7 @@ import { Group } from "../orders/parts";
 import { Sheet } from "../orders/Sheet";
 import { Divider } from "../products/parts";
 import { SPACE, TYPE } from "../theme";
-import { Avatar, Chevron } from "./parts";
+import { Avatar, Chevron, LoadingRow } from "./parts";
 
 export interface PickRow {
   id: string;
@@ -23,7 +23,9 @@ export interface PickRow {
 export function PickPersonSheet(props: {
   title: string;
   heading?: string;
-  rows: readonly PickRow[];
+  /** Null while they load, or when they could not (`load` says which, and reads them again). */
+  rows: readonly PickRow[] | null;
+  load?: { failed: boolean; onRetry: () => void };
   chosen?: string;
   onPick: (id: string) => void;
   onClose: () => void;
@@ -36,12 +38,15 @@ export function PickPersonSheet(props: {
         <Text style={[TYPE.subhead, styles.heading, { color: theme.text }]}>{props.heading}</Text>
       ) : null}
       <Group>
-        {props.rows.length === 0 && (
+        {!props.rows && (
+          <LoadingRow failed={props.load?.failed ?? false} onRetry={() => props.load?.onRetry()} />
+        )}
+        {props.rows?.length === 0 && (
           <Text style={[TYPE.subhead, styles.none, { color: theme.textMuted }]}>
             {t({ th: "ยังไม่มีใครมีค่าแรงต่อวัน", en: "Nobody has a day rate yet" })}
           </Text>
         )}
-        {props.rows.map((r, i) => {
+        {props.rows?.map((r, i, all) => {
           const open = r.open !== false;
           return (
             <View key={r.id}>
@@ -63,7 +68,7 @@ export function PickPersonSheet(props: {
                   <Chevron />
                 ) : null}
               </Pressable>
-              {i < props.rows.length - 1 && <Divider />}
+              {i < all.length - 1 && <Divider />}
             </View>
           );
         })}

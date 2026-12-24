@@ -1,5 +1,8 @@
+import { CLAIM_STATES, isTerminalClaimState } from "@l-shopee/core";
 import { getEnv } from "@/lib/db";
 import { normalizePhone } from "@/lib/format";
+import { text } from "@/lib/requestBody";
+import { imageProblem, videoProblem } from "@/lib/uploads";
 
 /**
  * POST /api/orders/claim — a customer files a defect claim on a delivered order. Auth = the
@@ -18,12 +21,18 @@ import { normalizePhone } from "@/lib/format";
 const NOT_FOUND = "ไม่พบคำสั่งซื้อ กรุณาตรวจสอบเบอร์โทรและเลขที่คำสั่งซื้อ";
 const CLAIMABLE = new Set(["delivered", "claimed", "claim_pending", "claim_rejected"]);
 const MAX_PHOTOS = 5;
+const ALREADY_OPEN = "มีการเคลมที่กำลังดำเนินการอยู่แล้ว";
+/** The shop's own rule for a finished claim, so the two sides agree on when a new one may start. */
+const ENDED = CLAIM_STATES.filter(isTerminalClaimState)
+  .map((s) => `'${s}'`)
+  .join(", ");
 
 export async function POST(req: Request): Promise<Response> {
   try {
     const env = await getEnv();
-    const form = await req.formData();
-    const str = (k: string) => ((form.get(k) as string | null) ?? "").trim();
+    const form = await req.formData().catch(() => null);
+    if (!form) return Response.json({ error: "คำขอไม่ถูกต้อง" }, { status: 400 });
+    const str = (k: string) => text(form.get(k)).trim();
     const ref = str("ref").toUpperCase();
     const phone = normalizePhone(str("phone"));
     const reason = str("reason");
@@ -57,9 +66,17 @@ export async function POST(req: Request): Promise<Response> {
     if (wantsNewAddress && Object.values(newAddr).some((v) => !v))
       return Response.json({ error: "กรุณากรอกที่อยู่จัดส่งใหม่ให้ครบ" }, { status: 400 });
 
+    // Up to 5 photos + up to 1 video, checked before anything is kept.
+    const attached = (f: unknown): f is File => f instanceof File && f.size > 0;
+    const photos = form.getAll("photos").filter(attached).slice(0, MAX_PHOTOS);
+    const video = [form.get("video")].find(attached);
+    const problem =
+      photos.map(imageProblem).find((p) => p !== null) ?? (video ? videoProblem(video) : null);
+    if (problem) return Response.json({ error: problem }, { status: 400 });
+
     const order = await env.DB.prepare(
       `SELECT o.id AS id, o.order_status AS orderStatus, o.payment_status AS paymentStatus,
-              o.storefront_customer_id AS storefrontCustomerId, c.phone AS phone
+              o.refunded_at AS refundedAt, o.storefront_customer_id AS storefrontCustomerId, c.phone AS phone
        FROM sales_orders o
        JOIN storefront_customers c ON c.id = o.storefront_customer_id
        WHERE o.channel = 'airplus' AND o.external_order_id = ?`,
@@ -69,6 +86,7 @@ export async function POST(req: Request): Promise<Response> {
         id: string;
         orderStatus: string | null;
         paymentStatus: string | null;
+        refundedAt: number | null;
         storefrontCustomerId: string;
         phone: string;
       }>();
@@ -76,25 +94,22 @@ export async function POST(req: Request): Promise<Response> {
       return Response.json({ error: NOT_FOUND }, { status: 404 });
     if (!order.orderStatus || !CLAIMABLE.has(order.orderStatus))
       return Response.json({ error: "คำสั่งซื้อนี้ยังเคลมไม่ได้" }, { status: 409 });
+    if (order.paymentStatus === "refunded" || order.refundedAt != null)
+      return Response.json({ error: "คำสั่งซื้อนี้คืนเงินแล้ว" }, { status: 409 });
 
-    // One active claim at a time — cancelled (rejected) and done are the terminal states.
+    // One active claim at a time; checked again as the claim is written (below).
     const active = await env.DB.prepare(
       `SELECT state FROM order_claims
-       WHERE sales_order_id = ? AND state NOT IN ('cancelled','done')
+       WHERE sales_order_id = ? AND state NOT IN (${ENDED})
        ORDER BY created_at DESC LIMIT 1`,
     )
       .bind(order.id)
       .first<{ state: string }>();
-    if (active)
-      return Response.json({ error: "มีการเคลมที่กำลังดำเนินการอยู่แล้ว" }, { status: 409 });
+    if (active) return Response.json({ error: ALREADY_OPEN }, { status: 409 });
 
-    // Evidence: up to 5 photos + up to 1 video. Best-effort — a claim with no media still stands.
+    // Best-effort — a claim with no media still stands.
     const keys: string[] = [];
     if (env.IMAGES) {
-      const photos = form
-        .getAll("photos")
-        .filter((f): f is File => f instanceof File && f.size > 0)
-        .slice(0, MAX_PHOTOS);
       for (const p of photos) {
         const key = `claim/${order.id}/${crypto.randomUUID()}.jpg`;
         await env.IMAGES.put(key, await p.arrayBuffer(), {
@@ -102,8 +117,7 @@ export async function POST(req: Request): Promise<Response> {
         });
         keys.push(key);
       }
-      const video = form.get("video");
-      if (video instanceof File && video.size > 0) {
+      if (video) {
         const ext = (video.type.split("/")[1] || "mp4").replace(/[^a-z0-9]/gi, "") || "mp4";
         const key = `claim/${order.id}/${crypto.randomUUID()}.${ext}`;
         await env.IMAGES.put(key, await video.arrayBuffer(), {
@@ -148,10 +162,14 @@ export async function POST(req: Request): Promise<Response> {
     }
     batch.push(
       env.DB.prepare(
+        // Sent twice at once (bug hunt, 24 Dec 2026: two claims): with one already open the order
+        // id is NULL, which the table refuses, so nothing in this batch is saved.
         `INSERT INTO order_claims
            (id, sales_order_id, kind, state, resolution, replacement_address_id, reason_note,
             photo_keys, created_at, updated_at)
-         VALUES (?, ?, 'defect', 'requested', ?, ?, ?, ?, ?, ?)`,
+         VALUES (?1, CASE WHEN NOT EXISTS (SELECT 1 FROM order_claims
+                                           WHERE sales_order_id = ?2 AND state NOT IN (${ENDED}))
+                          THEN ?2 END, 'defect', 'requested', ?3, ?4, ?5, ?6, ?7, ?8)`,
       ).bind(
         claimId,
         order.id,
@@ -189,7 +207,15 @@ export async function POST(req: Request): Promise<Response> {
          VALUES (?, ?, 'claim_pending', ?, 'updated', NULL, ?, ?)`,
       ).bind(crypto.randomUUID(), order.id, order.paymentStatus, "ลูกค้าแจ้งเคลมสินค้า", now),
     );
-    await env.DB.batch(batch);
+    try {
+      await env.DB.batch(batch);
+    } catch (err) {
+      // No claim points at these files; nobody would ever see them.
+      for (const key of keys) await env.IMAGES?.delete(key).catch(() => {});
+      if (String(err).includes("NOT NULL constraint failed: order_claims.sales_order_id"))
+        return Response.json({ error: ALREADY_OPEN }, { status: 409 });
+      throw err;
+    }
     return Response.json({ ok: true });
   } catch (err) {
     console.error("POST /api/orders/claim failed", err);

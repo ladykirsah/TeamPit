@@ -13,6 +13,7 @@ import {
 import { clientIp, guardMutation, takeThrottle } from "@/lib/auth";
 import { getEnv } from "@/lib/db";
 import { normalizePhone } from "@/lib/format";
+import { jsonObject, text } from "@/lib/requestBody";
 import { sendOtpSms } from "@/lib/sms";
 import { verifyTurnstile } from "@/lib/turnstile";
 
@@ -31,12 +32,8 @@ export async function POST(req: Request): Promise<Response> {
   try {
     const guarded = guardMutation(req);
     if (guarded) return guarded;
-    const body = (await req.json().catch(() => ({}))) as {
-      phone?: string;
-      mode?: "login" | "register";
-      turnstileToken?: string;
-    };
-    const phone = normalizePhone(body.phone ?? "");
+    const body = (await jsonObject(req)) ?? {};
+    const phone = normalizePhone(text(body.phone));
     if (phone.length < 9 || phone.length > 10)
       return Response.json({ error: "กรุณากรอกเบอร์โทรศัพท์ 9-10 หลัก" }, { status: 400 });
 
@@ -56,7 +53,7 @@ export async function POST(req: Request): Promise<Response> {
         { status: 429 },
       );
 
-    if (!(await verifyTurnstile(env, body.turnstileToken, ip)))
+    if (!(await verifyTurnstile(env, text(body.turnstileToken), ip)))
       return Response.json({ error: "การยืนยันความปลอดภัยไม่ผ่าน กรุณาลองใหม่" }, { status: 403 });
 
     // Registration gate — see the top-of-file note. Placed AFTER the throttle so any probing is

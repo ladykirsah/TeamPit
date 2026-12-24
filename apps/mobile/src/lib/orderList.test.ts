@@ -17,6 +17,8 @@ import {
   type OrderListRow,
   type OrderView,
   tabFromParam,
+  viewFromParams,
+  viewParams,
 } from "./orderList";
 
 const NOW = new Date(2026, 9, 27, 15, 0).getTime(); // 27 Oct 2026, 15:00 local
@@ -374,5 +376,37 @@ describe("orderDay (the computer table's วันที่สั่ง column �
 
   it("given an older order > then its short date", () => {
     expect(orderDay(order({ id: "1", orderCreatedAt: at(20) }), NOW).th).toBe("20 ต.ค.");
+  });
+});
+
+// Audit, 24 Dec 2026: opening an order and going back lost the dates, the payment filter and the sort.
+describe("the list's filters in the address", () => {
+  const back = (v: OrderView) =>
+    viewFromParams(
+      Object.fromEntries(Object.entries(viewParams(v)).filter(([, x]) => x !== undefined)),
+    );
+
+  it("given filters > then coming back to the address opens the same list", () => {
+    const picked: OrderView = {
+      tab: "toship",
+      date: "custom",
+      custom: { from: at(20), to: at(25) },
+      pay: "paid",
+      sort: "oldest",
+    };
+    expect(back(picked)).toEqual(picked);
+    expect(back({ ...DEFAULT_VIEW, date: "7d" })).toEqual({ ...DEFAULT_VIEW, date: "7d" });
+  });
+  it("given nothing picked > then only the tab is in the address", () => {
+    const written = Object.entries(viewParams(DEFAULT_VIEW)).filter(([, x]) => x !== undefined);
+    expect(written).toEqual([["tab", "all"]]);
+  });
+  it("given a หน้าหลัก tile (?tab=pending) > then its tab with nothing else narrowed", () => {
+    expect(viewFromParams({ tab: "pending" })).toEqual({ ...DEFAULT_VIEW, tab: "pending" });
+  });
+  it("given words the list does not know > then the list it always opens on", () => {
+    expect(viewFromParams({ tab: "x", date: "custom", from: "y", pay: "z", sort: ["w"] })).toEqual(
+      DEFAULT_VIEW,
+    );
   });
 });

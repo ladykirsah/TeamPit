@@ -274,6 +274,11 @@ function History({ page, plate }: { page: CarPage; plate: string }) {
                   <Text style={[TYPE.headline, styles.grow, { color: theme.text }]}>
                     {t(longDate(c.at))}
                   </Text>
+                  {c.refunded && (
+                    <Text style={[TYPE.footnote, { color: theme.textMuted }]}>
+                      {`● ${t({ th: "คืนเงินแล้ว", en: "Refunded" })}`}
+                    </Text>
+                  )}
                   <Text style={[TYPE.footnote, { color: theme.textMuted }]}>
                     {c.number ?? t({ th: "ประวัติเก่า", en: "Old record" })}
                   </Text>

@@ -65,6 +65,8 @@ describe("bahtText / parseBaht", () => {
     expect(parseBaht("3,450")).toBe(345000);
     expect(parseBaht(" 1290.50 ")).toBe(129050);
     expect(parseBaht("")).toBe(0);
+    expect(parseBaht("๑,๒๙๐")).toBe(129000);
+    expect(parseBaht("1 500")).toBe(150000);
   });
   it("given something that is not an amount > then null", () => {
     expect(parseBaht("abc")).toBeNull();

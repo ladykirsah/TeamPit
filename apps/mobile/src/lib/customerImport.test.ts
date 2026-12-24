@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { readImport, runImport, type ImportCalls } from "./customerImport";
+import { importToast, readImport, runImport, type ImportCalls } from "./customerImport";
 
 const customerSheet = [
   ["ทะเบียน", "จังหวัด", "ชื่อลูกค้า", "เบอร์โทร"],
@@ -97,14 +97,14 @@ describe("runImport", () => {
     expect(c.customers).toHaveBeenCalledTimes(1);
     const [, mapping] = vi.mocked(c.customers).mock.calls[0]!;
     expect(mapping).toMatchObject({ license_plate: "ทะเบียน" });
-    expect(out).toEqual({ cars: 2, visits: 0, failedRows: 0 });
+    expect(out).toEqual({ cars: 2, visits: 0, failedRows: 0, historyFailed: false });
   });
   it("given a history file > then it goes to the history import", async () => {
     const c = calls();
     const out = await runImport(c, historySheet);
     expect(c.history).toHaveBeenCalledTimes(1);
     expect(c.customers).not.toHaveBeenCalled();
-    expect(out).toEqual({ cars: 0, visits: 3, failedRows: 0 });
+    expect(out).toEqual({ cars: 0, visits: 3, failedRows: 0, historyFailed: false });
   });
   it("given the grouped form > then each visit carries its car's province (plan 13.11)", async () => {
     const c = calls();
@@ -113,5 +113,39 @@ describe("runImport", () => {
     expect(visits.map((v) => [v.licensePlate, v.plateProvince])).toEqual([
       ["1กก 1234", "เชียงใหม่"],
     ]);
+  });
+
+  // Audit, 24 Dec 2026: the toast said nothing had changed though the cars were already saved.
+  it("given the cars saved but the history failed > then it says the cars are in", async () => {
+    const c = calls();
+    vi.mocked(c.visits).mockRejectedValue(new Error("down"));
+    const out = await runImport(c, richSheet);
+    expect(out).toEqual({ cars: 2, visits: 0, failedRows: 0, historyFailed: true });
+    expect(importToast(out)).toEqual({
+      title: { th: "นำเข้ารถแล้ว แต่ประวัติไม่เข้า", en: "Cars imported, history was not" },
+      detail: {
+        th: "รถ 2 คัน · นำเข้าไฟล์เดิมอีกครั้งเพื่อเพิ่มประวัติ",
+        en: "2 cars · import the same file again for the history",
+      },
+    });
+  });
+  it("given the cars themselves fail > then the whole import failed", async () => {
+    const c = calls();
+    vi.mocked(c.customers).mockRejectedValue(new Error("down"));
+    await expect(runImport(c, richSheet)).rejects.toThrow("down");
+    expect(c.visits).not.toHaveBeenCalled();
+  });
+});
+
+describe("importToast", () => {
+  it("given all in > then the counts, and rows that did not go in", () => {
+    const out = { cars: 2, visits: 3, failedRows: 1, historyFailed: false };
+    expect(importToast(out)).toEqual({
+      title: { th: "นำเข้าแล้ว", en: "Imported" },
+      detail: {
+        th: "รถ 2 คัน · ประวัติ 3 ครั้ง · 1 แถวนำเข้าไม่ได้",
+        en: "2 cars · 3 visits · 1 rows failed",
+      },
+    });
   });
 });

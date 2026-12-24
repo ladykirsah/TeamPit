@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { updateChoice } from "@/lib/choicesApi";
 import { API_BASE } from "@/lib/config";
@@ -16,8 +16,8 @@ import {
 } from "@/lib/productChoices";
 import type { ProductDetail } from "@/lib/productEdit";
 import type { ProductRow } from "@/lib/productList";
-import { countStock } from "@/lib/productsApi";
-import { moveHold } from "@/lib/scanApi";
+import { partlySaved, saveProblem } from "@/lib/productSave";
+import { stockSaver, type StockSaver } from "@/lib/stockSave";
 import { useAuth, useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
 import { LineIcon } from "../LineIcon";
@@ -27,6 +27,7 @@ import { Sheet } from "../orders/Sheet";
 import { FieldError } from "../pos/fields";
 import { SPACE, TYPE } from "../theme";
 import { InputRow, Line, Photo, SmallHeading, Stepper } from "./parts";
+import { stockCalls } from "./saveCalls";
 import type { ProductList } from "./useProductList";
 
 const PRICES = [
@@ -120,6 +121,14 @@ function SizeForm(props: {
   const stored = choiceFormFrom(choice);
   const [form, setForm] = useState<ChoiceForm>(stored);
   const [busy, setBusy] = useState(false);
+  /** The moves บันทึก has already made, so tapping it again repeats none. */
+  const stock = useRef<StockSaver>(
+    stockSaver({
+      calls: stockCalls(token, row.id, choice.variantId),
+      before: choice,
+      plan: (before, typed) => choiceMoves(before, choice.variantId, typed),
+    }),
+  );
   // Only the four prices can be wrong here; the name and the code are not on this sheet.
   const all = validateChoiceForm(form);
   const errors = Object.fromEntries(
@@ -142,29 +151,15 @@ function SizeForm(props: {
         );
         if (!out.ok) refused.push(t(refusalText(out.reason)));
       }
-      const moves = choiceMoves(choice, choice.variantId, form);
-      if (moves.adjust) {
-        const res = await countStock(fetch, API_BASE, token, moves.adjust);
-        if (!res.applied && res.reason) refused.push(res.reason);
-      }
-      if (moves.hold) {
-        const [res] = await moveHold(fetch, API_BASE, token, [moves.hold]);
-        if (res && !res.applied && res.reason) refused.push(res.reason);
-      }
+      refused.push(...(await stock.current.save(form)));
       props.onDone();
       await list.load();
       list.showToast(
-        refused.length
-          ? { th: "บันทึกบางส่วน", en: "Partly saved" }
-          : { th: "บันทึกแล้ว", en: "Saved" },
-        refused.length ? { th: refused.join(" · "), en: refused.join(" · ") } : undefined,
+        refused.length ? partlySaved(refused).title : { th: "บันทึกแล้ว", en: "Saved" },
+        refused.length ? partlySaved(refused).detail : undefined,
       );
     } catch (e) {
-      const why = e instanceof Error ? e.message : "";
-      list.showToast(
-        { th: "บันทึกไม่สำเร็จ", en: "Not saved" },
-        { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-      );
+      list.showToast({ th: "บันทึกไม่สำเร็จ", en: "Not saved" }, saveProblem(e));
     } finally {
       setBusy(false);
     }

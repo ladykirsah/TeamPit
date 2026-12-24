@@ -69,6 +69,8 @@ export function overSold(cards: readonly ScanCard[]): ScanCard[] {
 
 export interface SaleRecord {
   clientUuid: string;
+  /** When it was issued (ms), so a bill sent late keeps its day. */
+  issuedAt?: number;
   saleNumber: string;
   paymentMethod: "cash" | "promptpay";
   saleType: "parts";

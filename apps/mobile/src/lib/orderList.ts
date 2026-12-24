@@ -435,6 +435,44 @@ export function tabFromParam(raw: string | string[] | undefined): OrderTab | "al
   return ORDER_TABS.find((t) => t.key === value)?.key ?? "all";
 }
 
+type Param = string | string[] | undefined;
+
+/** The Orders list's tab and filters as its address holds them; what is not narrowed is left out. */
+export function viewParams(v: OrderView) {
+  const picked = v.date === "custom" ? v.custom : null;
+  return {
+    tab: v.tab as string,
+    date: v.date === "all" ? undefined : (v.date as string),
+    from: picked ? String(picked.from) : undefined,
+    to: picked ? String(picked.to) : undefined,
+    pay: v.pay === "all" ? undefined : v.pay,
+    sort: v.sort === DEFAULT_VIEW.sort ? undefined : (v.sort as string),
+  };
+}
+
+/** The view an address asks for, so ‹ back from an order opens the list as it was left. */
+export function viewFromParams(p: {
+  tab?: Param;
+  date?: Param;
+  from?: Param;
+  to?: Param;
+  pay?: Param;
+  sort?: Param;
+}): OrderView {
+  const known = <K extends string>(options: readonly { key: K }[], raw: Param, other: K): K =>
+    options.find((o) => o.key === raw)?.key ?? other;
+  const date = known(DATE_PRESETS, p.date, DEFAULT_VIEW.date);
+  const custom = p.from && p.to ? { from: Number(p.from), to: Number(p.to) } : null;
+  const days = custom && Number.isFinite(custom.from) && Number.isFinite(custom.to);
+  return {
+    tab: tabFromParam(p.tab),
+    date: date === "custom" && !days ? DEFAULT_VIEW.date : date,
+    custom: date === "custom" && days ? custom : null,
+    pay: known(PAY_FILTERS, p.pay, DEFAULT_VIEW.pay),
+    sort: known(SORTS, p.sort, DEFAULT_VIEW.sort),
+  };
+}
+
 const DASH: Phrase = { th: "—", en: "—" };
 
 /** The computer table's การชำระเงิน column: the payment menu's own word for it, or a dash. */

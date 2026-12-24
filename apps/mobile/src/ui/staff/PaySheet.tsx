@@ -3,7 +3,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { API_BASE } from "@/lib/config";
 import { payHead, type PayRow } from "@/lib/staffPage";
-import { paySalary } from "@/lib/teamApi";
+import { failedWords, isAlreadyPaid, paySalary } from "@/lib/teamApi";
 import { useLang } from "../AppProviders";
 import { BigButton } from "../BigButton";
 import { Sheet } from "../orders/Sheet";
@@ -22,6 +22,7 @@ export function PaySheet(props: {
   payers: readonly { id: string; name: string }[];
   defaultPayer: string;
   onClose: () => void;
+  /** Paid, now or by somebody else a moment ago: close, say so and read the month again. */
   onPaid: (said: Phrase) => void;
 }) {
   const { t } = useLang();
@@ -31,7 +32,7 @@ export function PaySheet(props: {
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [payer, setPayer] = useState(props.defaultPayer);
   const [tried, setTried] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused] = useState<Phrase | null>(null);
   const [busy, setBusy] = useState(false);
   // A slip already attached stays when switching to cash and back: it is the same payment.
   const confirm = async () => {
@@ -49,7 +50,12 @@ export function PaySheet(props: {
       });
       props.onPaid({ th: `จ่ายเงินเดือน ${row.name} แล้ว`, en: `Paid ${row.name}'s salary` });
     } catch (e) {
-      setRefused(e instanceof Error ? e.message : t({ th: "ลองอีกครั้ง", en: "Try again" }));
+      if (isAlreadyPaid(e)) {
+        props.onPaid({
+          th: `เงินเดือน ${row.name} จ่ายไปแล้ว`,
+          en: `${row.name}'s salary was already paid`,
+        });
+      } else setRefused(failedWords(e));
     } finally {
       setBusy(false);
     }
@@ -73,7 +79,7 @@ export function PaySheet(props: {
         needSlip={tried}
         fileName={`slip-${row.name}-${props.period}.jpg`}
       />
-      {refused ? <FieldError text={refused} /> : null}
+      {refused ? <FieldError text={t(refused)} /> : null}
       <View style={{ marginTop: SPACE.xs }}>
         <BigButton
           label={t({ th: "ยืนยันการจ่ายเงิน", en: "Confirm payment" })}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { MAX_CART_LINES, MAX_LINE_QTY } from "./couponCart";
 
 /**
  * Client-side cart: localStorage only, no server persistence before checkout (fewest steps —
@@ -51,12 +52,20 @@ function write(lines: CartLine[]): void {
   window.dispatchEvent(new Event(EVENT));
 }
 
-export function addToCart(line: Omit<CartLine, "qty">, qty = 1): void {
+/**
+ * False when the cart already holds as many kinds of items as one order can: the customer is told,
+ * and nothing is added (bug hunt, 24 Dec 2026: checkout refused such a cart, after everything).
+ */
+export function addToCart(line: Omit<CartLine, "qty">, qty = 1): boolean {
   const lines = readRaw();
   const existing = lines.find((l) => l.variantId === line.variantId);
-  if (existing) existing.qty += qty;
-  else lines.push({ ...line, qty });
+  if (existing) existing.qty = Math.min(MAX_LINE_QTY, existing.qty + qty);
+  else if (lines.length >= MAX_CART_LINES) {
+    window.alert(`ตะกร้าใส่ได้สูงสุด ${MAX_CART_LINES} รายการ กรุณาสั่งซื้อหรือลบบางรายการก่อน`);
+    return false;
+  } else lines.push({ ...line, qty: Math.min(MAX_LINE_QTY, qty) });
   write(lines);
+  return true;
 }
 
 /** qty <= 0 removes the line. */

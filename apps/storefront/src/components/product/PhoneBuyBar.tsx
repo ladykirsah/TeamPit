@@ -27,19 +27,20 @@ export function PhoneBuyBar({ line, onHand }: { line: Omit<CartLine, "qty">; onH
   );
 
   const add = () => {
-    track("add_to_cart", line.productId);
-    addToCart(line, 1);
+    const ok = addToCart(line, 1);
+    if (ok) track("add_to_cart", line.productId);
+    return ok;
   };
   const toCart = () => {
     if (sizes.sized) return sizes.open("cart");
-    add();
+    if (!add()) return;
     setAdded(true);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setAdded(false), 1600);
   };
   const buyNow = () => {
     if (sizes.sized) return sizes.open("buy");
-    add();
+    if (!add()) return;
     router.push("/checkout");
   };
 

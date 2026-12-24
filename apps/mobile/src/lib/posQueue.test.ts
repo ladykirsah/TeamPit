@@ -7,7 +7,10 @@ import {
   queueAdd,
   queueAfterSend,
   billPayment,
+  paymentToSend,
+  queueKeeper,
   queueSummary,
+  saleToSend,
   type QueuedBill,
 } from "./posQueue";
 
@@ -141,5 +144,65 @@ describe("posQueue refusal", () => {
       validationErrors: [{ clientUuid: "1", reason: "bad line" }],
     };
     expect(queueRefusal(sale("1"), result)).toBe("ระบบไม่รับบิลนี้: bad line");
+  });
+});
+
+describe("the saved queue", () => {
+  function storage(start: QueuedBill[] = [], full = false) {
+    let raw: string | null = JSON.stringify(start);
+    let last: Promise<unknown> = Promise.resolve();
+    return {
+      read: async () => raw,
+      write: async (next: string) => {
+        if (!full) raw = next;
+      },
+      inTurn: <T>(change: () => Promise<T>) => {
+        const mine = last.then(change);
+        last = mine;
+        return mine;
+      },
+      ids: () => parseQueue(raw).map((b) => b.sale.clientUuid),
+    };
+  }
+
+  // Audit, 24 Dec 2026: the send loop wrote back the queue it had read before it started, and the
+  // bill issued meanwhile, already in the customer's hand, was gone.
+  it("given a bill issued while another is being sent > sending the first keeps the second", async () => {
+    const store = storage([queued("1")]);
+    const queue = queueKeeper(store);
+    await queue.read();
+    await queue.change((q) => queueAdd(q, queued("2")));
+    await queue.change((q) => queueAfterSend(q, "1", { kind: "saved" }));
+    expect(store.ids()).toEqual(["2"]);
+  });
+
+  it("given two tabs changing it at once > both changes stay", async () => {
+    const store = storage();
+    const [a, b] = [queueKeeper(store), queueKeeper(store)];
+    await Promise.all([
+      a.change((q) => queueAdd(q, queued("1"))),
+      b.change((q) => queueAdd(q, queued("2"))),
+    ]);
+    expect(store.ids()).toEqual(["1", "2"]);
+  });
+
+  it("given a browser that refuses to save > the bills stay in the page", async () => {
+    const queue = queueKeeper(storage([], true));
+    await queue.change((q) => queueAdd(q, queued("1")));
+    await queue.change((q) => queueAdd(q, queued("2")));
+    expect((await queue.read()).map((b) => b.sale.clientUuid)).toEqual(["1", "2"]);
+  });
+});
+
+describe("what a bill sends", () => {
+  it("given a bill sent days later > it carries the moment it was issued", () => {
+    expect(saleToSend(sale("1"), 1_766_000_000_000)).toMatchObject({
+      clientUuid: "1",
+      issuedAt: 1_766_000_000_000,
+    });
+  });
+  it("given a payment sent twice > both carry the bill's own id, so it is listed once", () => {
+    const pay = { methodLabel: "ร้าน", promptpayId: "0", amountSatang: 100, saleNumber: "DAS1" };
+    expect(paymentToSend(pay, "u-1")).toEqual({ id: "u-1", ...pay });
   });
 });

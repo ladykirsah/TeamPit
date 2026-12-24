@@ -2,7 +2,13 @@ import { parseCsv, xlsxToRows } from "@l-shopee/core";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { API_BASE } from "@/lib/config";
-import { readImport, runImport, type ImportKind, type ImportPlan } from "@/lib/customerImport";
+import {
+  readImport,
+  importToast,
+  runImport,
+  type ImportKind,
+  type ImportPlan,
+} from "@/lib/customerImport";
 import { importCalls } from "@/lib/customersApi";
 import { useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
@@ -69,14 +75,8 @@ export function useImport(list: CustomerList) {
     try {
       const out = await runImport(importCalls(fetch, API_BASE, list.token), file.rows);
       close();
-      const failed = out.failedRows > 0 ? ` · ${out.failedRows}` : "";
-      list.showToast(
-        { th: "นำเข้าแล้ว", en: "Imported" },
-        {
-          th: `รถ ${out.cars} คัน · ประวัติ ${out.visits} ครั้ง${failed ? `${failed} แถวนำเข้าไม่ได้` : ""}`,
-          en: `${out.cars} cars · ${out.visits} visits${failed ? `${failed} rows failed` : ""}`,
-        },
-      );
+      const said = importToast(out);
+      list.showToast(said.title, said.detail);
       await list.reload();
     } catch {
       list.showToast(

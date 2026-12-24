@@ -21,7 +21,7 @@ import { Divider, Line } from "../products/parts";
 import { Block, DeskColumns } from "../shop/parts";
 import { SPACE, TYPE } from "../theme";
 import { spacedPin } from "./CodeSheets";
-import { Chevron, CopyIcon, Hint, ValueRow } from "./parts";
+import { Chevron, CopyIcon, Hint, LoadingRow, ValueRow } from "./parts";
 import { BASE } from "./Tabs";
 import { useDaysOff, usePayments } from "./useStaffData";
 
@@ -49,7 +49,7 @@ export function PersonView(props: {
   const copy = (what: Phrase) => ({ what, onCopied: props.onCopied });
   const dot = { red: theme.primary, grey: theme.textMuted, green: theme.success }[access.dot];
   const months = (pay.months ?? []).slice(0, MONTHS_ON_PAGE);
-  const daysOff = off.days ?? [];
+  const daysOff = off.days;
   const page = `${BASE}/${encodeURIComponent(p.id)}/pay`;
 
   const name = (
@@ -102,6 +102,7 @@ export function PersonView(props: {
   );
   const salary = p.dayRateSatang != null && (
     <Block title={t({ th: "เงินเดือน", en: "Salary" })}>
+      {!pay.months && <LoadingRow failed={pay.failed} onRetry={() => void pay.load()} />}
       {months.map((m) => (
         <ValueRow
           key={m.period}
@@ -121,7 +122,9 @@ export function PersonView(props: {
   );
   const days = (
     <Block title={t({ th: "วันหยุด", en: "Days off" })}>
-      {daysOff.length === 0 ? (
+      {!daysOff ? (
+        <LoadingRow failed={off.failed} onRetry={() => void off.load()} />
+      ) : daysOff.length === 0 ? (
         <Line label={t({ th: "ไม่มีวันหยุดเดือนนี้", en: "No days off this month" })} last />
       ) : (
         daysOff.map((d, i) => (

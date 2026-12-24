@@ -3,6 +3,7 @@ import { useState } from "react";
 import { createCategory } from "@/lib/affiliateApi";
 import type { AffiliateCategory } from "@/lib/affiliatePage";
 import { API_BASE } from "@/lib/config";
+import { saveTrouble } from "@/lib/saveTrouble";
 import { useLang } from "../AppProviders";
 import { Group } from "../orders/parts";
 import { Sheet } from "../orders/Sheet";
@@ -100,8 +101,8 @@ function NewCategory(props: {
       const made = await createCategory(fetch, API_BASE, props.token, name.trim());
       props.onMade({ ...made, sortOrder: 0 });
     } catch (e) {
-      const why = e instanceof Error ? e.message : "";
-      setProblem({ th: why || "เพิ่มไม่สำเร็จ", en: why || "Not added" });
+      const why = saveTrouble(e);
+      setProblem({ th: `เพิ่มไม่สำเร็จ · ${why.th}`, en: `Not added · ${why.en}` });
     } finally {
       setBusy(false);
     }

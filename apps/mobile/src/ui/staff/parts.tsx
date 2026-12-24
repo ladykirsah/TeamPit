@@ -15,6 +15,7 @@ import { copyText } from "@/lib/copyText";
 import { badgeLetters } from "@/lib/staffPage";
 import { fetchImage } from "@/lib/teamApi";
 import { useAuth, useLang, useTheme } from "../AppProviders";
+import { Retry } from "../affiliate/parts";
 import { LineIcon } from "../LineIcon";
 import { ICON } from "../orders/icons";
 import { Divider, Line } from "../products/parts";
@@ -384,6 +385,30 @@ export function Hint({ text }: { text: string }) {
   return <Text style={[TYPE.footnote, styles.hint, { color: theme.textMuted }]}>{text}</Text>;
 }
 
+/** A page or tab still loading, or ลองอีกครั้ง when it failed. */
+export function Loading({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  const { theme } = useTheme();
+  return failed ? (
+    <Retry onPress={onRetry} />
+  ) : (
+    <ActivityIndicator color={theme.textMuted} style={{ marginTop: SPACE.xxxl }} />
+  );
+}
+
+/** The same inside a group of rows, so "none this month" is never said before it is known. */
+export function LoadingRow({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  const { theme } = useTheme();
+  return (
+    <View style={styles.loadingRow}>
+      {failed ? (
+        <Retry onPress={onRetry} />
+      ) : (
+        <ActivityIndicator color={theme.textMuted} style={{ marginTop: SPACE.m }} />
+      )}
+    </View>
+  );
+}
+
 /** The small grey heading over a run of rows (a day, a month). */
 export function DayLabel({ text }: { text: string }) {
   const { theme } = useTheme();
@@ -394,6 +419,8 @@ const SLIP_RATIO = 1110 / 1691;
 const SAID_MS = 2000;
 
 const styles = StyleSheet.create({
+  // Retry and the spinner bring their own space above; this evens it below.
+  loadingRow: { minHeight: 52, paddingHorizontal: SPACE.l, paddingBottom: SPACE.m },
   avatar: { alignItems: "center", justifyContent: "center" },
   codeLine: {
     minHeight: 52,

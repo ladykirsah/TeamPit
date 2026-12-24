@@ -2,6 +2,7 @@ import type { Phrase } from "@l-shopee/shared/lang";
 import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE } from "@/lib/config";
+import { saveTrouble } from "@/lib/saveTrouble";
 import { createSale, fetchSales, updateSale } from "@/lib/flashApi";
 import {
   createBody,
@@ -127,11 +128,7 @@ export function useFlashForm(id: string | null) {
       leaveToast({ title: { th: "สร้างแคมเปญแล้ว", en: "Sale made" }, detail: { th: "", en: "" } });
       router.replace(`${FLASH_BASE}/${encodeURIComponent(made)}` as never);
     } catch (e) {
-      const why = e instanceof Error ? e.message : "";
-      showToast(
-        { th: "บันทึกไม่สำเร็จ", en: "Not saved" },
-        { th: why || "ลองอีกครั้ง", en: why || "Try again" },
-      );
+      showToast({ th: "บันทึกไม่สำเร็จ", en: "Not saved" }, saveTrouble(e));
     } finally {
       setBusy(false);
     }

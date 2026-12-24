@@ -63,8 +63,7 @@ export function SizeSheet({
 
   function confirm() {
     if (!ready || !picked) return;
-    track("add_to_cart", product.productId);
-    addToCart(
+    const added = addToCart(
       {
         variantId: picked.variantId,
         productId: product.productId,
@@ -77,6 +76,8 @@ export function SizeSheet({
       },
       clampQty(qty, picked.onHand),
     );
+    if (!added) return;
+    track("add_to_cart", product.productId);
     onAdded(action);
   }
 

@@ -14,7 +14,9 @@ import {
   type CheckoutResponse,
   type CouponCheckResponse,
 } from "@/lib/checkoutApi";
+import { checkoutTotals } from "@/lib/checkoutPhone";
 import { baht } from "@/lib/format";
+import { useShippingQuote } from "@/lib/useShippingQuote";
 import { SizeTag } from "@/components/SizeTag";
 import { CheckoutPhone } from "@/components/cart/CheckoutPhone";
 
@@ -188,7 +190,7 @@ function CheckoutDesk() {
   const router = useRouter();
   const lines = useCart();
 
-  const [ref] = useState(generateRef);
+  const [ref, setRef] = useState(generateRef);
 
   // ① account
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -217,9 +219,8 @@ function CheckoutDesk() {
   const [submitting, setSubmitting] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Shipping-fee estimate for the summary; null = not yet known (no valid postcode).
-  // The authoritative fee is recomputed server-side at checkout.
-  const [shipping, setShipping] = useState<{ satang: number; isRemote: boolean } | null>(null);
+  // An order this page already made, linked from the error.
+  const [madeRef, setMadeRef] = useState<string | null>(null);
 
   const refreshMe = useCallback(async () => {
     try {
@@ -281,55 +282,20 @@ function CheckoutDesk() {
     setCoupon(null);
   }
 
-  const subtotal = cartTotalSatang(lines);
-  const discount = coupon ? Math.min(coupon.discountSatang, subtotal) : 0;
-  const total = subtotal - discount + (shipping?.satang ?? 0);
-
   // Destination postcode drives the shipping fee: the typed one for a new address,
   // or the selected saved address's.
   const effectivePostcode =
     addressChoice === "new"
       ? postalCode
       : (addresses.find((a) => a.id === addressChoice)?.postalCode ?? "");
+  const { shipping, setShipping, quoting } = useShippingQuote(lines, effectivePostcode);
 
-  // A stable key so the quote refetches only when the cart or destination changes,
-  // not on every render (useCart returns a fresh array reference).
-  const cartKey = lines.map((l) => `${l.variantId}x${l.qty}`).join(",");
+  const subtotal = cartTotalSatang(lines);
+  const { discount, total } = checkoutTotals(subtotal, coupon, shipping);
 
-  // Live shipping estimate for the summary. Ignores stale responses (fast address edits).
-  useEffect(() => {
-    if (lines.length === 0 || !/^\d{5}$/.test(effectivePostcode)) {
-      setShipping(null);
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await fetch("/api/shipping/quote", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            lines: lines.map((l) => ({ variantId: l.variantId, qty: l.qty })),
-            postcode: effectivePostcode,
-          }),
-        });
-        if (!res.ok) {
-          if (!cancelled) setShipping(null);
-          return;
-        }
-        const data = (await res.json()) as { shippingSatang?: number; isRemote?: boolean };
-        if (!cancelled && typeof data.shippingSatang === "number") {
-          setShipping({ satang: data.shippingSatang, isRemote: data.isRemote === true });
-        }
-      } catch {
-        if (!cancelled) setShipping(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartKey, effectivePostcode]);
+  // A stable key so the coupon is checked again only when the cart, its prices or the destination
+  // change, not on every render (useCart returns a fresh array reference).
+  const cartKey = lines.map((l) => `${l.variantId}x${l.qty}@${l.priceSatang}`).join(",");
 
   // The cart and the postcode go with the code: the server prices them like checkout, so flash
   // prices, coupons for some products and ส่งฟรี / ลดค่าส่ง answer the same as at payment.
@@ -413,6 +379,7 @@ function CheckoutDesk() {
     if (!valid || submitting || !me) return;
     setSubmitting(true);
     setError(null);
+    setMadeRef(null);
     const body: CheckoutRequest = {
       idempotencyRef: ref,
       paymentMethod: payment,
@@ -421,6 +388,7 @@ function CheckoutDesk() {
         qty: l.qty,
         expectedPriceSatang: l.priceSatang,
       })),
+      expectedTotalSatang: total,
     };
     if (needName) body.name = nameInput.trim();
     if (coupon) body.couponCode = coupon.code;
@@ -447,8 +415,17 @@ function CheckoutDesk() {
       if (!res.ok || "error" in data) {
         // A price changed since the customer saw it: update the shown prices/total from the server
         // and make them confirm again — never charge more than the total on the button silently.
-        if ("error" in data && data.reason === "prices_changed" && data.lines) {
+        if ("error" in data && data.reason === "prices_changed" && data.lines)
           syncCartPrices(data.lines);
+        // The real fee and discount: shown, and the customer presses again.
+        if ("error" in data && data.reason === "total_changed") {
+          setShipping({ satang: data.shippingSatang ?? 0, isRemote: data.isRemote === true });
+          if (coupon) setCoupon({ ...coupon, discountSatang: data.discountSatang ?? 0 });
+        }
+        // This order number is used up, so the next press is a new order.
+        if ("error" in data && (data.reason === "order_closed" || data.reason === "order_exists")) {
+          setRef(generateRef());
+          setMadeRef(data.orderRef ?? null);
         }
         if ("error" in data && data.requiresLogin) {
           setMe(null);
@@ -952,6 +929,17 @@ function CheckoutDesk() {
           }}
         >
           {error}
+          {madeRef && me && (
+            <>
+              {" "}
+              <a
+                href={`/orders?ref=${encodeURIComponent(madeRef)}&phone=${encodeURIComponent(me.phone)}`}
+                style={{ textDecoration: "underline", whiteSpace: "nowrap" }}
+              >
+                ดูคำสั่งซื้อ
+              </a>
+            </>
+          )}
         </div>
       )}
 
@@ -960,7 +948,7 @@ function CheckoutDesk() {
           <button
             type="button"
             className="btn btn-primary btn-block"
-            disabled={!valid || submitting}
+            disabled={!valid || submitting || quoting}
             onClick={() => void submit()}
           >
             {submitting ? "กำลังส่งคำสั่งซื้อ…" : `ยืนยันคำสั่งซื้อ · ${baht(total)}`}

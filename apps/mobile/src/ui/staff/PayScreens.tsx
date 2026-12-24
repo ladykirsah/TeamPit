@@ -1,8 +1,7 @@
 import type { Phrase } from "@l-shopee/shared/lang";
-import { daysInMonth } from "@l-shopee/core";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatBaht } from "@/lib/money";
 import {
   daysWord,
@@ -19,27 +18,18 @@ import {
 } from "@/lib/staffPage";
 import { slipPath } from "@/lib/teamApi";
 import { useLang, useTheme } from "../AppProviders";
-import { Retry } from "../affiliate/parts";
 import { MenuButton } from "../orders/MenuButton";
 import { Group } from "../orders/parts";
-import { Divider, Heading } from "../products/parts";
+import { Sheet } from "../orders/Sheet";
+import { Divider, Heading, Line } from "../products/parts";
 import { useScreenChrome } from "../ScreenChrome";
 import { SPACE, TYPE } from "../theme";
-import { Chevron, GoneCard, Hint, SlipCard, ValueRow } from "./parts";
+import { Chevron, GoneCard, Hint, Loading, LoadingRow, SlipCard, ValueRow } from "./parts";
 import { PaySheet } from "./PaySheet";
 import { BASE } from "./Tabs";
 import { usePayments, useSalary } from "./useStaffData";
 import { owners, useTeam, useToast, type TeamMember } from "./useTeam";
 import { APP_FONT_STYLE } from "@/ui/appFont";
-
-function Loading({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
-  const { theme } = useTheme();
-  return failed ? (
-    <Retry onPress={onRetry} />
-  ) : (
-    <ActivityIndicator color={theme.textMuted} style={{ marginTop: SPACE.xxxl }} />
-  );
-}
 
 function Title(props: { title: string; sub: string }) {
   const { theme } = useTheme();
@@ -223,9 +213,22 @@ function PayFromHistory(props: {
   onClose: () => void;
   onPaid: (said: Phrase) => void;
 }) {
+  const { t } = useLang();
   const salary = useSalary(props.period);
   const row = salary.rows?.find((r) => r.userId === props.person.id);
-  if (!row) return null;
+  if (!row) {
+    return (
+      <Sheet title={t({ th: "จ่ายเงินเดือน", en: "Pay salary" })} onClose={props.onClose}>
+        <Group>
+          {salary.rows ? (
+            <Line label={t({ th: "ยังไม่ได้ใส่ค่าแรงต่อวัน", en: "No day rate yet" })} last />
+          ) : (
+            <LoadingRow failed={salary.failed} onRetry={() => void salary.load()} />
+          )}
+        </Group>
+      </Sheet>
+    );
+  }
   const payers = owners(props.people).map((p) => ({ id: p.id, name: shownName(p) }));
   return (
     <PaySheet
@@ -314,7 +317,7 @@ export function PayRecord(props: {
             />
             <ValueRow
               label={t({ th: "วันในเดือน", en: "Days in month" })}
-              value={t(daysWord(daysInMonth(period) * 2))}
+              value={t(daysWord(m.daysInMonth * 2))}
             />
             <ValueRow
               label={t({ th: "วันหยุด", en: "Days off" })}
