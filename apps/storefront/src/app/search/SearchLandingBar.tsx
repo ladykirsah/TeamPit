@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useGoBack } from "@/lib/goBack";
 import { pushRecentSearch } from "@/lib/recentSearches";
@@ -17,11 +17,6 @@ export function SearchLandingBar() {
   const router = useRouter();
   const goBack = useGoBack();
   const [q, setQ] = useState("");
-  // /search?q=… (editing a search) opens with those words; the bar lives in the root layout, so it is
-  // read each time the page is opened
-  useEffect(() => {
-    if (pathname === "/search") setQ(new URLSearchParams(window.location.search).get("q") ?? "");
-  }, [pathname]);
 
   if (pathname !== "/search") return null;
 

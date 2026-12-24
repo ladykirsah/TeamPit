@@ -28,7 +28,7 @@ function RecentCard() {
       <h2 className="b2-ct">ค้นหาล่าสุด</h2>
       <div className="b2-chips">
         {terms.map((t) => (
-          <Link key={t} href={{ pathname: "/products", query: { q: t } }} className="b2-chip">
+          <Link key={t} href={`/products?q=${encodeURIComponent(t)}`} className="b2-chip">
             {t}
           </Link>
         ))}
