@@ -1,6 +1,6 @@
 /* Cookie consent (12 Dec 2026). Card = the รถของฉัน card (26px, same shadow family); buttons = the
    store's own .btn-primary / .btn-outline; switch = iOS size 51x31. */
-.ck-wrap {
+.apc-wrap {
   position: fixed;
   z-index: 80;
   left: 12px;
@@ -9,26 +9,26 @@
 }
 @media (max-width: 719px) {
   /* sit above the bottom tab bar on pages that have it */
-  body:has(.tb) .ck-wrap {
+  body:has(.tb) .apc-wrap {
     bottom: calc(72px + env(safe-area-inset-bottom));
   }
 }
 @media (min-width: 720px) {
-  .ck-wrap {
+  .apc-wrap {
     left: 24px;
     right: auto;
     bottom: 24px;
     width: 420px;
   }
 }
-.ck {
+.apc-card {
   background: #fff;
   border-radius: 26px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
   padding: 20px;
   color: var(--gray-dark);
 }
-.ck h3 {
+.apc-card h3 {
   margin: 0 0 6px;
   font-size: 17px;
   font-weight: 700;
@@ -36,32 +36,32 @@
   gap: 8px;
   align-items: center;
 }
-.ck p {
+.apc-card p {
   margin: 0 0 16px;
   font-size: 14px;
   line-height: 1.55;
   color: #6e6e73;
 }
-.ck a {
+.apc-card a {
   color: var(--brand-deep);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.ck-row {
+.apc-row {
   display: flex;
   gap: 10px;
 }
-.ck-row .btn {
+.apc-row .btn {
   flex: 1;
 }
-.ck-dim {
+.apc-dim {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.4);
   z-index: 90;
 }
-.ck-sheet {
+.apc-sheet {
   position: fixed;
   z-index: 91;
   left: 0;
@@ -75,7 +75,7 @@
   overflow-y: auto;
 }
 @media (min-width: 720px) {
-  .ck-sheet {
+  .apc-sheet {
     left: 50%;
     top: 50%;
     bottom: auto;
@@ -85,7 +85,7 @@
     padding: 24px;
   }
 }
-.ck-grab {
+.apc-grab {
   width: 36px;
   height: 5px;
   border-radius: 3px;
@@ -93,48 +93,48 @@
   margin: 0 auto 14px;
 }
 @media (min-width: 720px) {
-  .ck-grab {
+  .apc-grab {
     display: none;
   }
 }
-.ck-sheet h3 {
+.apc-sheet h3 {
   margin: 0 0 4px;
   font-size: 20px;
   font-weight: 700;
 }
-.ck-sheet .sub {
+.apc-sheet .sub {
   margin: 0 0 12px;
   font-size: 14px;
   color: #6e6e73;
 }
-.ck-item {
+.apc-item {
   display: flex;
   gap: 12px;
   align-items: center;
   padding: 14px 0;
   border-top: 1px solid #e5e5ea;
 }
-.ck-item .txt {
+.apc-item .txt {
   flex: 1;
 }
-.ck-item b {
+.apc-item b {
   display: block;
   font-size: 16px;
 }
-.ck-item .d {
+.apc-item .d {
   display: block;
   font-size: 13px;
   line-height: 1.5;
   color: #6e6e73;
 }
-.ck-item .always {
+.apc-item .apc-always {
   font-size: 13px;
   font-weight: 600;
   color: var(--ship);
   flex-shrink: 0;
 }
-.ck .sw,
-.ck-sheet .sw {
+.apc-card .apc-sw,
+.apc-sheet .apc-sw {
   flex-shrink: 0;
   width: 51px;
   height: 31px;
@@ -146,26 +146,26 @@
   cursor: pointer;
   transition: background 0.15s;
 }
-.ck-sheet .sw i {
+.apc-sheet .apc-sw i {
   width: 27px;
   height: 27px;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
-.ck-sheet .sw.on {
+.apc-sheet .apc-sw.on {
   background: var(--brand);
   justify-content: flex-end;
 }
-.ck-sheet .sw:focus-visible {
+.apc-sheet .apc-sw:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
-.ck-sheet .ck-row {
+.apc-sheet .apc-row {
   margin-top: 8px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ck-sheet .sw {
+  .apc-sheet .apc-sw {
     transition: none;
   }
 }

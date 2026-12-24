@@ -47,8 +47,8 @@ export function ConsentBanner() {
   return (
     <>
       {banner && !sheet ? (
-        <div className="ck-wrap" role="region" aria-label="คุกกี้">
-          <div className="ck">
+        <div className="apc-wrap" role="region" aria-label="คุกกี้">
+          <div className="apc-card">
             <h3>
               <Icon name="cookie" size={22} style={{ color: "var(--brand)" }} />
               AirPlus ใช้คุกกี้
@@ -57,7 +57,7 @@ export function ConsentBanner() {
               เราใช้คุกกี้เพื่อให้เว็บทำงานได้ดี วิเคราะห์การใช้งาน และแสดงโปรโมชันที่ตรงใจคุณ
               อ่านเพิ่มใน <Link href="/privacy">นโยบายความเป็นส่วนตัว</Link>
             </p>
-            <div className="ck-row">
+            <div className="apc-row">
               <button
                 type="button"
                 className="btn btn-outline btn-default"
@@ -75,20 +75,20 @@ export function ConsentBanner() {
 
       {sheet ? (
         <>
-          <div className="ck-dim" onClick={() => setSheet(false)} />
-          <div className="ck-sheet" role="dialog" aria-modal="true" aria-labelledby="ck-title">
-            <div className="ck-grab" />
-            <h3 id="ck-title">ตั้งค่าคุกกี้</h3>
+          <div className="apc-dim" onClick={() => setSheet(false)} />
+          <div className="apc-sheet" role="dialog" aria-modal="true" aria-labelledby="apc-title">
+            <div className="apc-grab" />
+            <h3 id="apc-title">ตั้งค่าคุกกี้</h3>
             <p className="sub">
               เลือกได้ว่าจะให้เราใช้คุกกี้แบบไหน เปลี่ยนได้ทุกเมื่อที่ &quot;ตั้งค่าคุกกี้&quot;
               ท้ายเว็บ
             </p>
-            <div className="ck-item">
+            <div className="apc-item">
               <div className="txt">
                 <b>คุกกี้ที่จำเป็น</b>
                 <span className="d">ให้เว็บทำงานได้ เช่น ตะกร้า การเข้าสู่ระบบ ความปลอดภัย</span>
               </div>
-              <span className="always">เปิดตลอด</span>
+              <span className="apc-always">เปิดตลอด</span>
             </div>
             <Row
               title="คุกกี้วิเคราะห์"
@@ -102,7 +102,7 @@ export function ConsentBanner() {
               on={marketing}
               set={setMarketing}
             />
-            <div className="ck-row">
+            <div className="apc-row">
               <button
                 type="button"
                 className="btn btn-outline btn-default"
@@ -133,7 +133,7 @@ function Row({
   set: (v: boolean) => void;
 }) {
   return (
-    <div className="ck-item">
+    <div className="apc-item">
       <div className="txt">
         <b>{title}</b>
         <span className="d">{desc}</span>
@@ -143,7 +143,7 @@ function Row({
         role="switch"
         aria-checked={on}
         aria-label={title}
-        className={on ? "sw on" : "sw"}
+        className={on ? "apc-sw on" : "apc-sw"}
         onClick={() => set(!on)}
       >
         <i />
