@@ -36,6 +36,8 @@ const EXPECTED: IconName[] = [
   "plus",
   // link page (1 Dec 2026): ↗ on a tile that opens another site
   "external",
+  // cookie banner (12 Dec 2026)
+  "cookie",
 ];
 
 describe("icon registry", () => {

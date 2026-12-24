@@ -176,6 +176,7 @@ adds `payments.sale_number` (nullable TEXT — the counter bill a PromptPay paym
 | `0111_repair_job_warranty` | Plan 13.6 (24 Nov 2026), the owner's warranty on a repair job: `repair_jobs.warranty_count` (NULL = none), `warranty_unit` ('day' / 'month'), `warranty_note`, `warranty_on_bill` (1 = on the bill and the customer's job page, 0 = staff only; default 1). The last day is worked out from the pay day, not stored. Additive. |
 | `0110_line_job_cards` | Plan 13.2 (23 Nov 2026), the customer's LINE job cards: `repair_jobs.customer_token` (32 random hex, uq — the job page's address and the QR's code; existing rows filled), `repair_job_events.card_queued_at` (when the step's card was queued; old steps marked done so connecting the OA never sends old cards), and `line_links` (`line_user_id` + `license_plate` + `plate_province` PK, `job_id`→repair_jobs, `linked_at`; index on the car). Additive. |
 | `0109_repair_job_photos` | `repair_job_photos` (plan 13.3, 23 Nov 2026): one photo set per repair job — `job_id`→repair_jobs, `r2_key` (uq, private `job-photos/` in R2), `content_type`, `size_bytes`, `user_id`→users, `created_at`. Additive. |
+| `0114_storefront_visits` | `storefront_visits` (24 Dec 2026): the AirPlus visitor journey, written ONLY when the `ap_consent` cookie allows analytics (checked server-side in `/api/collect`). `visitor_id` = the 1-year `ap_vid` cookie; `customer_id` when signed in. Separate from the anonymous `storefront_events` (0087). In `BACKUP_TABLES`. Additive. |
 
 ## Migration workflow (do this exactly)
 

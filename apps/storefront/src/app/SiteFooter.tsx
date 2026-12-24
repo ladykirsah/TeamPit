@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { STORE_HOME, isStoreHome } from "@/lib/storeHome";
+import { ConsentSettingsLink } from "@/components/ConsentBanner";
 
 /**
  * Full-bleed site footer, rendered as a sibling of <main> in the root layout so its dark background
@@ -57,6 +58,7 @@ export function SiteFooter() {
           <Link href="/cart">ตะกร้า</Link>
           <Link href="/orders">ติดตามคำสั่งซื้อ</Link>
           <Link href="/privacy">นโยบายความเป็นส่วนตัว</Link>
+          <ConsentSettingsLink />
           <Link href="/info">การจัดส่งและการชำระเงิน</Link>
           <Link href="/faq">คำถามที่พบบ่อย</Link>
         </div>
