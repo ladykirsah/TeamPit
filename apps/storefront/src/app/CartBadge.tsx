@@ -9,7 +9,12 @@ export function CartBadge() {
   const lines = useCart();
   const count = cartCount(lines);
   return (
-    <Link href="/cart" aria-label={`ตะกร้าสินค้า (${count} ชิ้น)`} className="hdr-tap">
+    <Link
+      href="/cart"
+      aria-label={`ตะกร้าสินค้า (${count} ชิ้น)`}
+      className="hdr-tap"
+      data-cart-target
+    >
       <span style={{ position: "relative", display: "inline-flex" }}>
         <Icon name="cart" size={24} />
         {count > 0 && (

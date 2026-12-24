@@ -196,6 +196,7 @@ export function InnerHeader() {
             href="/cart"
             aria-label={`ตะกร้าสินค้า (${count} ชิ้น)`}
             className="hdr-tap"
+            data-cart-target
             style={iconBtn(0)}
           >
             <Icon name="cart" size={24} />

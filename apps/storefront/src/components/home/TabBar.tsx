@@ -40,7 +40,7 @@ export function TabBar() {
               aria-label={on ? undefined : t.label}
               aria-current={on ? "page" : undefined}
             >
-              <span className="tb-ic">
+              <span className="tb-ic" data-cart-target={t.key === "cart" ? "" : undefined}>
                 <Icon name={t.icon} size={on ? 22 : 24} />
                 {badge}
               </span>

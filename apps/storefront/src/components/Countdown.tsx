@@ -5,6 +5,19 @@ import { useRouter } from "next/navigation";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
+/** Two digits that each roll up when they change (motion.css .cd-digit, 280 ms). */
+function Rolling({ n }: { n: number }) {
+  return (
+    <>
+      {[...pad(n)].map((d, i) => (
+        <span key={`${i}-${d}`} className="cd-digit" suppressHydrationWarning>
+          {d}
+        </span>
+      ))}
+    </>
+  );
+}
+
 /** Split remaining ms into d/h/m/s parts. */
 function parts(msLeft: number) {
   const total = Math.max(0, Math.floor(msLeft / 1000));
@@ -63,19 +76,19 @@ export function Countdown({
     return (
       <span className="cd-boxes" role="timer" aria-label={aria} suppressHydrationWarning>
         <span className="cd-box" aria-hidden="true" suppressHydrationWarning>
-          {pad(p.hours)}
+          <Rolling n={p.hours} />
         </span>
         <span className="cd-sep" aria-hidden="true">
           :
         </span>
         <span className="cd-box" aria-hidden="true" suppressHydrationWarning>
-          {pad(p.minutes)}
+          <Rolling n={p.minutes} />
         </span>
         <span className="cd-sep" aria-hidden="true">
           :
         </span>
         <span className="cd-box" aria-hidden="true" suppressHydrationWarning>
-          {pad(p.seconds)}
+          <Rolling n={p.seconds} />
         </span>
       </span>
     );

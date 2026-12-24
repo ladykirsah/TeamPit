@@ -10,6 +10,7 @@ import { TabBar } from "@/components/home/TabBar";
 import { Suspense } from "react";
 import { ConsentBanner } from "@/components/ConsentBanner";
 import { VisitTracker } from "@/components/VisitTracker";
+import { Motion } from "@/components/motion/Motion";
 import { SITE_ORIGIN } from "@/lib/seo";
 import "./globals.css";
 import "@/components/home/home-phone.css";
@@ -18,6 +19,7 @@ import "@/components/product/product-phone.css";
 import "@/components/cart/cart-phone.css";
 import "@/components/links/links.css";
 import "@/components/consent.css";
+import "./motion.css";
 
 // Prompt is a genuine LAST-RESORT fallback for the CI's system-first stack (see --font-body in
 // globals.css): every real platform has a Thai system font (Thonburi / Leelawadee / Noto) that is
@@ -67,6 +69,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Suspense fallback={null}>
           <VisitTracker />
         </Suspense>
+        <Motion />
       </body>
     </html>
   );

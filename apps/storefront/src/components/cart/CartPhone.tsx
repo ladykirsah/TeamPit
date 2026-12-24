@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { removeLine, setQty, useCart, type CartLine } from "@/lib/cart";
+import { cartTotalSatang, removeLine, setQty, useCart, type CartLine } from "@/lib/cart";
 import { cartTitle, cartTotals, minusStep, plusStep, MAX_QTY } from "@/lib/cartPage";
 import { baht } from "@/lib/format";
 import { imgUrl } from "@/lib/img";
 import { Icon } from "@/components/Icon";
 import { SizeTag } from "@/components/SizeTag";
 import { SubHeader } from "@/components/home/SubHeader";
+import { CouponGoal } from "@/components/motion/CouponGoal";
 
 /**
  * Phone cart = board 4 · 4.1–4.3 (drawn 5 Nov 2026, Apple text 14 Nov; owner: "Yes, build board 4").
@@ -25,6 +26,7 @@ export function CartPhone() {
   return (
     <div className="cart-phone">
       <SubHeader title={cartTitle(lines)} tools={false} />
+      <CouponGoal subtotalSatang={cartTotalSatang(lines)} style={{ margin: "12px 12px 0" }} />
       <ul className="cp-card">
         {lines.map((l) => (
           <CartRow key={l.variantId} line={l} onAskRemove={() => setAsking(l)} />

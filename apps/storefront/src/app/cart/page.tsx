@@ -10,6 +10,8 @@ import { ReadyToShip } from "@/components/ReadyToShip";
 import { baht } from "@/lib/format";
 import { CartPhone } from "@/components/cart/CartPhone";
 import { imgUrl } from "@/lib/img";
+import { CouponGoal } from "@/components/motion/CouponGoal";
+import { CountUp } from "@/components/motion/CountUp";
 
 /**
  * Cart — client-only (localStorage cart), one card per line item + a sticky total bar.
@@ -183,13 +185,17 @@ function CartDesk() {
         ))}
       </div>
 
+      <CouponGoal subtotalSatang={total} style={{ marginTop: 12 }} />
+
       <div className="sticky-bar">
         <div className="sticky-bar-inner">
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 12, color: "var(--gray-mid)", fontWeight: 500 }}>
               รวม {lines.length} รายการ
             </div>
-            <div className="t-price-l">{baht(total)}</div>
+            <div className="t-price-l">
+              <CountUp satang={total} />
+            </div>
           </div>
           <Link href="/checkout" className="btn btn-primary">
             ไปหน้าชำระเงิน →

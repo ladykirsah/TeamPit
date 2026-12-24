@@ -29,7 +29,12 @@ export function PhoneHeader() {
           >
             <Icon name="chat" size={22} />
           </a>
-          <Link href="/cart" aria-label={`ตะกร้า (${count} ชิ้น)`} className="hm-head-btn">
+          <Link
+            href="/cart"
+            aria-label={`ตะกร้า (${count} ชิ้น)`}
+            className="hm-head-btn"
+            data-cart-target
+          >
             <Icon name="cart" size={22} />
             {count > 0 && <span className="hm-head-badge">{count}</span>}
           </Link>

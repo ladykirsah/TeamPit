@@ -80,7 +80,12 @@ export function PhoneGallery({ keys, name }: { keys: string[]; name: string }) {
           <button type="button" className="pp-ov" aria-label="แชร์" onClick={() => void share()}>
             <Icon name="share" size={18} />
           </button>
-          <Link href="/cart" className="pp-ov" aria-label={`ตะกร้า (${count} ชิ้น)`}>
+          <Link
+            href="/cart"
+            className="pp-ov"
+            data-cart-target
+            aria-label={`ตะกร้า (${count} ชิ้น)`}
+          >
             <Icon name="cart" size={18} />
             {count > 0 && <span className="pp-ov-badge">{count}</span>}
           </Link>

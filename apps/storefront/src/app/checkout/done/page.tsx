@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PromptPayQr } from "@/components/PromptPayQr";
 import { SlipUpload } from "@/components/SlipUpload";
-import { Icon } from "@/components/Icon";
 import type { CheckoutSuccess } from "@/lib/checkoutApi";
 import { baht } from "@/lib/format";
 import { STORE_HOME } from "@/lib/storeHome";
@@ -69,6 +68,7 @@ export default function CheckoutDonePage() {
     <div style={{ maxWidth: 480, margin: "0 auto" }}>
       <div style={{ textAlign: "center", margin: "24px 0 20px" }}>
         <div
+          className="ap-tick"
           style={{
             width: 64,
             height: 64,
@@ -80,21 +80,36 @@ export default function CheckoutDonePage() {
             justifyContent: "center",
           }}
         >
-          <Icon name="check" size={32} />
+          {/* the tick draws itself (motion.css .ap-tick, 380 ms) */}
+          <svg
+            width="32"
+            height="32"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
         </div>
-        <h1 className="t-h1" style={{ margin: "12px 0 8px", color: "var(--gray-dark)" }}>
+        <h1 className="t-h1 ap-rise" style={{ margin: "12px 0 8px", color: "var(--gray-dark)" }}>
           สั่งซื้อ<span style={{ color: "var(--brand)" }}>สำเร็จ!</span>
         </h1>
-        <div className="muted" style={{ fontSize: 13 }}>
+        <div className="muted ap-rise" style={{ fontSize: 13, ["--i" as string]: 1 }}>
           เลขที่คำสั่งซื้อ
         </div>
         <div
+          className="ap-rise"
           style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             gap: 8,
             marginTop: 4,
+            ["--i" as string]: 1,
           }}
         >
           <span

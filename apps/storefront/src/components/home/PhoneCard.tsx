@@ -13,6 +13,7 @@ import { Icon } from "@/components/Icon";
 import { useCardSizePick } from "@/components/CardSizePick";
 import { cardSizeLine } from "@/lib/sizePicker";
 import { FitLine } from "./FitLine";
+import { announceAdd } from "@/lib/motion";
 
 /**
  * Phone product card (board 1, owner-approved 5 Nov 2026). Order: photo (fills its frame) · name on 2
@@ -30,7 +31,7 @@ export function PhoneCard({ item }: { item: CatalogItem }) {
       ? Math.round((1 - eff.priceSatang / eff.compareAtSatang) * 100)
       : 0;
 
-  function handleAdd() {
+  function handleAdd(btn: Element) {
     if (sizes) {
       void pick.open();
       return;
@@ -49,6 +50,10 @@ export function PhoneCard({ item }: { item: CatalogItem }) {
     );
     if (!added) return;
     track("add_to_cart", item.productId);
+    announceAdd(
+      btn.closest(".hm-card")?.querySelector(".hm-card-pic img") ?? btn,
+      item.imageKey ? imgUrl(item.imageKey) : null,
+    );
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1500);
   }
@@ -104,7 +109,7 @@ export function PhoneCard({ item }: { item: CatalogItem }) {
                 : `ใส่ตะกร้า ${item.name}`
           }
           aria-busy={pick.busy || undefined}
-          onClick={handleAdd}
+          onClick={(e) => handleAdd(e.currentTarget)}
         >
           <Icon name={justAdded || pick.added ? "check" : "cart"} size={18} />
         </button>

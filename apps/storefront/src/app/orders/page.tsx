@@ -303,7 +303,7 @@ function CopyIconButton({ text }: { text: string }) {
   );
 }
 
-function TimelineStep({ step, last }: { step: Step; last: boolean }) {
+function TimelineStep({ step, last, i = 0 }: { step: Step; last: boolean; i?: number }) {
   // The owner's rule (30 Jul 2026): gray = not happened yet, RED = the stage we are on now, BLACK =
   // already passed. One rule read straight down the timeline is what makes "where am I" answerable at
   // a glance. --text (not literal black) so it inverts correctly in dark mode.
@@ -319,7 +319,9 @@ function TimelineStep({ step, last }: { step: Step; last: boolean }) {
   return (
     <div style={{ display: "flex", gap: 14 }}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+        {/* steps pop in one after another; the current one has a soft pulse (motion.css) */}
         <span
+          className={step.state === "current" ? "ap-tl-dot ap-tl-now" : "ap-tl-dot"}
           style={{
             width: 12,
             height: 12,
@@ -327,10 +329,20 @@ function TimelineStep({ step, last }: { step: Step; last: boolean }) {
             background: dotColor,
             flexShrink: 0,
             marginTop: 5,
+            ["--i" as string]: i,
           }}
         />
         {!last && (
-          <span style={{ width: 2, flex: 1, minHeight: 20, background: "var(--border)" }} />
+          <span
+            className="ap-tl-line"
+            style={{
+              width: 2,
+              flex: 1,
+              minHeight: 20,
+              background: "var(--border)",
+              ["--i" as string]: i,
+            }}
+          />
         )}
       </div>
       <div style={{ paddingBottom: last ? 2 : 22 }}>
@@ -538,7 +550,7 @@ function ClaimArea({
           </div>
         )}
         {steps.map((step, i) => (
-          <TimelineStep key={step.title} step={step} last={i === steps.length - 1} />
+          <TimelineStep key={step.title} step={step} last={i === steps.length - 1} i={i} />
         ))}
         {isRefundDone && <ClaimRefundSlip orderRef={result.ref} phone={phone} />}
       </div>
@@ -768,7 +780,7 @@ function OrdersContent() {
               สถานะคำสั่งซื้อ
             </h2>
             {steps.map((step, i) => (
-              <TimelineStep key={step.title} step={step} last={i === steps.length - 1} />
+              <TimelineStep key={step.title} step={step} last={i === steps.length - 1} i={i} />
             ))}
             {/* Normalized, so this survives migration 0069 in either direction. Before, it matched
                 the Thai literal exactly — an English 'pending' would have hidden the upload and left

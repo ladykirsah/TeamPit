@@ -19,6 +19,7 @@ import { baht } from "@/lib/format";
 import { useShippingQuote } from "@/lib/useShippingQuote";
 import { SizeTag } from "@/components/SizeTag";
 import { CheckoutPhone } from "@/components/cart/CheckoutPhone";
+import { CountUp } from "@/components/motion/CountUp";
 
 /**
  * Checkout v2 — ONE page, all sections visible at once (the anti-inw.me statement: no hidden
@@ -875,6 +876,8 @@ function CheckoutDesk() {
 
         {coupon && (
           <div
+            key={coupon.code}
+            className="ap-drop"
             style={{
               display: "flex",
               justifyContent: "space-between",
@@ -899,8 +902,17 @@ function CheckoutDesk() {
           <span className="t-h4" style={{ color: "var(--gray-dark)" }}>
             รวมทั้งหมด
           </span>
-          <span className="t-price-l">{baht(total)}</span>
+          <span className="t-price-l">
+            <CountUp satang={total} />
+          </span>
         </div>
+        {discount > 0 && (
+          <div style={{ textAlign: "right", marginTop: 6 }}>
+            <span className="ap-save">
+              ประหยัดไป <CountUp satang={discount} from={0} ms={700} />
+            </span>
+          </div>
+        )}
         <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>
           ค่าจัดส่งคำนวณตามน้ำหนักและปลายทาง (Flash Express)
         </p>
@@ -947,8 +959,9 @@ function CheckoutDesk() {
         <div className="sticky-bar-inner">
           <button
             type="button"
-            className="btn btn-primary btn-block"
+            className="btn btn-primary btn-block ap-morph ap-sheen"
             disabled={!valid || submitting || quoting}
+            aria-busy={submitting || undefined}
             onClick={() => void submit()}
           >
             {submitting ? "กำลังส่งคำสั่งซื้อ…" : `ยืนยันคำสั่งซื้อ · ${baht(total)}`}

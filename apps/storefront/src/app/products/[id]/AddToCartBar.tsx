@@ -8,6 +8,8 @@ import { baht } from "@/lib/format";
 import { LINE_OA_URL } from "@/lib/links";
 import { Icon } from "@/components/Icon";
 import { useProductSizes } from "@/components/ProductSizes";
+import { announceAdd, visibleEl } from "@/lib/motion";
+import { imgUrl } from "@/lib/img";
 
 interface AddToCartBarProps {
   variantId: string;
@@ -68,6 +70,7 @@ export function AddToCartBar({
       return;
     }
     if (!add()) return;
+    announceAdd(visibleEl(".pp-gal img, .frame img"), imageKey ? imgUrl(imageKey) : null);
     setJustAdded(true);
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => setJustAdded(false), 1400);
@@ -144,7 +147,12 @@ export function AddToCartBar({
           {cartIcon}
           <span>{justAdded || sizes.added ? "เพิ่มแล้ว" : "ใส่ตะกร้า"}</span>
         </button>
-        <button type="button" className="btn btn-primary" style={{ flex: 1 }} onClick={buyNow}>
+        <button
+          type="button"
+          className="btn btn-primary ap-sheen"
+          style={{ flex: 1 }}
+          onClick={buyNow}
+        >
           {sizes.sized ? "ซื้อเลยตอนนี้" : `ซื้อเลยตอนนี้ · ${baht(priceSatang)}`}
         </button>
       </div>

@@ -1,0 +1,594 @@
+/*
+ * AirPlus store motion (owner approved 12 Dec 2026: "apply them all > ship").
+ * Calm and professional: no party bursts, no wiggle. Taps answer in ~100 ms, screen changes 200–380 ms,
+ * leaving is quicker than arriving. Everything stops under Reduce Motion (block at the end).
+ * Values match TeamPit's live motion and the intro page (press 97 % / 90 ms, rise 0.5 s, 45 ms apart).
+ */
+:root {
+  --ap-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ap-in: cubic-bezier(0.4, 0, 1, 1);
+  --ap-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* screen-reader-only text (CountUp gives readers the final amount) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ── phone · add to cart: the photo flies to the cart, the count pops ─────────────────────── */
+.ap-fly {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--white) center / cover no-repeat;
+  box-shadow: 0 6px 16px rgba(150, 1, 1, 0.25);
+  border: 2px solid var(--white);
+  z-index: 1000;
+  pointer-events: none;
+}
+.ap-fly--coupon {
+  width: 36px;
+  height: 36px;
+  background: var(--brand);
+}
+.ap-bump {
+  animation: ap-bump 380ms var(--ap-out);
+}
+@keyframes ap-bump {
+  40% {
+    transform: scale(1.25);
+  }
+}
+
+/* ── phone + computer · coupon goal bar in the cart ───────────────────────────────────────── */
+.ap-goal {
+  background: var(--white);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--gray-dark);
+}
+.ap-goal-t {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 7px;
+}
+.ap-goal-t b {
+  color: var(--brand);
+}
+.ap-goal-trk {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--flash-soft);
+  overflow: hidden;
+}
+.ap-goal-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--brand-deep), var(--brand));
+  transition:
+    width 600ms var(--ap-out),
+    background 300ms;
+}
+.ap-goal--won .ap-goal-t {
+  color: var(--ok);
+  font-weight: 700;
+  animation: ap-bump 380ms var(--ap-out);
+}
+.ap-goal--won .ap-goal-fill {
+  background: linear-gradient(90deg, var(--ok), #34c759);
+}
+
+/* ── flash sale · digits roll up, the sold bar fills and its stripes move ─────────────────── */
+.cd-box {
+  overflow: hidden;
+}
+.cd-digit {
+  display: inline-block;
+  animation: ap-roll 280ms var(--ap-out);
+}
+@keyframes ap-roll {
+  from {
+    transform: translateY(70%);
+    opacity: 0;
+  }
+}
+.fl-bar-fill,
+.hm-bar > span {
+  position: relative;
+  overflow: hidden;
+  transform-origin: left center;
+  animation: ap-grow 900ms var(--ap-out) both;
+}
+.fl-bar-fill::after,
+.hm-bar > span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.22) 0 6px,
+    transparent 6px 12px
+  );
+  background-size: 17px 100%;
+  animation: ap-stripe 1s linear infinite;
+}
+@keyframes ap-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes ap-stripe {
+  to {
+    background-position: 17px 0;
+  }
+}
+/* the struck-through old price draws its line */
+s.ap-strike {
+  text-decoration: none;
+  position: relative;
+}
+s.ap-strike::after {
+  content: "";
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: 52%;
+  height: 1.5px;
+  background: currentColor;
+  transform-origin: left center;
+  animation: ap-grow 300ms var(--ap-out) 200ms both;
+}
+
+/* ── order placed · confirm button turns into a spinner, then a green tick draws itself ───── */
+.ap-morph {
+  transition:
+    max-width 320ms var(--ap-out),
+    border-radius 320ms var(--ap-out),
+    color 120ms;
+  max-width: 100%;
+  margin-inline: auto;
+}
+.ap-morph[aria-busy="true"] {
+  max-width: 52px;
+  border-radius: 26px !important;
+  color: transparent !important;
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ap-morph[aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  border-top-color: var(--white);
+  animation: ap-spin 0.7s linear infinite;
+}
+@keyframes ap-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ap-tick {
+  animation: ap-pop 460ms var(--ap-pop) both;
+}
+.ap-tick path {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: ap-draw 380ms var(--ap-out) 200ms forwards;
+}
+@keyframes ap-pop {
+  from {
+    transform: scale(0.4);
+  }
+}
+@keyframes ap-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.ap-rise {
+  animation: ap-rise 400ms var(--ap-out) both;
+  animation-delay: calc(280ms + var(--i, 0) * 70ms);
+}
+@keyframes ap-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* ── coupons · stage 1 the stamp lands; stage 2 the coupon line drops into the bill ──────── */
+.ap-stamp {
+  display: inline-block;
+  animation: ap-stamp 320ms var(--ap-pop) both;
+}
+@keyframes ap-stamp {
+  from {
+    opacity: 0;
+    transform: scale(2.2) rotate(-14deg);
+  }
+}
+.ap-drop {
+  animation: ap-drop 260ms var(--ap-out) 120ms both;
+}
+@keyframes ap-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+/* savings pill (ประหยัดไป) */
+.ap-save {
+  display: inline-block;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-weight: 700;
+  font-size: 13px;
+  border-radius: 999px;
+  padding: 3px 10px;
+  animation: ap-bump 380ms var(--ap-out) 600ms;
+}
+
+/* ── fits my car · the green ใส่ได้ tag pops in, card by card ───────────────────────────────── */
+.hm-fit {
+  animation: ap-pop 360ms var(--ap-pop) 120ms both;
+}
+.hm-nofit {
+  animation: ap-fade 250ms var(--ap-out) both;
+}
+.hm-grid2 > :nth-child(2) .hm-fit {
+  animation-delay: 200ms;
+}
+.hm-grid2 > :nth-child(3) .hm-fit {
+  animation-delay: 280ms;
+}
+.hm-grid2 > :nth-child(4) .hm-fit {
+  animation-delay: 360ms;
+}
+.hm-grid2 > :nth-child(n + 5) .hm-fit {
+  animation-delay: 440ms;
+}
+@keyframes ap-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── loading · grey outlines shimmer in place of the cards ─────────────────────────────────── */
+.ap-skel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (min-width: 720px) {
+  .ap-skel-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 14px;
+  }
+}
+.ap-skel-card {
+  background: var(--white);
+  border-radius: 12px;
+  padding: 8px;
+}
+.ap-skel-pdp {
+  display: grid;
+  gap: 16px;
+}
+@media (min-width: 720px) {
+  .ap-skel-pdp {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+.ap-skel {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #eeeeee 0, #f8f8f8 40%, #eeeeee 80%);
+  background-size: 200% 100%;
+  animation: ap-shimmer 1.2s linear infinite;
+}
+.ap-skel + .ap-skel {
+  margin-top: 6px;
+}
+@keyframes ap-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* ── order tracking · steps fill one after another, the current one has a soft pulse ──────── */
+.ap-tl-dot {
+  position: relative;
+  animation: ap-pop 380ms var(--ap-pop) both;
+  animation-delay: calc(var(--i, 0) * 120ms);
+}
+.ap-tl-line {
+  transform-origin: top center;
+  animation: ap-growy 420ms var(--ap-out) both;
+  animation-delay: calc(var(--i, 0) * 120ms + 120ms);
+}
+@keyframes ap-growy {
+  from {
+    transform: scaleY(0);
+  }
+}
+.ap-tl-now::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  animation: ap-ring 1.6s ease-out infinite;
+}
+@keyframes ap-ring {
+  from {
+    opacity: 0.8;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+/* ── computer · product card lifts, shows its second photo; ใส่ตะกร้า always showing ──────── */
+.ap-card {
+  transition:
+    transform 220ms var(--ap-out),
+    box-shadow 220ms var(--ap-out);
+}
+.ap-card-pic img {
+  transition:
+    transform 400ms var(--ap-out),
+    opacity 260ms var(--ap-out);
+}
+.ap-card-img2 {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+@media (hover: hover) and (min-width: 720px) {
+  .ap-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 24px rgba(150, 1, 1, 0.14) !important;
+  }
+  .ap-card:hover .ap-card-pic img {
+    transform: scale(1.05);
+  }
+  .ap-card:hover .ap-card-img2 {
+    opacity: 1;
+  }
+}
+
+/* ── computer · cart drawer slides in from the right after an add ─────────────────────────── */
+.ap-ov {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  z-index: 900;
+  animation: ap-fade 200ms var(--ap-out) both;
+}
+.ap-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(400px, 92vw);
+  background: var(--white);
+  z-index: 901;
+  display: flex;
+  flex-direction: column;
+  box-shadow: -10px 0 30px rgba(0, 0, 0, 0.15);
+  animation: ap-slide 380ms var(--ap-out) both;
+  color: var(--gray-dark);
+}
+.ap-drawer--out {
+  animation: ap-slide-out 200ms var(--ap-in) both;
+}
+.ap-ov--out {
+  animation: ap-fade-out 200ms var(--ap-in) both;
+}
+@keyframes ap-slide {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes ap-slide-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes ap-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+.ap-dr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px;
+  font-weight: 800;
+  font-size: 17px;
+  border-bottom: 1px solid var(--hover);
+}
+.ap-dr-x {
+  border: 0;
+  background: var(--hover);
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+  color: var(--gray-dark);
+  display: grid;
+  place-items: center;
+}
+.ap-dr-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+}
+.ap-dr-item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: var(--bg);
+  border-radius: 12px;
+  padding: 8px;
+  font-size: 13px;
+}
+.ap-dr-item:first-child {
+  animation: ap-rise 300ms var(--ap-out) 180ms both;
+}
+.ap-dr-item img,
+.ap-dr-noimg {
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  object-fit: contain;
+  background: var(--white);
+  flex: none;
+}
+.ap-dr-name {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ap-dr-price {
+  margin: 2px 0 0;
+  color: var(--brand);
+  font-weight: 700;
+}
+.ap-dr-foot {
+  padding: 14px 18px 18px;
+  border-top: 1px solid var(--hover);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ap-dr-sum {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 800;
+  font-size: 17px;
+}
+
+/* ── computer · sections rise the first time they scroll into view (below the first screen) ─ */
+.ap-rv {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 500ms var(--ap-out),
+    transform 500ms var(--ap-out);
+  transition-delay: calc(var(--i, 0) * 45ms);
+}
+.ap-rv.ap-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* ── computer · the card photo grows into the product page photo (View Transitions) ─────── */
+::view-transition-group(ap-pimg) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--ap-out);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 250ms;
+}
+.ap-pimg {
+  view-transition-name: ap-pimg;
+}
+
+/* ── computer · a soft light sweeps across the one main button; hover lifts it ────────────── */
+@media (min-width: 720px) {
+  .ap-sheen {
+    position: relative;
+    overflow: hidden;
+    transition:
+      transform 220ms var(--ap-out),
+      box-shadow 220ms var(--ap-out);
+  }
+  .ap-sheen::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 35%,
+      rgba(255, 255, 255, 0.4) 50%,
+      transparent 65%
+    );
+    transform: translateX(-100%);
+    animation: ap-sheen 5.4s ease-in-out 0.8s infinite;
+    pointer-events: none;
+  }
+  .ap-sheen:disabled::before,
+  .ap-sheen[aria-busy="true"]::before {
+    display: none;
+  }
+}
+@media (hover: hover) and (min-width: 720px) {
+  .ap-sheen:not(:disabled):hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 22px rgba(225, 0, 0, 0.3);
+  }
+}
+@keyframes ap-sheen {
+  0%,
+  70% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .ap-rv {
+    opacity: 1;
+    transform: none;
+  }
+  .ap-tick path {
+    stroke-dashoffset: 0;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
