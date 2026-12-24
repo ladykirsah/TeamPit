@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { addToCart } from "@/lib/cart";
+import { addToCart, buyNow } from "@/lib/cart";
 import { imgUrl } from "@/lib/img";
 import { track } from "@/lib/track";
 import {
@@ -64,7 +64,8 @@ export function SizeSheet({
 
   function confirm() {
     if (!ready || !picked) return;
-    const added = addToCart(
+    const put = action === "buy" ? buyNow : addToCart;
+    const added = put(
       {
         variantId: picked.variantId,
         productId: product.productId,

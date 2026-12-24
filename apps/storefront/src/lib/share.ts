@@ -17,7 +17,7 @@ export interface ShareCapableNavigator {
 
 /** Strip the "… — AirPlus" suffix that `generateMetadata` appends, for a clean share title. */
 export function productShareTitle(documentTitle: string): string {
-  return documentTitle.replace(/\s*—\s*AirPlus\s*$/u, "").trim() || "AirPlus";
+  return documentTitle.replace(/\s*[—|]\s*AirPlus\s*$/u, "").trim() || "AirPlus";
 }
 
 /**

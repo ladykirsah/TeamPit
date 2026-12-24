@@ -1,6 +1,7 @@
 import { CLAIM_STATES, isTerminalClaimState } from "@l-shopee/core";
+import { ACCOUNT_NUMBER_ERROR, isAccountNumber } from "@/lib/bankAccount";
 import { getEnv } from "@/lib/db";
-import { normalizePhone } from "@/lib/format";
+import { isThaiPhone, normalizePhone } from "@/lib/format";
 import { text } from "@/lib/requestBody";
 import { imageProblem, videoProblem } from "@/lib/uploads";
 
@@ -50,6 +51,8 @@ export async function POST(req: Request): Promise<Response> {
     const accountName = str("accountName");
     if (resolution === "refund" && (!bankName || !accountNo || !accountName))
       return Response.json({ error: "กรุณากรอกข้อมูลบัญชีรับเงินคืนให้ครบ" }, { status: 400 });
+    if (resolution === "refund" && !isAccountNumber(accountNo))
+      return Response.json({ error: ACCOUNT_NUMBER_ERROR }, { status: 400 });
 
     // Exchange to a NEW address (else "same" ships to the order's own address, replacement is null).
     const addressChoice = str("addressChoice");
@@ -65,6 +68,10 @@ export async function POST(req: Request): Promise<Response> {
     const wantsNewAddress = resolution === "exchange" && addressChoice === "new";
     if (wantsNewAddress && Object.values(newAddr).some((v) => !v))
       return Response.json({ error: "กรุณากรอกที่อยู่จัดส่งใหม่ให้ครบ" }, { status: 400 });
+    if (wantsNewAddress && !isThaiPhone(newAddr.phone))
+      return Response.json({ error: "กรุณากรอกเบอร์โทรผู้รับให้ถูกต้อง" }, { status: 400 });
+    if (wantsNewAddress && !/^\d{5}$/.test(newAddr.postalCode))
+      return Response.json({ error: "กรุณากรอกรหัสไปรษณีย์ 5 หลัก" }, { status: 400 });
 
     // Up to 5 photos + up to 1 video, checked before anything is kept.
     const attached = (f: unknown): f is File => f instanceof File && f.size > 0;

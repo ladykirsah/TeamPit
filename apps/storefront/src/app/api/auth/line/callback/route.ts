@@ -77,9 +77,13 @@ export async function GET(request: Request): Promise<Response> {
   const next = safeNext(saved.next);
 
   const existing = await db
-    .prepare(`SELECT id FROM storefront_customers WHERE line_user_id = ?`)
+    .prepare(`SELECT id, status FROM storefront_customers WHERE line_user_id = ?`)
     .bind(identity.lineUserId)
-    .first<{ id: string }>();
+    .first<{ id: string; status: string }>();
+
+  // A closed account gets no session: every page would send it back to sign in, with no word why.
+  if (existing && existing.status !== "active")
+    return redirectClearingOauth(request, "/login?e=account_closed");
 
   if (existing) {
     await db

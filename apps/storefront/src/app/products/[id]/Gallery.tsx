@@ -70,6 +70,7 @@ export function Gallery({ images, coverKey, name }: GalleryProps) {
                 <img
                   src={imgUrl(key)}
                   alt={name}
+                  loading={i === 0 ? "eager" : "lazy"}
                   className={i === 0 ? "ap-pimg" : undefined}
                   onError={() => setFailed((prev) => ({ ...prev, [key]: true }))}
                 />

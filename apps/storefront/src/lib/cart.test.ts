@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { addToCart, removeLine } from "./cart";
+import { addToCart, buyNow, removeLine } from "./cart";
 
 /** An order holds 20 kinds of items, 99 pieces each; a bigger cart could never be ordered (24 Dec 2026). */
 const saved = new Map<string, string>();
@@ -44,5 +44,15 @@ describe("add to cart", () => {
     expect(cart()).toHaveLength(20);
     removeLine("v0");
     expect(addToCart(line("extra"))).toBe(true);
+  });
+});
+
+describe("buy now", () => {
+  it("pressed again after going back > still one piece; a bigger number asked for > that many", () => {
+    expect(buyNow(line("a"))).toBe(true);
+    expect(buyNow(line("a"))).toBe(true);
+    expect(cart()[0]!.qty).toBe(1);
+    buyNow(line("a"), 3);
+    expect(cart()[0]!.qty).toBe(3);
   });
 });

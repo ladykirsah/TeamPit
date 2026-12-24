@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { addToCart } from "@/lib/cart";
+import { addToCart, buyNow as putInCart } from "@/lib/cart";
 import { track } from "@/lib/track";
 import { baht } from "@/lib/format";
 import { LINE_OA_URL } from "@/lib/links";
@@ -57,9 +57,9 @@ export function AddToCartBar({
   );
 
   // Both the cart button and "ซื้อเลย" go through here, so an add is counted once either way.
-  const add = () => {
+  const add = (put: typeof addToCart = addToCart) => {
     const line = { variantId, productId, name, productRef, brandName, priceSatang, imageKey };
-    const ok = addToCart(line, 1);
+    const ok = put(line, 1);
     if (ok) track("add_to_cart", productId);
     return ok;
   };
@@ -81,7 +81,7 @@ export function AddToCartBar({
       sizes.open("buy");
       return;
     }
-    if (!add()) return;
+    if (!add(putInCart)) return;
     router.push("/checkout");
   };
 

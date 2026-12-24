@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { createSession, guardMutation, sessionCookieOptions } from "@/lib/auth";
 import { SESSION_COOKIE } from "@/lib/authCore";
 import { getEnv } from "@/lib/db";
-import { normalizePhone } from "@/lib/format";
+import { isThaiPhone, normalizePhone } from "@/lib/format";
 import {
   LINE_PENDING_COOKIE,
   dropLinePending,
@@ -19,7 +19,11 @@ import { generateCustomerCode, shopKey } from "@l-shopee/core";
  * The verified LINE identity comes from the KV pending record set by /callback, never the body.
  */
 
-const EXPIRED = "เซสชันหมดอายุ กรุณาเข้าสู่ระบบด้วย LINE อีกครั้ง";
+/** `expired` sends the form back to the LINE button; there is nothing left to finish here. */
+const EXPIRED = {
+  expired: true,
+  error: "เซสชันหมดอายุ กรุณาเข้าสู่ระบบด้วย LINE อีกครั้ง",
+} as const;
 
 interface DeliveryAddress {
   recipientName: string;
@@ -48,8 +52,7 @@ function parseAddress(input: unknown): DeliveryAddress | null {
   };
   const ok =
     addr.recipientName &&
-    phone.length >= 9 &&
-    phone.length <= 10 &&
+    isThaiPhone(phone) &&
     addr.addressLine1 &&
     addr.subdistrict &&
     addr.district &&
@@ -83,12 +86,12 @@ export async function POST(request: Request): Promise<Response> {
 
     const cookieStore = await cookies();
     const token = cookieStore.get(LINE_PENDING_COOKIE)?.value;
-    if (!token) return Response.json({ error: EXPIRED }, { status: 400 });
+    if (!token) return Response.json(EXPIRED, { status: 400 });
 
     const env = await getEnv();
     // Read, not used up: a refused number below keeps the sign-up open for another try (plan 8.7).
     const pending = await peekLinePending(env, token);
-    if (!pending) return Response.json({ error: EXPIRED }, { status: 400 });
+    if (!pending) return Response.json(EXPIRED, { status: 400 });
 
     // Username: the (editable) value the user confirmed, falling back to the LINE display name.
     const displayName =
@@ -123,46 +126,46 @@ export async function POST(request: Request): Promise<Response> {
       }
 
       customerId = crypto.randomUUID();
-      await db
-        .prepare(
-          `INSERT INTO storefront_customers
+      // Both or neither: an account without its address could never finish this form again.
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO storefront_customers
              (id, phone, name, customer_code, line_user_id, pdpa_consent_at, last_login_at,
               created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(
-          customerId,
-          phone,
-          displayName,
-          generateCustomerCode(),
-          pending.lineUserId,
-          now,
-          now,
-          now,
-          now,
-        )
-        .run();
-
-      // The delivery address becomes their default (recipient = the account name + this phone).
-      await db
-        .prepare(
-          `INSERT INTO addresses (id, storefront_customer_id, recipient_name, phone, address_line1,
+          )
+          .bind(
+            customerId,
+            phone,
+            displayName,
+            generateCustomerCode(),
+            pending.lineUserId,
+            now,
+            now,
+            now,
+            now,
+          ),
+        // The delivery address becomes their default (recipient = the account name + this phone).
+        db
+          .prepare(
+            `INSERT INTO addresses (id, storefront_customer_id, recipient_name, phone, address_line1,
              subdistrict, district, province, postal_code, is_default, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-        )
-        .bind(
-          crypto.randomUUID(),
-          customerId,
-          address.recipientName,
-          phone,
-          address.addressLine1,
-          address.subdistrict,
-          address.district,
-          address.province,
-          address.postalCode,
-          now,
-        )
-        .run();
+          )
+          .bind(
+            crypto.randomUUID(),
+            customerId,
+            address.recipientName,
+            phone,
+            address.addressLine1,
+            address.subdistrict,
+            address.district,
+            address.province,
+            address.postalCode,
+            now,
+          ),
+      ]);
     }
 
     const session = await createSession(db, customerId);

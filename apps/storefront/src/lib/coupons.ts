@@ -1,10 +1,12 @@
 /**
- * Coupon catalog + the shopper's "collected" wallet.
+ * What a coupon card says, and the shopper's "collected" wallet.
  *
- * Two pages consume this: /coupons lists the FULL catalog (collect a code), /account/coupons shows
- * the codes you've COLLECTED (ready to use). Persistence is client-side localStorage for now — a
- * device-local mock; swap for a member-scoped `coupons` + collected-coupons backend when it ships.
+ * Two pages use this: /coupons lists the coupons the shop put on the website (แสดงบนเว็บ in TeamPit),
+ * /account/coupons shows the ones collected plus those the account earned. The wallet is codes kept on
+ * the shopper's own phone (localStorage); a code the shop no longer offers is simply not shown.
  */
+import { baht, shortThaiDate } from "./format";
+import type { MyCoupon, WebCoupon } from "./couponCart";
 
 export type CouponKind = "money" | "ship";
 
@@ -14,59 +16,33 @@ export interface Coupon {
   title: string;
   cond: string;
   code: string;
+  /** "ใช้ได้ถึง 31 ธ.ค. 2026" */
   expiry: string;
 }
 
-export const ALL_COUPONS: Coupon[] = [
-  {
-    kind: "money",
-    value: "฿100",
-    title: "ส่วนลด ฿100",
-    cond: "เมื่อซื้อครบ ฿1,000",
-    code: "AIRPLUS100",
-    expiry: "31 ก.ค. 2026",
-  },
-  {
-    kind: "money",
-    value: "10%",
-    title: "ลด 10% ทั้งร้าน",
-    cond: "ลดสูงสุด ฿500",
-    code: "SAVE10",
-    expiry: "31 ก.ค. 2026",
-  },
-  {
-    kind: "ship",
-    value: "ส่งฟรี",
-    title: "ส่งฟรีทั่วไทย",
-    cond: "ไม่มีขั้นต่ำ",
-    code: "FREESHIP",
-    expiry: "15 ส.ค. 2026",
-  },
-  {
-    kind: "ship",
-    value: "-฿30",
-    title: "ลดค่าจัดส่ง ฿30",
-    cond: "ทุกคำสั่งซื้อ",
-    code: "SHIP30",
-    expiry: "15 ส.ค. 2026",
-  },
-  {
-    kind: "money",
-    value: "฿150",
-    title: "สมาชิกใหม่ ลด ฿150",
-    cond: "สำหรับคำสั่งซื้อแรก",
-    code: "WELCOME150",
-    expiry: "31 ธ.ค. 2026",
-  },
-  {
-    kind: "money",
-    value: "฿500",
-    title: "ลด ฿500",
-    cond: "เมื่อซื้อครบ ฿5,000",
-    code: "BIG500",
-    expiry: "31 ก.ค. 2026",
-  },
-];
+/** A coupon set in TeamPit, in the words of the website's card. */
+export function couponCard(c: WebCoupon | MyCoupon): Coupon {
+  const ship = c.appliesTo === "shipping";
+  const percent = c.type === "percent" ? c.value / 100 : null; // basis points
+  const amount = percent === null ? baht(c.value) : `${percent}%`;
+  const everything = c.forLine.th === "สำหรับทุกออเดอร์";
+  const endsAt = "expiresAt" in c ? c.expiresAt : c.endsAt;
+  return {
+    kind: ship ? "ship" : "money",
+    value: !ship ? amount : percent !== null && percent >= 100 ? "ส่งฟรี" : `-${amount}`,
+    title: c.name,
+    cond: [
+      c.minSubtotalSatang > 0 ? `เมื่อซื้อครบ ${baht(c.minSubtotalSatang)}` : "ไม่มีขั้นต่ำ",
+      percent !== null && c.maxDiscountSatang ? `ลดสูงสุด ${baht(c.maxDiscountSatang)}` : null,
+      everything ? null : c.forLine.th,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    code: c.code,
+    // the last day it works: a coupon that ends at midnight ends with the day before
+    expiry: endsAt == null ? "ไม่มีวันหมดอายุ" : `ใช้ได้ถึง ${shortThaiDate(endsAt - 1)}`,
+  };
+}
 
 const STORE_KEY = "airplus.collectedCoupons";
 

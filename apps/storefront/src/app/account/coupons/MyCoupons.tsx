@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CouponCard } from "@/components/CouponCard";
 import { UseCodeButton } from "@/components/UseCodeButton";
-import { ALL_COUPONS, readCollectedCodes, writeCollectedCodes } from "@/lib/coupons";
+import { readCollectedCodes, writeCollectedCodes, type Coupon } from "@/lib/coupons";
 
-/** The shopper's collected coupons (from the localStorage wallet), each with "ใช้โค้ด" (copy) and a
- *  quiet remove. Empty until they collect some on /coupons — hence the nudge back there. */
-export function MyCoupons() {
+/** The coupons the account earned, then the ones collected on /coupons (the localStorage wallet), each
+ *  with "ใช้โค้ด" (copy); a collected one can be removed. Empty → the nudge to /coupons. */
+export function MyCoupons({ held, web }: { held: Coupon[]; web: Coupon[] }) {
   const [codes, setCodes] = useState<string[] | null>(null); // null = not yet read (avoids SSR flash)
   useEffect(() => setCodes(readCollectedCodes()), []);
 
@@ -22,9 +22,9 @@ export function MyCoupons() {
 
   if (codes === null) return null;
 
-  const mine = ALL_COUPONS.filter((c) => codes.includes(c.code));
+  const collected = web.filter((c) => codes.includes(c.code));
 
-  if (mine.length === 0) {
+  if (held.length + collected.length === 0) {
     return (
       <div className="card" style={{ padding: 32, textAlign: "center" }}>
         <p style={{ margin: "0 0 6px", fontSize: 16, fontWeight: 600 }}>ยังไม่มีคูปองที่เก็บไว้</p>
@@ -40,7 +40,10 @@ export function MyCoupons() {
 
   return (
     <div className="coupon-list">
-      {mine.map((c) => (
+      {held.map((c) => (
+        <CouponCard key={c.code} c={c} action={<UseCodeButton code={c.code} />} />
+      ))}
+      {collected.map((c) => (
         <CouponCard
           key={c.code}
           c={c}

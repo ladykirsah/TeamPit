@@ -68,6 +68,15 @@ export function addToCart(line: Omit<CartLine, "qty">, qty = 1): boolean {
   return true;
 }
 
+/**
+ * ซื้อเลย: the cart holds at least this many, never more on top. Pressing it, going back and pressing
+ * it again used to buy two.
+ */
+export function buyNow(line: Omit<CartLine, "qty">, qty = 1): boolean {
+  const inCart = readRaw().find((l) => l.variantId === line.variantId)?.qty ?? 0;
+  return inCart >= qty || addToCart(line, qty - inCart);
+}
+
 /** qty <= 0 removes the line. */
 export function setQty(variantId: string, qty: number): void {
   const lines = readRaw();

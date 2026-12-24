@@ -1,13 +1,16 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LogoutButton } from "@/app/AccountNav";
 import { getSession } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { formatDate } from "@/lib/format";
 import { LINE_OA_URL } from "@/lib/links";
 import { Icon, type IconName } from "@/components/Icon";
 import { RecentlyViewed } from "@/components/RecentlyViewed";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "บัญชีของฉัน — AirPlus" };
 
 /**
  * My-account hub ("Design 3" — friendly tiles): a personal greeting + member card, a 2×2 grid of
@@ -21,12 +24,6 @@ function formatThaiPhone(digits: string): string {
   if (/^\d{9}$/.test(digits))
     return `${digits.slice(0, 2)}-${digits.slice(2, 5)}-${digits.slice(5)}`;
   return digits;
-}
-
-function formatDate(ms: number): string {
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
 function Tile({

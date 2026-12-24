@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { addToCart, type CartLine } from "@/lib/cart";
+import { addToCart, buyNow as putInCart, type CartLine } from "@/lib/cart";
 import { track } from "@/lib/track";
 import { LINE_OA_URL } from "@/lib/links";
 import { Icon } from "@/components/Icon";
@@ -28,8 +28,8 @@ export function PhoneBuyBar({ line, onHand }: { line: Omit<CartLine, "qty">; onH
     [],
   );
 
-  const add = () => {
-    const ok = addToCart(line, 1);
+  const add = (put: typeof addToCart = addToCart) => {
+    const ok = put(line, 1);
     if (ok) track("add_to_cart", line.productId);
     return ok;
   };
@@ -43,7 +43,7 @@ export function PhoneBuyBar({ line, onHand }: { line: Omit<CartLine, "qty">; onH
   };
   const buyNow = () => {
     if (sizes.sized) return sizes.open("buy");
-    if (!add()) return;
+    if (!add(putInCart)) return;
     router.push("/checkout");
   };
 

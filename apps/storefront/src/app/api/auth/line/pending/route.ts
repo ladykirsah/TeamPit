@@ -6,12 +6,12 @@ import { LINE_PENDING_COOKIE, peekLinePending } from "@/lib/lineAuth";
  * GET /api/auth/line/pending — the display name from the in-flight LINE signup, so the
  * /register/line form can pre-fill the username. Reads (does not consume) the pending
  * record keyed by the httpOnly cookie /callback set. Returns { name: null } when there's
- * no pending signup.
+ * no pending signup; `pending` says which.
  */
 export async function GET(): Promise<Response> {
   const token = (await cookies()).get(LINE_PENDING_COOKIE)?.value;
-  if (!token) return Response.json({ name: null });
+  if (!token) return Response.json({ name: null, pending: false });
   const env = await getEnv();
   const pending = await peekLinePending(env, token);
-  return Response.json({ name: pending?.name ?? null });
+  return Response.json({ name: pending?.name ?? null, pending: pending !== null });
 }

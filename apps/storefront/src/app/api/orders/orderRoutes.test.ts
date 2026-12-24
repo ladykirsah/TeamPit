@@ -292,3 +292,47 @@ it("track an order > the phone typed as +66", async () => {
   const url = `https://airplusauto.com/api/orders/lookup?ref=AP-1&phone=${encodeURIComponent("+66 81 111 1111")}`;
   expect((await lookup(new Request(url))).status).toBe(200);
 });
+
+describe("order tracking", () => {
+  const look = (query: string) =>
+    lookup(new Request(`https://airplusauto.com/api/orders/lookup?${query}`));
+
+  it("a signed-in customer needs only the order number, in any case", async () => {
+    order("AP-MINE", "packing", "paid");
+    const res = await look("ref=ap-mine");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ref: "AP-MINE", phone: PHONE });
+  });
+
+  it("someone else's order stays hidden without its phone number", async () => {
+    const me = shop.token;
+    shop.customer("c2", "0822222222"); // signs c2 in
+    shop.token = me;
+    order("AP-THEIRS", "packing", "paid", { storefront_customer_id: "c2" });
+    expect((await look("ref=AP-THEIRS")).status).toBe(404);
+  });
+
+  it("not signed in and no phone number: asked for it", async () => {
+    order("AP-MINE", "packing", "paid");
+    shop.token = "";
+    expect((await look("ref=AP-MINE")).status).toBe(400);
+  });
+});
+
+describe("the account for a refund", () => {
+  const send = (accountNo: string) =>
+    refundBank(
+      postJson({
+        ref: "AP-BACK",
+        phone: PHONE,
+        bankName: "กสิกรไทย",
+        accountNo,
+        accountName: "ลูกค้า",
+      }),
+    );
+  it("a number too short to be an account is refused, a real one with dashes is kept", async () => {
+    order("AP-BACK", "delivery_failed", "paid");
+    expect((await send("12345")).status).toBe(400);
+    expect((await send("123-4-56789-0")).status).toBe(200);
+  });
+});

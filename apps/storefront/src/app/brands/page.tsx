@@ -58,7 +58,7 @@ export default async function BrandsPage() {
                 </div>
                 <div className="catlist-info">
                   <div className="catlist-name">{th ?? b.brand}</div>
-                  {th && <div className="catlist-name-en">{b.brand}</div>}
+                  {n.en && <div className="catlist-name-en">{n.en}</div>}
                   <div className="catlist-count">{b.productCount} รายการ</div>
                 </div>
                 <span className="catlist-chev" aria-hidden="true">

@@ -1,3 +1,4 @@
+import { getSession } from "@/lib/auth";
 import { readBankAccount } from "@/lib/bankAccount";
 import { getEnv } from "@/lib/db";
 import { normalizePhone } from "@/lib/format";
@@ -38,8 +39,12 @@ const NOT_FOUND = {
 export async function GET(request: Request): Promise<Response> {
   try {
     const url = new URL(request.url);
-    const ref = (url.searchParams.get("ref") ?? "").trim();
-    const phone = normalizePhone(url.searchParams.get("phone") ?? "");
+    const ref = (url.searchParams.get("ref") ?? "").trim().toUpperCase();
+    // No number given: a signed-in customer's own (our links carry only the order number, so a phone
+    // number is never in an address that analytics and ad tags read).
+    const phone = normalizePhone(
+      url.searchParams.get("phone") || ((await getSession())?.phone ?? ""),
+    );
     if (!ref || !phone) {
       return Response.json({ error: "กรุณาระบุเลขที่คำสั่งซื้อและเบอร์โทรศัพท์" }, { status: 400 });
     }
@@ -125,6 +130,7 @@ export async function GET(request: Request): Promise<Response> {
 
     return Response.json({
       ref: order.externalOrderId,
+      phone,
       orderStatus: order.orderStatus,
       paymentStatus: order.paymentStatus,
       totalSatang: order.grandTotalSatang,
@@ -167,7 +173,8 @@ export async function GET(request: Request): Promise<Response> {
       bankAccount: readBankAccount(payment?.bankAccount ?? null),
       lines,
     });
-  } catch {
+  } catch (err) {
+    console.error("GET /api/orders/lookup failed", err);
     return Response.json(
       { error: "เกิดข้อผิดพลาดภายในระบบ กรุณาลองใหม่อีกครั้ง" },
       { status: 500 },

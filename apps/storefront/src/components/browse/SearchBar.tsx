@@ -4,16 +4,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cartCount, useCart } from "@/lib/cart";
+import { useGoBack } from "@/lib/goBack";
 import { pushRecentSearch } from "@/lib/recentSearches";
 import { Icon } from "@/components/Icon";
-import { STORE_HOME } from "@/lib/storeHome";
 
 const SEARCH_PLACEHOLDER = "ค้นหาด้วยรุ่นรถ หรือชื่ออะไหล่";
-
-function useBack(): () => void {
-  const router = useRouter();
-  return () => (window.history.length > 1 ? router.back() : router.push(STORE_HOME));
-}
 
 function CartButton() {
   const count = cartCount(useCart());
@@ -36,7 +31,7 @@ function CartButton() {
  */
 export function SearchInputBar({ initialQ }: { initialQ: string }) {
   const router = useRouter();
-  const back = useBack();
+  const back = useGoBack();
   const [q, setQ] = useState(initialQ);
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -74,7 +69,7 @@ export function SearchInputBar({ initialQ }: { initialQ: string }) {
  * clears it. With no term (all products) the box shows the hint.
  */
 export function SearchResultBar({ q }: { q: string }) {
-  const back = useBack();
+  const back = useGoBack();
   const editHref = q ? `/search?q=${encodeURIComponent(q)}` : "/search";
   return (
     <header className="b2-search">

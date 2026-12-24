@@ -192,6 +192,13 @@ describe("shop reads (plan 13.1)", () => {
     addProduct(raw, "p-one", "active");
     addVariant(raw, "v-one", "p-one", [2]);
 
+    raw
+      .prepare(
+        `INSERT INTO pricing_profiles (id, product_variant_id, online_price_satang, active_from)
+         VALUES ('pr-pics', 'v-pics', 5000, ?), ('pr-one', 'v-one', 5000, ?)`,
+      )
+      .run(NOW, NOW);
+
     const items = await listCatalog(asD1(raw, []), { limit: 50 });
     expect(items.find((i) => i.productId === "p-pics")?.imageKey2).toBe("second.jpg");
     expect(items.find((i) => i.productId === "p-one")?.imageKey2).toBeNull();

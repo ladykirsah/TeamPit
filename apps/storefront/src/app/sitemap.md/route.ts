@@ -29,7 +29,7 @@ Individual products live at \`${origin}/products/<product-id>\` and are enumerat
 
 - Treat prices, stock, flash-sale campaigns, and coupons as changeable; read live product pages for current values.
 - Payment: PromptPay QR, bank transfer, cash on delivery (COD). Delivery details at ${origin}/info.
-- Browsing and cart are open to everyone; checkout requires phone-OTP login.
+- Browsing and cart are open to everyone; checkout requires signing in with LINE.
 - Route exact part-fitment and account-specific questions to LINE Official Account support.
 - Use [/sitemap.xml](${origin}/sitemap.xml) for crawler indexing and this file for human-readable discovery.
 `;

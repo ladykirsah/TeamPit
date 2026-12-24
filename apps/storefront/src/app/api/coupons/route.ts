@@ -7,7 +7,7 @@ import { getDb, listWebCouponRows } from "@/lib/db";
  * the owner switched แสดงบนเว็บ on in TeamPit that can be used right now, with its name and what it
  * is for. Open to everyone; a signed-in customer's own uses count, so one they have used up is left
  * out. Customers still use a coupon by its code at checkout, where /api/checkout checks it all again.
- * The website's coupon pages stay the old made-up list until the AirPlus redesign (board 11).
+ * The /coupons page shows the same list.
  */
 export async function GET(): Promise<Response> {
   try {

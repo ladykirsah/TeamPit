@@ -15,14 +15,18 @@ const MEDAL = ["#e10000", "#a3a8ae", "#b4783f", "#8e8e93", "#8e8e93"];
  */
 export function PhoneBestSellers({ items }: { items: BestSeller[] }) {
   const now = Date.now();
+  const anySold = items.some((i) => i.monthlySales !== null);
+  const title = anySold ? "ขายดี" : "สินค้าแนะนำ";
   return (
-    <section className="hm-sec hm-best" aria-label="ขายดี">
+    <section className="hm-sec hm-best" aria-label={title}>
       <div>
-        <h2 className="hm-best-t">ขายดี</h2>
-        <p className="hm-muted-sm">จากยอดขาย 90 วันล่าสุด</p>
+        <h2 className="hm-best-t">{title}</h2>
+        {anySold && <p className="hm-muted-sm">จากยอดขาย 90 วันล่าสุด</p>}
       </div>
       {items.slice(0, 5).map((item, i) => {
         const rank = i + 1;
+        // a rank only for a product that has really sold; one that fills the list has none
+        const sold = item.monthlySales !== null;
         const medal = MEDAL[i] ?? MEDAL[MEDAL.length - 1];
         const eff = resolveEffectivePrice(item.priceSatang, item.campaign, now);
         return (
@@ -33,23 +37,25 @@ export function PhoneBestSellers({ items }: { items: BestSeller[] }) {
               ) : (
                 <span aria-hidden="true">✦</span>
               )}
-              <span className="hm-ribbon" style={{ background: medal }}>
-                <span className="hm-ribbon-top">TOP</span>
-                <span className="hm-ribbon-n">{rank}</span>
-              </span>
+              {sold && (
+                <span className="hm-ribbon" style={{ background: medal }}>
+                  <span className="hm-ribbon-top">TOP</span>
+                  <span className="hm-ribbon-n">{rank}</span>
+                </span>
+              )}
             </span>
             <span className="hm-best-info">
               <span className="hm-best-upper">
-                <span className="hm-rank" style={{ background: medal }}>
-                  ขายดีอันดับ {rank}
-                </span>
+                {sold && (
+                  <span className="hm-rank" style={{ background: medal }}>
+                    ขายดีอันดับ {rank}
+                  </span>
+                )}
                 <span className="hm-name2 hm-name2--15">{item.name}</span>
               </span>
               <span className="hm-best-lower">
                 <span className="hm-best-price">{baht(eff.priceSatang)}</span>
-                {item.monthlySales !== null && (
-                  <span className="hm-muted-sm">ขายเดือนละ {item.monthlySales} ชิ้น</span>
-                )}
+                {sold && <span className="hm-muted-sm">ขายเดือนละ {item.monthlySales} ชิ้น</span>}
               </span>
             </span>
           </Link>

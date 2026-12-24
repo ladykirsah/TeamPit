@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { isThaiPhone, normalizePhone } from "@/lib/format";
 import { PROVINCES } from "@/lib/provinces";
 import { loadPostcodes, resolvePostcode, type PostcodeEntry } from "@/lib/thaiGeo";
 import { safeNext } from "@/lib/safeNext";
@@ -23,6 +24,8 @@ function LineRegisterContent() {
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** the shop on LINE, when the number is already on another account */
+  const [shopLine, setShopLine] = useState<string | null>(null);
 
   // Delivery address (required) — collected in the popup, then summarized on the form.
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -36,6 +39,11 @@ function LineRegisterContent() {
   const [province, setProvince] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [tambons, setTambons] = useState<PostcodeEntry[]>([]);
+  const latestZip = useRef("");
+
+  const backToLogin = useCallback(() => {
+    window.location.replace(`/login?e=line_expired&next=${encodeURIComponent(next)}`);
+  }, [next]);
 
   // Pre-fill the username with the LINE display name (editable).
   useEffect(() => {
@@ -43,7 +51,12 @@ function LineRegisterContent() {
     void (async () => {
       try {
         const res = await fetch("/api/auth/line/pending");
-        const data = (await res.json()) as { name?: string | null };
+        const data = (await res.json()) as { name?: string | null; pending?: boolean };
+        // Nothing to finish (opened directly, or left too long): say so before they fill it all in.
+        if (!cancelled && res.ok && data.pending === false) {
+          backToLogin();
+          return;
+        }
         if (!cancelled && typeof data.name === "string" && data.name.trim()) setName(data.name);
       } catch {
         /* leave blank — the user types it */
@@ -52,11 +65,13 @@ function LineRegisterContent() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [backToLogin]);
 
   // Typing a 5-digit zip fills จังหวัด + อำเภอ (still editable) and loads that area's ตำบล options.
   async function applyPostcode(zip: string) {
-    const map = await loadPostcodes();
+    latestZip.current = zip;
+    const map = await loadPostcodes().catch(() => null); // no list → they type the area themselves
+    if (!map || latestZip.current !== zip) return; // another code was typed meanwhile
     const res = resolvePostcode(map, zip);
     setTambons(res ? res.tambons : []);
     if (res) {
@@ -67,11 +82,10 @@ function LineRegisterContent() {
   }
 
   const nameOk = name.trim().length > 0;
-  const phoneDigits = phone.replace(/\D/g, "");
+  const phoneOk = isThaiPhone(normalizePhone(phone));
   const addressComplete =
     recipientName.trim() !== "" &&
-    phoneDigits.length >= 9 &&
-    phoneDigits.length <= 10 &&
+    phoneOk &&
     addressLine1.trim() !== "" &&
     subdistrict.trim() !== "" &&
     district.trim() !== "" &&
@@ -89,7 +103,11 @@ function LineRegisterContent() {
 
   function saveAddress() {
     if (!addressComplete) {
-      setSheetError("กรุณากรอกข้อมูลจัดส่งให้ครบทุกช่อง");
+      setSheetError(
+        phone.trim() !== "" && !phoneOk
+          ? "กรุณากรอกเบอร์โทรผู้รับให้ถูกต้อง"
+          : "กรุณากรอกข้อมูลจัดส่งให้ครบทุกช่อง",
+      );
       return;
     }
     setSheetError(null);
@@ -103,6 +121,7 @@ function LineRegisterContent() {
     if (busy || !nameOk || !saved || !consent) return;
     setBusy(true);
     setError(null);
+    setShopLine(null);
     try {
       const res = await fetch("/api/auth/line/register", {
         method: "POST",
@@ -121,12 +140,22 @@ function LineRegisterContent() {
           },
         }),
       });
-      const data = (await res.json()) as { customer?: unknown; error?: string };
+      const data = (await res.json()) as {
+        customer?: unknown;
+        error?: string;
+        expired?: boolean;
+        lineUrl?: string | null;
+      };
       if (res.ok) {
         window.location.assign(next);
         return;
       }
+      if (data.expired) {
+        backToLogin();
+        return;
+      }
       setError(data.error ?? "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง");
+      setShopLine(data.lineUrl ?? null);
       setBusy(false);
     } catch {
       setError("เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
@@ -250,6 +279,14 @@ function LineRegisterContent() {
           {error && (
             <div style={{ color: "var(--danger)", fontSize: 14, fontWeight: 600 }} role="alert">
               {error}
+              {shopLine && (
+                <>
+                  {" "}
+                  <a href={shopLine} target="_blank" rel="noopener noreferrer">
+                    ทักร้านทาง LINE
+                  </a>
+                </>
+              )}
             </div>
           )}
 
@@ -366,7 +403,10 @@ function LineRegisterContent() {
                       setPostalCode(zip);
                       if (sheetError) setSheetError(null);
                       if (/^\d{5}$/.test(zip)) void applyPostcode(zip);
-                      else setTambons([]);
+                      else {
+                        latestZip.current = zip;
+                        setTambons([]);
+                      }
                     }}
                   />
                 </div>

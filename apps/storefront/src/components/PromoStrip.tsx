@@ -25,14 +25,20 @@ export function PromoStrip({ banner, phone = false }: { banner: BannerRow; phone
   );
   if (banner.linkUrl && banner.linkUrl.startsWith("/")) {
     return (
-      <Link href={banner.linkUrl} style={{ display: "block" }}>
+      <Link href={banner.linkUrl} style={{ display: "block" }} aria-label="โปรโมชัน">
         {image}
       </Link>
     );
   }
   if (banner.linkUrl && banner.linkUrl.startsWith("https://")) {
     return (
-      <a href={banner.linkUrl} target="_blank" rel="noopener" style={{ display: "block" }}>
+      <a
+        href={banner.linkUrl}
+        target="_blank"
+        rel="noopener"
+        style={{ display: "block" }}
+        aria-label="โปรโมชัน"
+      >
         {image}
       </a>
     );

@@ -1,7 +1,8 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { cartCount, useCart } from "@/lib/cart";
+import { useGoBack } from "@/lib/goBack";
 import { Icon } from "@/components/Icon";
 
 /**
@@ -12,7 +13,7 @@ import { Icon } from "@/components/Icon";
  */
 export function CartHeader() {
   const pathname = usePathname();
-  const router = useRouter();
+  const back = useGoBack();
   const count = cartCount(useCart());
   if (pathname !== "/cart") return null;
 
@@ -33,7 +34,7 @@ export function CartHeader() {
       >
         <button
           type="button"
-          onClick={() => router.back()}
+          onClick={back}
           aria-label="ย้อนกลับ"
           className="hdr-tap"
           style={{

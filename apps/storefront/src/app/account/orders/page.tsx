@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
@@ -14,6 +15,7 @@ import { sizeLabel } from "@/lib/sizePicker";
 import { OrderLineThumb, ReorderButton, type ReorderLine } from "./ReorderButton";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "ประวัติคำสั่งซื้อ — AirPlus" };
 
 /**
  * My orders — the logged-in customer's AirPlus order history, newest first. Reorder uses
@@ -185,7 +187,7 @@ export default async function AccountOrdersPage() {
                 </div>
                 <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                   <Link
-                    href={`/orders?ref=${encodeURIComponent(o.ref)}&phone=${encodeURIComponent(customer.phone)}`}
+                    href={`/orders?ref=${encodeURIComponent(o.ref)}`}
                     className="btn"
                     style={{ flex: 1, textAlign: "center" }}
                   >

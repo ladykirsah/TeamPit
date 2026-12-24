@@ -32,20 +32,30 @@ export function carOnFrom(raw: string | undefined): boolean {
   return raw !== "off";
 }
 
-/** The my-car filter: only the parts that fit (ids from /api/fits), in the list's own order. */
-export function filterByCar<T extends { variantId: string }>(
+/**
+ * The my-car filter: the parts that fit (ids from /api/fits), in the list's own order, then the ones
+ * made for no car in particular (oil, gas): they are not another car's part, so they stay in the list.
+ */
+export function filterByCar<T extends { variantId: string; fitmentShort: string | null }>(
   items: T[],
   fitIds: ReadonlySet<string>,
-  carOn: boolean,
-): T[] {
-  return carOn ? items.filter((i) => fitIds.has(i.variantId)) : items;
+): { fitting: T[]; anyCar: T[] } {
+  const fitting = items.filter((i) => fitIds.has(i.variantId));
+  const anyCar = items.filter((i) => !fitIds.has(i.variantId) && !i.fitmentShort);
+  return { fitting, anyCar };
 }
 
 /** The grey count line above the results. */
-export function resultLine(a: { shown: number; total: number; carFiltered: boolean }): string {
-  return a.carFiltered
-    ? `ใส่ได้กับรถของคุณ ${a.shown} จาก ${a.total} รายการ`
-    : `พบ ${a.total} รายการ`;
+export function resultLine(a: {
+  shown: number;
+  total: number;
+  carFiltered: boolean;
+  /** parts in the list that name no car */
+  anyCar?: number;
+}): string {
+  if (!a.carFiltered) return `พบ ${a.total} รายการ`;
+  const line = `ใส่ได้กับรถของคุณ ${a.shown} จาก ${a.total} รายการ`;
+  return a.anyCar ? `${line} · ไม่ระบุรุ่นรถ ${a.anyCar}` : line;
 }
 
 /** /products url from the current params with some changed; an undefined or empty value drops it. */
@@ -85,4 +95,17 @@ export function filterApply(
   };
   if (mode !== "cat" || next.type === params.type) return over;
   return { ...over, carBrand: undefined, carModel: undefined, year: undefined };
+}
+
+/** The list's own name: the computer page's headline and the tab title. */
+export function browseHeadline(a: {
+  q?: string;
+  carBrand?: string;
+  ctx?: string;
+  typeName?: string;
+}): string {
+  if (a.ctx === "sale") return "สินค้าลดราคาทั้งหมด";
+  if (a.ctx === "brand" && a.carBrand) return `${a.carBrand} ทั้งหมด`;
+  if (a.q) return `${a.typeName ?? "สินค้าทั้งหมด"} สำหรับ ${a.q}`;
+  return a.typeName ? `${a.typeName}ทั้งหมด` : "สินค้าทั้งหมด";
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
 import { resolveEffectivePrice, warrantyThai } from "@l-shopee/core";
 import { carBrandTiles, carModelOptions, getDb, getProduct, listCatalog } from "@/lib/db";
@@ -25,6 +26,7 @@ import { RecordView } from "@/components/RecentlyViewed";
 import { TrackProductView } from "@/components/TrackView";
 import { Icon } from "@/components/Icon";
 import { ChoicesRow, ProductSizesProvider } from "@/components/ProductSizes";
+import { fitmentName, fitmentYears, weightText } from "@/lib/productPage";
 import { hasSizes, priceRange, rangeText } from "@/lib/sizePicker";
 import { MyCarProvider } from "@/components/home/MyCarProvider";
 import { ProductPhone } from "@/components/product/ProductPhone";
@@ -36,14 +38,16 @@ import { Gallery } from "./Gallery";
 // time (the build environment has no real database).
 export const dynamic = "force-dynamic";
 
+/** The title and the page need the same product: read it once per request. */
+const loadProduct = cache(async (id: string) => getProduct(await getDb(), id));
+
 interface PageProps {
   params: Promise<{ id: string }>;
 }
 
 export async function generateMetadata(props: PageProps): Promise<Metadata> {
   const { id } = await props.params;
-  const db = await getDb();
-  const detail = await getProduct(db, extractProductId(id));
+  const detail = await loadProduct(extractProductId(id));
   if (!detail) return { title: "ไม่พบสินค้า — AirPlus" };
 
   const title = productSeoTitle(detail);
@@ -59,21 +63,10 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
   };
 }
 
-/** Fitment split into two columns: "Toyota · Hilux Vigo" (brand · model) and the bare year range. */
-function fitmentName(f: { carBrand: string | null; carModel: string | null }): string {
-  return [f.carBrand, f.carModel].filter(Boolean).join(" · ");
-}
-function fitmentYear(f: { yearFrom: number | null; yearTo: number | null }): string {
-  if (f.yearFrom != null && f.yearTo != null) return `${f.yearFrom}–${f.yearTo}`;
-  if (f.yearFrom != null) return `${f.yearFrom} ขึ้นไป`;
-  if (f.yearTo != null) return `ถึงปี ${f.yearTo}`;
-  return "";
-}
-
 export default async function ProductPage(props: PageProps) {
   const { id: param } = await props.params;
   const db = await getDb();
-  const detail = await getProduct(db, extractProductId(param));
+  const detail = await loadProduct(extractProductId(param));
   if (!detail) notFound();
 
   // Canonical keyword URL. A bare-UUID (old) or stale-slug request 308-redirects here — one URL per
@@ -90,6 +83,7 @@ export default async function ProductPage(props: PageProps) {
   }
   if (decodedParam !== canonicalParam) permanentRedirect(encodeURI(canonicalHref));
 
+  const categoryName = detail.typeNameTh ?? detail.typeName;
   const inStock = detail.onHand > 0;
   // Same core resolver as checkout — the price shown here can never disagree with re-pricing.
   const eff = resolveEffectivePrice(detail.priceSatang, detail.campaign, Date.now());
@@ -158,7 +152,7 @@ export default async function ProductPage(props: PageProps) {
                   : []
             }
             onHand={detail.onHand}
-            categoryName={detail.typeNameTh ?? detail.typeName}
+            categoryName={categoryName}
             priceSatang={eff.priceSatang}
             compareAtSatang={eff.compareAtSatang}
             saleEndsAt={eff.onSale ? eff.endsAt : null}
@@ -215,9 +209,9 @@ export default async function ProductPage(props: PageProps) {
                     }}
                   >
                     {/* gray = product details (category via shared Pill, brand via BrandTag); green = status */}
-                    {detail.typeName && (
+                    {categoryName && (
                       <Pill color="var(--gray-mid)" background="rgba(115, 115, 115, 0.12)">
-                        {detail.typeName}
+                        {categoryName}
                       </Pill>
                     )}
                     {detail.brandName && <BrandTag name={detail.brandName} />}
@@ -304,7 +298,7 @@ export default async function ProductPage(props: PageProps) {
                   <div style={{ display: "flex", flexDirection: "column" }}>
                     {(
                       [
-                        { ic: "🗂️", label: "หมวดหมู่", value: detail.typeName },
+                        { ic: "🗂️", label: "หมวดหมู่", value: categoryName },
                         { ic: "🏷️", label: "แบรนด์", value: detail.brandName },
                         { ic: "#️⃣", label: "รหัสสินค้า", value: detail.productRef },
                         {
@@ -312,15 +306,12 @@ export default async function ProductPage(props: PageProps) {
                           label: "ระยะเวลารับประกัน",
                           // Per product category (product_types.warranty_days). Null category default =
                           // no row, so a category without a warranty set never shows "0 วัน".
-                          value: detail.warrantyDays ? `${detail.warrantyDays} วัน` : null,
+                          value: detail.warrantyDays ? warrantyThai(detail.warrantyDays) : null,
                         },
                         {
                           ic: "⚖️",
                           label: "น้ำหนัก",
-                          value:
-                            detail.weightGrams > 0
-                              ? `${(detail.weightGrams / 1000).toFixed(1)} กก.`
-                              : null,
+                          value: detail.weightGrams > 0 ? weightText(detail.weightGrams) : null,
                         },
                       ] as { ic: string; label: string; value: string | null }[]
                     )
@@ -394,12 +385,12 @@ export default async function ProductPage(props: PageProps) {
                               fontWeight: 500,
                             }}
                           >
-                            {fitmentName(f)}
+                            {fitmentName(f, " · ")}
                           </span>
                           <span
                             style={{ fontSize: 13, color: "var(--gray-mid)", whiteSpace: "nowrap" }}
                           >
-                            {fitmentYear(f)}
+                            {fitmentYears(f)}
                           </span>
                         </div>
                       ))}

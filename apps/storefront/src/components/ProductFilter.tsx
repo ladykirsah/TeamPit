@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { yearChoices } from "@/lib/myCar";
 import { Icon } from "@/components/Icon";
 
 /**
@@ -27,8 +28,6 @@ interface FilterProps {
   };
 }
 
-const YEARS = Array.from({ length: 27 }, (_, i) => 2026 - i); // 2026 → 2000
-
 export function ProductFilter({ fitments, types, brands, current }: FilterProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -46,6 +45,8 @@ export function ProductFilter({ fitments, types, brands, current }: FilterProps)
     current.brand,
   ].filter(Boolean).length;
 
+  // this year back to 2000
+  const years = yearChoices(2000, null, new Date().getFullYear());
   const models = fitments.find((f) => f.brand === carBrand)?.models ?? [];
 
   function openSheet() {
@@ -69,7 +70,14 @@ export function ProductFilter({ fitments, types, brands, current }: FilterProps)
   function apply() {
     const p = new URLSearchParams();
     if (current.q) p.set("q", current.q); // keep an active search
-    if (current.ctx) p.set("ctx", current.ctx); // keep the browse context (Categories / By Brand)
+    // Keep the browse context (Categories / By Brand) only while the thing it is about is unchanged.
+    const sameContext =
+      current.ctx === "cat"
+        ? typeId === (current.type ?? "")
+        : current.ctx === "brand"
+          ? carBrand === (current.carBrand ?? "")
+          : true;
+    if (current.ctx && sameContext) p.set("ctx", current.ctx);
     if (carBrand) p.set("carBrand", carBrand);
     if (carBrand && carModel) p.set("carModel", carModel);
     if (year) p.set("year", year);
@@ -153,7 +161,7 @@ export function ProductFilter({ fitments, types, brands, current }: FilterProps)
                   onChange={(e) => setYear(e.target.value)}
                 >
                   <option value="">ปี — ทั้งหมด</option>
-                  {YEARS.map((y) => (
+                  {years.map((y) => (
                     <option key={y} value={y}>
                       {y}
                     </option>

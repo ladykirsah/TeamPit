@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb, listCatalog } from "@/lib/db";
+import { MAX_LIST, getDb, listCatalog } from "@/lib/db";
 import { parseFitsParams } from "@/lib/myCar";
 
 /**
@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   }
   try {
     const db = await getDb();
-    const items = await listCatalog(db, { ...params, limit: 100 });
+    const items = await listCatalog(db, { ...params, limit: MAX_LIST });
     return NextResponse.json(
       { count: items.length, ids: items.map((i) => i.variantId), items },
       { headers: { "cache-control": "public, max-age=60" } },

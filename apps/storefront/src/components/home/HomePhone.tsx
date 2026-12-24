@@ -248,6 +248,7 @@ export function HomePhone(d: HomePhoneData) {
     <MyCarProvider>
       <div className="home-phone">
         <PhoneHeader />
+        <h1 className="sr-only">AirPlus อะไหล่แอร์รถยนต์ ของแท้ ส่งไว</h1>
         <MyCarCard brands={d.brands} models={d.models} lift />
         <Shortcuts />
         {d.heroBanners.length > 0 && (

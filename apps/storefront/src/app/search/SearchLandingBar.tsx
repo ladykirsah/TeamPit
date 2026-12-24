@@ -1,28 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useGoBack } from "@/lib/goBack";
 import { pushRecentSearch } from "@/lib/recentSearches";
 import { Icon } from "@/components/Icon";
-import { STORE_HOME } from "@/lib/storeHome";
 
 /**
  * The /search page's own sticky orange header (its search bar replaces the generic InnerHeader on
  * this route — the three headers still partition the app). No inline magnifier; a circular coral
  * submit button. Submitting records the term to recent searches, then hands off to /products?q=…,
- * which owns the actual results + LIKE search. Plain <form> GET is the JS-off fallback.
+ * which owns the actual results. Plain <form> GET is the JS-off fallback.
  */
 export function SearchLandingBar() {
   const pathname = usePathname();
   const router = useRouter();
+  const goBack = useGoBack();
   const [q, setQ] = useState("");
+  // /search?q=… (editing a search) opens with those words; the bar lives in the root layout, so it is
+  // read each time the page is opened
+  useEffect(() => {
+    if (pathname === "/search") setQ(new URLSearchParams(window.location.search).get("q") ?? "");
+  }, [pathname]);
 
   if (pathname !== "/search") return null;
-
-  function goBack() {
-    if (typeof window !== "undefined" && window.history.length > 1) router.back();
-    else router.push(STORE_HOME);
-  }
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
