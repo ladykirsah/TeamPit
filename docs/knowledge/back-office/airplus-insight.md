@@ -28,7 +28,7 @@ Insight is hidden from the admin role for the same reason /sales is — the head
 
 ## Privacy design: day-rotating visitor hash (invariant)
 
-`storefront_events` (migration 0087) stores NO cookie, no localStorage id, no IP, no user-agent, no referrer URL or query string. `visitor_hash = sha256(bangkok-day + ip + ua + salt)`, server-derived: stable for one Bangkok day, meaningless after. That is the **load-bearing decision keeping tracking outside consent-banner territory by construction** (AirPlus has no cookie banner on main; the banner sits on a parked branch — [storefront](../storefront/index.md)).
+`storefront_events` (migration 0087) stores NO cookie, no localStorage id, no IP, no user-agent, no referrer URL or query string. `visitor_hash = sha256(bangkok-day + ip + ua + salt)`, server-derived: stable for one Bangkok day, meaningless after. That is the **load-bearing decision keeping tracking outside consent-banner territory by construction** for this table. Since 24 Dec 2026 AirPlus also has a cookie banner, and `storefront_visits` (0114) holds a separate, persistent-id visitor journey only for browsers that said yes to analytics — never mix the two ([storefront](../storefront/index.md)).
 
 Known, stated cost (printed on the tile): multi-day visitor counts are **sums of daily uniques**, not deduplicated people; single-day figures are exact.
 

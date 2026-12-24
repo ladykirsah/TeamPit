@@ -1,6 +1,8 @@
 "use client";
 
 import type { TrackKind } from "./trackEvent";
+import { visit } from "./visit";
+import { adEvent } from "./adTags";
 
 /**
  * Client half of the traffic beacon: fire-and-forget, never blocking, never throwing.
@@ -16,6 +18,12 @@ import type { TrackKind } from "./trackEvent";
  */
 export function track(kind: TrackKind, productId?: string | null): void {
   if (typeof window === "undefined") return;
+  // The detailed layer (consent only). page_view is sent by VisitTracker, which also knows the
+  // query string; everything else rides on the existing calls here.
+  if (kind !== "page_view") {
+    visit(kind, { productId: productId ?? null });
+    if (kind !== "click") adEvent(kind, { productId: productId ?? null });
+  }
   try {
     const body = JSON.stringify({
       kind,

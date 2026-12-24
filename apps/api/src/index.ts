@@ -3010,6 +3010,9 @@ export const BACKUP_TABLES = [
   // traffic rather than with the business, so if the daily dump ever becomes heavy the fix is a
   // retention window ON THE TABLE — dropping it from the backup would just move the data loss.
   "storefront_events",
+  // Consented visitor journey (0114): same reasoning as storefront_events — history nothing can
+  // regenerate, and it grows with traffic, so trim it with a retention window, never by dropping it.
+  "storefront_visits",
   // Irreplaceable/anti-cheat data added 2026-07: the customer directory, the payment approval
   // trail, the audit log, and hand-transcribed legacy service history.
   "customers",
