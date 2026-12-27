@@ -4161,7 +4161,7 @@ describe("getProductDetail / updateProduct / setVariantPricing", () => {
       images: [{ id: "img1", imageKey: "k1", sortOrder: 0, isCover: 1 }],
     });
     expect(await getProductDetail(db, "p1")).toEqual({
-      product,
+      product: { ...product, typeTerms: null },
       variantId: "v1",
       barcode: "885000111",
       onHand: 0,
@@ -11303,6 +11303,24 @@ describe("GET /products — every state the catalog has", () => {
       "ทดสอบแรงดันทุกชิ้น",
     );
     expect((await getProductDetail(db, "p-draft"))!.product.typeDescription).toBeNull();
+  });
+
+  // One warranty per type (27 Dec 2026).
+  it("gives the detail its type's เงื่อนไข, the months from the type's รับประกัน", async () => {
+    const { env, raw } = seeded();
+    raw
+      .prepare(
+        `UPDATE product_types SET terms = 'ภายใน {{warranty}}', warranty_days = 90 WHERE id = 'pt-evaporator'`,
+      )
+      .run();
+    raw.prepare(`UPDATE products SET type_id = 'pt-evaporator' WHERE id = 'p-live'`).run();
+    const db = (env as { DB: D1Database }).DB;
+    const live = (await getProductDetail(db, "p-live"))!.product;
+    expect(live.typeTerms).toBe("ภายใน 3 เดือน");
+    expect(live).not.toHaveProperty("typeWarrantyDays");
+    raw.prepare(`UPDATE product_types SET warranty_days = 180 WHERE id = 'pt-evaporator'`).run();
+    expect((await getProductDetail(db, "p-live"))!.product.typeTerms).toBe("ภายใน 6 เดือน");
+    expect((await getProductDetail(db, "p-draft"))!.product.typeTerms).toBeNull();
   });
 
   it("keeps ลิงก์อัตโนมัติ on by default, and a save can turn it off and on", async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   boxText,
   descriptionParts,
+  typeTermsPart,
   typeTextOf,
   editedLine,
   galleryKeys,
@@ -218,6 +219,22 @@ describe("descriptionParts", () => {
       fromType: null,
       typeLabel: null,
     });
+  });
+});
+
+describe("typeTermsPart", () => {
+  it("given the type's เงื่อนไข > then the text, named by its type", () => {
+    expect(typeTermsPart(" ภายใน 3 เดือน ", "ชุดหน้าคลัช")).toEqual({
+      text: "ภายใน 3 เดือน",
+      label: {
+        th: "เงื่อนไข · จากประเภท ชุดหน้าคลัช",
+        en: "Conditions · from the type ชุดหน้าคลัช",
+      },
+    });
+  });
+  it("given none, or an older server > then nothing", () => {
+    expect(typeTermsPart("  ", "ชุดหน้าคลัช")).toBeNull();
+    expect(typeTermsPart(undefined, null)).toBeNull();
   });
 });
 

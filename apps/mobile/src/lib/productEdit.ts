@@ -35,6 +35,8 @@ export interface ProductDetail {
     /** The type's Thai name, and its คำอธิบาย from ตั้งค่าอะไหล่ (7 Dec 2026); older servers send none. */
     typeNameTh?: string | null;
     typeDescription?: string | null;
+    /** The type's เงื่อนไข, filled in (27 Dec 2026). */
+    typeTerms?: string | null;
     /** 1 = ลิงก์อัตโนมัติ (the default), 0 = only the product's own text on AirPlus. */
     descriptionLinked?: number;
     usageName: string | null;

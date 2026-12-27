@@ -259,6 +259,10 @@ export const FIELDS_HINT: Phrase = {
   en: `Fill-ins: ${TERMS_FIELDS.map((f) => `{{${f}}} ${FIELD_WORDS[f]!.en}`).join(" · ")}`,
 };
 
+/** The เงื่อนไข as read on the type's sheet: {{warranty}} says the type's รับประกัน. */
+export const termsShown = (terms: string | null, warrantyDays: number | null): string =>
+  (terms?.trim() ?? "").replace(/\{\{\s*warranty\s*\}\}/g, () => warrantyThai(warrantyDays));
+
 /** A fill-in no product has (a Thai name, a typo) — said under the box when ✓ is tapped. */
 export function termsProblem(text: string): Phrase | null {
   const unknown = unknownTermsFields(text);
