@@ -8522,7 +8522,7 @@ describe("staff management", () => {
     const res = await createStaff(
       db,
       boss,
-      { name: "Somchai", email: "Somchai@Shop.test", role: "mechanic", password: "aircon-2026" },
+      { name: "Somchai", email: "Somchai@Shop.test", role: "admin", password: "aircon-2026" },
       NOW,
     );
     expect(res.status).toBe(201);
@@ -8532,7 +8532,7 @@ describe("staff management", () => {
       )
       .get() as { email: string; role: string; h: string };
     expect(row.email).toBe("somchai@shop.test"); // stored lowercase, so login can match
-    expect(row.role).toBe("mechanic");
+    expect(row.role).toBe("admin");
     expect(row.h).not.toBe("aircon-2026");
     expect(row.h.length).toBeGreaterThan(20);
   });
@@ -8547,7 +8547,7 @@ describe("staff management", () => {
         nameTh: "สมชาย ใจดี",
         nameEn: "Somchai Jaidee",
         email: "s@shop.test",
-        role: "mechanic",
+        role: "admin",
       },
       NOW,
     );

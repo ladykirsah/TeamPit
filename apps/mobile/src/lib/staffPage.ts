@@ -1,5 +1,11 @@
 import type { Phrase } from "@l-shopee/shared/lang";
-import { LEAVE_MODES, leaveModePhrase, pinProblem, slipExpiresAt } from "@l-shopee/core";
+import {
+  LEAVE_MODES,
+  leaveModePhrase,
+  pinProblem,
+  slipExpiresAt,
+  usesPassword,
+} from "@l-shopee/core";
 import { initials } from "./initials";
 import { formatBaht } from "./money";
 import {
@@ -496,19 +502,20 @@ export interface AddForm {
   phone: string;
   email: string;
   pin: string;
+  role: string;
 }
 
 export type AddProblems = Partial<Record<"nameTh" | "phone" | "pin", Phrase>>;
 
 /**
- * บันทึก on เพิ่มคน names only the boxes still empty. Without an email the 6-digit code is the
- * only way in, so then it counts as a box to fill. Anything the server refuses shows under its box.
+ * บันทึก on เพิ่มคน names only the boxes still empty. For a ช่าง, or without an email, the 6-digit
+ * code is the only way in, so then it counts as a box to fill. Anything the server refuses shows under its box.
  */
 export function addProblems(f: AddForm): AddProblems {
   const out: AddProblems = {};
   if (!f.nameTh.trim()) out.nameTh = { th: "ยังไม่ได้ใส่ชื่อเล่น", en: "No nickname yet" };
   if (!f.phone.trim()) out.phone = { th: "ยังไม่ได้ใส่เบอร์โทร", en: "No phone number yet" };
-  if (!f.email.trim() && !f.pin.trim()) {
+  if ((!usesPassword(f.role) || !f.email.trim()) && !f.pin.trim()) {
     out.pin = { th: "ยังไม่ได้ใส่รหัส 6 หลัก", en: "No 6-digit code yet" };
   }
   return out;
@@ -557,6 +564,7 @@ const REFUSALS: Record<string, Phrase> = {
     th: "ไม่มีอีเมล ใช้รหัสผ่านไม่ได้",
     en: "No email, so no password",
   },
+  pin_required: { th: "ยังไม่ได้ใส่รหัส 6 หลัก", en: "No 6-digit code yet" },
   pin_required_without_email: { th: "ยังไม่ได้ใส่รหัส 6 หลัก", en: "No 6-digit code yet" },
   pin_format: { th: "ตัวเลข 6 ตัว", en: "6 digits" },
   pin_too_easy: { th: "รหัสนี้เดาง่าย เลือกใหม่", en: "Too easy to guess. Choose another" },

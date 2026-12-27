@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { usesPassword } from "@l-shopee/core";
 import {
   accessState,
   badgeLetters,
@@ -418,7 +419,7 @@ describe("history", () => {
 });
 
 describe("addProblems", () => {
-  const ok = { nameTh: "บอย", phone: "0815555512", email: "", pin: "482913" };
+  const ok = { nameTh: "บอย", phone: "0815555512", email: "", pin: "482913", role: "admin" };
   it("is clear when the form is filled", () => {
     expect(addProblems(ok)).toEqual({});
   });
@@ -431,6 +432,19 @@ describe("addProblems", () => {
   it("asks for a PIN only when there is no email, since that is then the only way in", () => {
     expect(addProblems({ ...ok, pin: "" }).pin?.th).toBe("ยังไม่ได้ใส่รหัส 6 หลัก");
     expect(addProblems({ ...ok, pin: "", email: "boy@denair.co" })).toEqual({});
+  });
+  it("always asks a ช่าง for the 6-digit code: email is optional and never their way in", () => {
+    const mechanic = { ...ok, role: "mechanic" };
+    expect(addProblems(mechanic)).toEqual({});
+    expect(addProblems({ ...mechanic, pin: "", email: "boy@denair.co" }).pin?.th).toBe(
+      "ยังไม่ได้ใส่รหัส 6 หลัก",
+    );
+  });
+});
+
+describe("usesPassword", () => {
+  it("is false for a ช่าง only: they sign in with the 6-digit code", () => {
+    expect(["super_admin", "admin", "mechanic"].map(usesPassword)).toEqual([true, true, false]);
   });
 });
 

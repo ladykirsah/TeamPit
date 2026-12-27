@@ -1,4 +1,5 @@
 import type { Phrase } from "@l-shopee/shared/lang";
+import { usesPassword } from "@l-shopee/core";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatBaht } from "@/lib/money";
@@ -161,14 +162,16 @@ export function PersonView(props: {
               : t(seenWhen(p.lastLoginAt, now))
         }
       />
-      <CodeRow
-        label={t({ th: "รหัสผ่าน", en: "Password" })}
-        shown={p.hasPassword ? "••••••••" : t({ th: "ยังไม่ได้ตั้ง", en: "Not set" })}
-        value={p.password}
-        what={{ th: "รหัสผ่าน", en: "password" }}
-        onCopied={props.onCopied}
-        onPress={props.onPassword}
-      />
+      {usesPassword(p.role) && (
+        <CodeRow
+          label={t({ th: "รหัสผ่าน", en: "Password" })}
+          shown={p.hasPassword ? "••••••••" : t({ th: "ยังไม่ได้ตั้ง", en: "Not set" })}
+          value={p.password}
+          what={{ th: "รหัสผ่าน", en: "password" }}
+          onCopied={props.onCopied}
+          onPress={props.onPassword}
+        />
+      )}
       <CodeRow
         label={t({ th: "รหัส 6 หลัก", en: "6-digit code" })}
         shown={p.hasPin ? spacedPin("••••••") : t({ th: "ยังไม่ได้ตั้ง", en: "Not set" })}

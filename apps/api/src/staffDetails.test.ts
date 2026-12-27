@@ -392,7 +392,14 @@ describe("createStaff > the whole add form in one request", () => {
 
   it("given no email and no PIN > then 400 pin_required_without_email on the PIN box, nobody saved", async () => {
     const { raw, db } = withBoss();
-    const res = await createStaff(db, boss, { ...ADD_FORM, pin: undefined }, NOW, PEPPER, KEY);
+    const res = await createStaff(
+      db,
+      boss,
+      { ...ADD_FORM, role: "admin", pin: undefined },
+      NOW,
+      PEPPER,
+      KEY,
+    );
     expect(res.status).toBe(400);
     expect(await json(res)).toMatchObject({ error: "pin_required_without_email", field: "pin" });
     expect(countUsers(raw)).toBe(1);
@@ -418,7 +425,7 @@ describe("createStaff > the whole add form in one request", () => {
     const res = await createStaff(
       db,
       boss,
-      { ...ADD_FORM, password: "aircon-2026" },
+      { ...ADD_FORM, role: "admin", password: "aircon-2026" },
       NOW,
       PEPPER,
       KEY,
@@ -428,12 +435,35 @@ describe("createStaff > the whole add form in one request", () => {
     expect(countUsers(raw)).toBe(1);
   });
 
+  it("given a ช่าง with a password but no email > then saved without it, and the PIN signs in", async () => {
+    // What stopped a real save on 27 Dec 2026: the form offered รหัสผ่าน to a ช่าง with no email.
+    const { raw, db } = withBoss();
+    const res = await createStaff(db, boss, { ...ADD_FORM, password: "482913" }, NOW, PEPPER, KEY);
+    expect(res.status).toBe(201);
+    const { id } = (await json(res)) as { id: string };
+    expect(
+      raw
+        .prepare(`SELECT password_hash AS h, password_cipher AS c FROM users WHERE id = ?`)
+        .get(id),
+    ).toEqual({ h: null, c: null });
+    expect((await loginWithPin(db, "481920", NOW + 1, PEPPER)).ok).toBe(true);
+  });
+
+  it("given a ช่าง with an email but no PIN > then 400 on the PIN box: the PIN is their only way in", async () => {
+    const { raw, db } = withBoss();
+    const form = { ...ADD_FORM, email: "boy@shop.test", pin: undefined };
+    const res = await createStaff(db, boss, form, NOW, PEPPER, KEY);
+    expect(res.status).toBe(400);
+    expect(await json(res)).toMatchObject({ error: "pin_required", field: "pin" });
+    expect(countUsers(raw)).toBe(1);
+  });
+
   it("given an email > then stored lower-cased, and a second person with it > 409 email_taken", async () => {
     const { raw, db } = withBoss();
     const first = await createStaff(
       db,
       boss,
-      { ...ADD_FORM, email: " Boy@Shop.Test ", pin: undefined },
+      { ...ADD_FORM, role: "admin", email: " Boy@Shop.Test ", pin: undefined },
       NOW,
       PEPPER,
       KEY,
@@ -446,7 +476,7 @@ describe("createStaff > the whole add form in one request", () => {
     const second = await createStaff(
       db,
       boss,
-      { ...ADD_FORM, nameTh: "บอส", email: "BOY@shop.test", pin: undefined },
+      { ...ADD_FORM, role: "admin", nameTh: "บอส", email: "BOY@shop.test", pin: undefined },
       NOW,
       PEPPER,
       KEY,
@@ -474,7 +504,7 @@ describe("createStaff > the whole add form in one request", () => {
     const res = await createStaff(
       blind,
       boss,
-      { ...ADD_FORM, email: "boy@shop.test", pin: undefined },
+      { ...ADD_FORM, role: "admin", email: "boy@shop.test", pin: undefined },
       NOW,
       PEPPER,
       KEY,
@@ -536,7 +566,13 @@ describe("createStaff > the whole add form in one request", () => {
     const res = await createStaff(
       db,
       boss,
-      { ...ADD_FORM, email: "boy@shop.test", pin: undefined, password: "aircon-2026" },
+      {
+        ...ADD_FORM,
+        role: "admin",
+        email: "boy@shop.test",
+        pin: undefined,
+        password: "aircon-2026",
+      },
       NOW,
       PEPPER,
       KEY,

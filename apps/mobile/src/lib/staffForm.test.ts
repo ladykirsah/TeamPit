@@ -69,6 +69,16 @@ describe("newStaffBody", () => {
       pin: "482913",
     });
   });
+
+  it("never sends a password for a ช่าง, even one typed before the position was picked", () => {
+    const d = {
+      ...blankDraft(localDay(2026, 11, 2)),
+      email: "boy@denair.co",
+      password: "abcd2345",
+    };
+    expect(newStaffBody(d)).not.toHaveProperty("password");
+    expect(newStaffBody({ ...d, role: "admin" }).password).toBe("abcd2345");
+  });
 });
 
 describe("draftOf and profileChanges", () => {

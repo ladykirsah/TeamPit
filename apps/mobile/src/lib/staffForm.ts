@@ -1,4 +1,5 @@
 import type { Phrase } from "@l-shopee/shared/lang";
+import { usesPassword } from "@l-shopee/core";
 import { startOfDay } from "./orderList";
 import { parseBaht } from "./productEdit";
 import type { NewStaff, StaffProfile } from "./teamApi";
@@ -105,7 +106,7 @@ const PLACES = [
 ];
 export const hasPlace = (field: string): boolean => PLACES.includes(field);
 
-/** POST /staff: what was filled, trimmed; blank boxes left out. */
+/** POST /staff: what was filled, trimmed; blank boxes left out, and a ช่าง has no password. */
 export function newStaffBody(d: PersonDraft): NewStaff {
   const body: NewStaff = {};
   for (const k of TEXT_KEYS) {
@@ -116,7 +117,7 @@ export function newStaffBody(d: PersonDraft): NewStaff {
   const rate = readDayRate(d.dayRate);
   if (rate) body.dayRateSatang = rate;
   if (d.startedOn != null) body.startedOn = toServerDay(d.startedOn);
-  if (d.password.trim()) body.password = d.password.trim();
+  if (usesPassword(d.role) && d.password.trim()) body.password = d.password.trim();
   if (d.pin.trim()) body.pin = d.pin.trim();
   return body;
 }
