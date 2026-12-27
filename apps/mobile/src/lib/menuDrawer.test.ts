@@ -7,7 +7,7 @@ const lit = (d: ReturnType<typeof drawerFor>) =>
   d.groups.flatMap((g) => g.links.filter((l) => l.on).map((l) => l.href));
 
 describe("drawerFor (☰ menu, design C)", () => {
-  it("given the owner on หน้าหลัก > then หน้าหลัก is lit and every one of the 20 pages is listed", () => {
+  it("given the owner on หน้าหลัก > then หน้าหลัก is lit and every one of the 21 pages is listed", () => {
     const d = drawerFor("super_admin", "/");
 
     expect(d.home.on).toBe(true);
@@ -17,7 +17,7 @@ describe("drawerFor (☰ menu, design C)", () => {
       "การตลาด AirPlus",
       "การจัดการทั่วไป",
     ]);
-    expect(hrefs(d)).toHaveLength(20);
+    expect(hrefs(d)).toHaveLength(21);
     expect(lit(d)).toEqual([]);
   });
 

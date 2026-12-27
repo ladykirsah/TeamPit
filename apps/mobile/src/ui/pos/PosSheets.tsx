@@ -39,7 +39,7 @@ export function PosSheets() {
     case "discount":
       return <DiscountSheet onClose={close} />;
     case "car":
-      return <CarSheet onClose={close} />;
+      return <CarSheet onPick={(car) => pos.setBill((b) => ({ ...b, car }))} onClose={close} />;
     case "drafts":
       return <DraftsSheet onClose={close} />;
     case "pay":

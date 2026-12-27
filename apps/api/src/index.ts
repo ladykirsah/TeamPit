@@ -201,6 +201,7 @@ import {
 } from "./staffSession";
 import {
   listStaff,
+  listStaffNames,
   createStaff,
   setStaffPassword,
   updateStaff,
@@ -8544,6 +8545,9 @@ const worker = {
       }
 
       if (url.pathname === "/staff" && request.method === "GET") return listStaff(env.DB, who);
+      if (url.pathname === "/staff/names" && request.method === "GET") {
+        return listStaffNames(env.DB);
+      }
 
       // Salary run for one month, and marking a person paid for it.
       if (url.pathname === "/staff/salary" && request.method === "GET") {

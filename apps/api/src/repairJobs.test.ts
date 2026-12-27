@@ -829,3 +829,58 @@ describe("found by the deep check of 24 Dec 2026", () => {
     expect(repairJobActionFor("DELETE", "/repair-jobs/j1/lines/%E0", null)).toBeNull();
   });
 });
+
+describe("the owner's changes (27 Dec 2026)", () => {
+  const car = { licensePlate: "1กก 1234", plateProvince: "กรุงเทพมหานคร", vehicle: "Toyota Vigo" };
+  const phoneOf = (raw: DatabaseSync) =>
+    raw.prepare("SELECT phone, car_model AS car FROM customers").all();
+
+  it("given a phone typed on เปิดงาน > then the car's customer keeps it", async () => {
+    const { raw, db } = shop();
+    ok(await openRepairJob(db, { ...car, phone: " 081-234-5678 " }, at(0)));
+    expect(phoneOf(raw)).toEqual([{ phone: "081-234-5678", car: "Toyota Vigo" }]);
+  });
+
+  it("given a known customer > then a new phone joins the old ones, never replacing them", async () => {
+    const { raw, db } = shop();
+    ok(await openRepairJob(db, { ...car, phone: "0811111111" }, at(0)));
+    ok(await openRepairJob(db, { ...car, phone: "0811111111, 0822222222" }, at(1)));
+    ok(await openRepairJob(db, { ...car, vehicle: null, phone: "0833333333" }, at(2)));
+    expect(phoneOf(raw)).toEqual([
+      { phone: "0811111111, 0822222222, 0833333333", car: "Toyota Vigo" },
+    ]);
+  });
+
+  it("given no phone > then no customer is made; given one far too long > then refused", async () => {
+    const { raw, db } = shop();
+    ok(await openRepairJob(db, { ...car, phone: "  " }, at(0)));
+    expect(phoneOf(raw)).toEqual([]);
+    expect(await openRepairJob(db, { ...car, phone: "0".repeat(501) }, at(1))).toMatchObject({
+      ok: false,
+      error: "text_too_long",
+    });
+  });
+
+  it("given ตรวจเช็ค > then ตกลงซ่อม puts the job straight to work and on to a paid bill", async () => {
+    const { db } = shop();
+    const job = ok(await openRepairJob(db, car, at(0)));
+    ok(await moveRepairJob(db, job.id, "check", at(1)));
+    const line = {
+      lineType: "service",
+      description: "ค่าแรง",
+      quantity: 1,
+      unitPriceSatang: 80000,
+    };
+    ok(await addJobLine(db, job.id, line, at(2)));
+    const working = ok(await moveRepairJob(db, job.id, "working", at(3)));
+    expect([working.status, working.lines[0]!.state]).toEqual(["working", "taken"]);
+    expect(working.paymentMethod).toBeNull();
+    ok(await moveRepairJob(db, job.id, "ready", at(4)));
+    const paid = ok(
+      await payRepairJob(db, job.id, { paymentMethod: "cash" }, at(5), (l) =>
+        priceBillLines(db, l),
+      ),
+    );
+    expect([paid.status, paid.paymentMethod]).toEqual(["paid", "cash"]);
+  });
+});

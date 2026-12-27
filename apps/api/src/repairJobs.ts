@@ -76,6 +76,8 @@ export interface RepairJobDetail {
   cancelReason: string | null;
   billIssuedAt: number | null;
   saleId: string | null;
+  /** How the paid bill was paid; null before that. */
+  paymentMethod: string | null;
   createdAt: number;
   updatedAt: number;
   closedAt: number | null;
@@ -242,12 +244,19 @@ export async function getRepairJob(db: D1Database, jobId: string): Promise<Repai
     )
     .bind(jobId)
     .all<RepairJobPhoto>();
+  const sale = job.saleId
+    ? await db
+        .prepare("SELECT payment_method AS method FROM onsite_sales WHERE id = ?")
+        .bind(job.saleId)
+        .first<{ method: string | null }>()
+    : null;
   const live = lines.filter((l) => l.state !== "removed");
   const subtotalSatang = live.reduce((s, l) => s + l.unitPriceSatang * l.quantity, 0);
   const discountSatang = live.reduce((s, l) => s + l.discountSatang, 0);
   const { warrantyCount, warrantyUnit, warrantyNote, warrantyOnBill, ...row } = job;
   return {
     ...row,
+    paymentMethod: sale?.method ?? null,
     warranty: jobWarranty(job),
     lines,
     mechanics: [...(mechanics.results ?? [])].sort((a, b) => thaiOrder(a.name, b.name)),
@@ -632,7 +641,40 @@ export interface OpenJobInput {
   vehicle?: unknown;
   mileageKm?: unknown;
   problem?: unknown;
+  /** The customer's phone (optional); several, comma-separated, as the customer page keeps them. */
+  phone?: unknown;
   mechanicIds?: unknown;
+}
+
+/** The car's customer keeps the phone: a new one joins those already there, none is ever lost. */
+async function phoneStmts(
+  db: D1Database,
+  car: { plate: string; province: string; vehicle: string | null },
+  typed: string | null,
+  now: number,
+): Promise<D1PreparedStatement[]> {
+  if (!typed) return [];
+  const known = await db
+    .prepare("SELECT phone FROM customers WHERE license_plate = ? AND plate_province = ?")
+    .bind(car.plate, car.province)
+    .first<{ phone: string | null }>();
+  const all = `${known?.phone ?? ""},${typed}`
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const phone = [...new Set(all)].join(", ");
+  if (!phone) return [];
+  return [
+    db
+      .prepare(
+        `INSERT INTO customers
+           (id, license_plate, plate_province, phone, car_model, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(license_plate, plate_province) DO UPDATE SET
+           phone = excluded.phone, updated_at = excluded.updated_at`,
+      )
+      .bind(crypto.randomUUID(), car.plate, car.province, phone, car.vehicle, now, now),
+  ];
 }
 
 /** A car comes in: เข้าใหม่, with the server's job number. */
@@ -648,7 +690,8 @@ export async function openRepairJob(
   const province = canonicalProvince(typedProvince!);
   const vehicle = textOrNull(input.vehicle);
   const problem = textOrNull(input.problem);
-  if (tooLong(vehicle) || tooLong(problem)) return fail(400, "text_too_long");
+  const phone = textOrNull(input.phone);
+  if (tooLong(vehicle) || tooLong(problem) || tooLong(phone)) return fail(400, "text_too_long");
   const km = input.mileageKm ?? null;
   if (
     km !== null &&
@@ -691,6 +734,7 @@ export async function openRepairJob(
         actor.now,
         actor.now,
       ),
+    ...(await phoneStmts(db, { plate, province, vehicle }, phone, actor.now)),
     ...mechanicStmts(db, id, mechanicIds as string[]),
     eventStmt(db, id, { kind: "opened", to: "in", customerUpdate: customerUpdateFor("in") }, actor),
   ]);

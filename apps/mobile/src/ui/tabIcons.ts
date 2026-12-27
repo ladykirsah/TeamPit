@@ -17,6 +17,7 @@ export const TAB_ICONS: Record<string, string> = {
  * instead of an emoji. The bar's four reuse their own shapes.
  */
 export const PAGE_ICONS: Record<string, string> = {
+  "/jobs": "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z",
   ...TAB_ICONS,
   "/": "M3 10.5L12 3l9 7.5M5 9.5V21h14V9.5",
   "/orders": "M3 13l2.5-8h13L21 13v6H3zM3 13h5l1.5 2.5h5L16 13h5",

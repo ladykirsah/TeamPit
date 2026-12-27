@@ -191,6 +191,22 @@ export async function listStaff(db: D1Database, actor: StaffIdentity): Promise<R
 }
 
 /**
+ * Who can be put on a repair job (งานซ่อม's ช่าง): id and name only, mechanics first. Anyone signed
+ * in may read it — `listStaff` is the owner's alone, and a mechanic opens jobs too.
+ */
+export async function listStaffNames(db: D1Database): Promise<Response> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, COALESCE(name_th, name) AS name
+         FROM users
+        WHERE deleted_at IS NULL AND status = 'active'
+        ORDER BY CASE role WHEN 'mechanic' THEN 0 ELSE 1 END, COALESCE(name_th, name)`,
+    )
+    .all();
+  return json({ people: results ?? [] });
+}
+
+/**
  * Add a person — the whole add form, saved by ONE insert, PIN included.
  *
  * One insert rather than "insert, then set the PIN": a person saved without the PIN they were

@@ -14,7 +14,10 @@ const allHrefs = NAV_GROUPS.flatMap((g) => g.links.map((l) => l.href));
 describe("NAV_GROUPS", () => {
   it("groups every page by the job it does, in the owner's order (2026-08-03)", () => {
     expect(NAV_GROUPS.map((g) => [g.section.en, g.links.map((l) => l.label.en)])).toEqual([
-      ["Daily Uses", ["Scan here", "AirPlus Orders", "Point of Sale", "Payment", "Customers"]],
+      [
+        "Daily Uses",
+        ["Scan here", "AirPlus Orders", "Point of Sale", "Repair jobs", "Payment", "Customers"],
+      ],
       ["Stock", ["Products", "Add product", "Barcodes", "Stock movements"]],
       ["AirPlus Marketing", ["Insight", "Affiliate Promote", "Banners", "Coupons", "Flash sales"]],
       [
@@ -129,7 +132,14 @@ describe("navGroupsFor", () => {
   });
 
   it("a mechanic sees only their own work", () => {
-    expect(hrefs("mechanic")).toEqual(["/scan", "/pos", "/payment", "/customers", "/products"]);
+    expect(hrefs("mechanic")).toEqual([
+      "/scan",
+      "/pos",
+      "/jobs",
+      "/payment",
+      "/customers",
+      "/products",
+    ]);
   });
 
   it("drops a section that ends up empty rather than leaving a bare heading", () => {

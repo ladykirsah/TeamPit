@@ -7,7 +7,7 @@ describe("PAGE_ICONS (☰ menu, design C)", () => {
     const links = navGroupsFor("super_admin").flatMap((g) => g.links);
     const missing = links.filter((l) => !PAGE_ICONS[l.href]).map((l) => l.href);
 
-    expect(links).toHaveLength(20);
+    expect(links).toHaveLength(21);
     expect(missing).toEqual([]);
   });
 
