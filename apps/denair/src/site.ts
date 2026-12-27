@@ -147,12 +147,13 @@ function dealerPlate(lang: Lang): string {
 }
 
 const callWords = (lang: Lang) => words(["โทรเลย", "Call now"], lang);
-const callLabel = (lang: Lang) => `${pick(["โทร", "Call"], lang)} ${SHOP.phone}`;
+/** said by a screen reader, not drawn; added to the words on screen so that voice control finds them */
+const hidden = (text: Text, lang: Lang) => `<span class="lk-hidden">${words(text, lang)} </span>`;
 const callButton = (lang: Lang) =>
   `<span class="lk-go" aria-hidden="true">${callWords(lang)} ${art("chevron")}</span>`;
 
 const logoTile = (kind: "line" | "fb", name: string, sub: Text, href: string, lang: Lang, i = 3) =>
-  `<a class="lk-t lk-sq" style="--i:${i}" href="${href}" target="_blank" rel="noopener" aria-label="${name} · ${words(sub, lang)} (${words(newPage, lang)})"><span class="lk-txt"><span class="lk-big">${name}</span><span class="lk-sub">${words(sub, lang)}</span></span><span class="lk-giant lk-giant--${kind}" aria-hidden="true">${art(kind)}</span></a>`;
+  `<a class="lk-t lk-sq" style="--i:${i}" href="${href}" target="_blank" rel="noopener"><span class="lk-txt"><span class="lk-big">${name}</span><span class="lk-sub">${words(sub, lang)}</span></span><span class="lk-giant lk-giant--${kind}" aria-hidden="true">${art(kind)}</span>${hidden(newPage, lang)}</a>`;
 
 const facts = (items: Text[], lang: Lang) =>
   `<ul class="lk-facts">${items
@@ -196,8 +197,8 @@ function homePage(lang: Lang): string {
 ${dealerPlate(lang)}</header>
 <div class="lk-grid">
 <h2 class="lk-hidden">${words(["ติดต่อร้าน", "Contact us"], lang)}</h2>
-<div class="lk-t lk-web lk-span" style="--i:1"><a class="lk-web-link" href="tel:${SHOP.tel}" aria-label="${esc(callLabel(lang))}"><span class="lk-over">${words(["เปิดทุกวัน 8:30–17:00 น.", "Open daily 8:30–17:00"], lang)}</span><span class="lk-web-t">${SHOP.phone}</span></a>${callButton(lang)}<p class="free"><b>${words(["ตรวจเช็คฟรีก่อนซ่อม", "Free check before repair"], lang)}</b><span>${words(["ราคาขึ้นอยู่กับรุ่นรถ", "Price depends on your car model"], lang)}</span></p>${facts(SERVICES, lang)}</div>
-<a class="lk-t lk-span lk-map" style="--i:2" href="${SHOP.map}" target="_blank" rel="noopener" aria-label="${words(["แผนที่ร้าน เด่นแอร์ เซอร์วิส (เปิดใน Google Maps)", "Map to Den Air Service (opens Google Maps)"], lang)}"><img src="/map.webp" alt="" width="1200" height="600"><span class="lk-pin" aria-hidden="true"></span><span class="lk-osm">© OpenStreetMap</span><span class="lk-plate"><img src="/mark.webp" alt="" width="144" height="144"><span class="lk-txt"><span class="lk-name">${words(SHOP.name, lang)}</span><span class="lk-sub">${words(["88 กังแอน อ.ปราสาท · นำทาง", "88 Kang Aen, Prasat · Directions"], lang)}</span></span><span class="lk-out" aria-hidden="true">${art("out")}</span></span></a>
+<div class="lk-t lk-web lk-span" style="--i:1"><a class="lk-web-link" href="tel:${SHOP.tel}">${hidden(["โทร", "Call"], lang)}<span class="lk-over">${words(["เปิดทุกวัน 8:30–17:00 น.", "Open daily 8:30–17:00"], lang)}</span><span class="lk-web-t">${SHOP.phone}</span></a>${callButton(lang)}<p class="free"><b>${words(["ตรวจเช็คฟรีก่อนซ่อม", "Free check before repair"], lang)}</b><span>${words(["ราคาขึ้นอยู่กับรุ่นรถ", "Price depends on your car model"], lang)}</span></p>${facts(SERVICES, lang)}</div>
+<a class="lk-t lk-span lk-map" style="--i:2" href="${SHOP.map}" target="_blank" rel="noopener">${hidden(["แผนที่ร้าน เปิดใน Google Maps", "Map, opens Google Maps"], lang)}<img src="/map.webp" alt="" width="1200" height="600"><span class="lk-pin" aria-hidden="true"></span><span class="lk-osm">© OpenStreetMap</span><span class="lk-plate"><img src="/mark.webp" alt="" width="144" height="144"><span class="lk-txt"><span class="lk-name">${words(SHOP.name, lang)}</span><span class="lk-sub">${words(["88 กังแอน อ.ปราสาท · นำทาง", "88 Kang Aen, Prasat · Directions"], lang)}</span></span><span class="lk-out" aria-hidden="true">${art("out")}</span></span></a>
 ${logoTile("line", "LINE", ["ถามอาการ", "Ask us"], SHOP.line, lang)}
 ${logoTile("fb", "Facebook", ["Den Air Services", "Den Air Services"], SHOP.facebook, lang, 4)}
 <section class="works" id="works"><div class="works-h"><h2 class="lk-big">${words(["ผลงาน", "Our work"], lang)}</h2><span class="arrows">${arrow("prev", ["ก่อนหน้า", "Previous"])}${arrow("next", ["ถัดไป", "Next"])}</span></div>
@@ -243,7 +244,7 @@ function jobPage(job: Job, lang: Lang): string {
   };
   const body = `<article class="lk job"><div class="lk-in"><a class="back" href="${home(lang)}#works">${art("chevron")}<span>${works}</span></a><div class="job-g"><img class="job-photo" src="${photo(job)}" alt="${esc(name)}" width="800" height="800" fetchpriority="high"><div class="job-side"><h1>${words(job.title, lang)}</h1><p class="job-car">${esc(job.car)}</p><p>${words(job.story, lang)}</p>
 <div class="lk-t did" style="--i:1"><h2>${words(["งานที่ทำ", "What we did"], lang)}</h2>${facts(job.done, lang)}</div>
-<div class="duo"><div class="lk-t lk-web" style="--i:2"><a class="lk-web-link" href="tel:${SHOP.tel}" aria-label="${esc(callLabel(lang))}"><span class="lk-over">${words(["รถมีอาการแบบนี้", "Same problem?"], lang)}</span><span class="lk-web-t">${SHOP.phone}</span></a>${callButton(lang)}</div>
+<div class="duo"><div class="lk-t lk-web" style="--i:2"><a class="lk-web-link" href="tel:${SHOP.tel}">${hidden(["โทร", "Call"], lang)}<span class="lk-over">${words(["รถมีอาการแบบนี้", "Same problem?"], lang)}</span><span class="lk-web-t">${SHOP.phone}</span></a>${callButton(lang)}</div>
 ${logoTile("line", "LINE", ["ถามอาการ", "Ask us"], SHOP.line, lang)}</div>
 </div></div></div></article>`;
   return document({
