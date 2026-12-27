@@ -145,7 +145,10 @@ describe("runImport", () => {
       errors: [],
     }));
     vi.mocked(c.visits).mockImplementation(async (v) => ({ imported: v.length, errors: [] }));
-    const out = await runImport(c, bigSheet(1700));
+    const told: number[] = [];
+    const out = await runImport(c, bigSheet(1700), (percent) => told.push(percent));
+    // Owner, 27 Dec 2026: "does not work the CTA", 27 seconds into an import that said nothing.
+    expect(told).toEqual([17, 33, 50, 67, 83, 100]);
     expect(c.customers).toHaveBeenCalledTimes(3);
     const sent = vi.mocked(c.visits).mock.calls.flatMap(([v]) => v.map((x) => x.licensePlate));
     expect(c.visits).toHaveBeenCalledTimes(3);

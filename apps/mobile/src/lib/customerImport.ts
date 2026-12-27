@@ -151,8 +151,15 @@ function parts<T>(all: T[]): T[][] {
   return out;
 }
 
-/** Send the file the way its kind needs; answers how many cars and visits went in, and rows that did not. */
-export async function runImport(calls: ImportCalls, rows: string[][]): Promise<ImportResult> {
+/**
+ * Send the file the way its kind needs; answers how many cars and visits went in, and rows that did
+ * not. `onPart` hears how much is in after each part, 0 to 100.
+ */
+export async function runImport(
+  calls: ImportCalls,
+  rows: string[][],
+  onPart: (percent: number) => void = () => {},
+): Promise<ImportResult> {
   const kind = kindOf(rows);
   if (kind === "rich" || kind === "combined") {
     const rich = kind === "rich" ? parseRichSheet(rows) : null;
@@ -165,14 +172,20 @@ export async function runImport(calls: ImportCalls, rows: string[][]): Promise<I
       failedRows: errors.length,
       historyFailed: false,
     };
+    const carParts = parts(carRows);
+    const visitParts = parts(rich?.visits ?? []);
+    let sentParts = 0;
+    const partIn = () =>
+      onPart(Math.round((++sentParts / (carParts.length + visitParts.length)) * 100));
     try {
-      for (const part of parts(carRows)) {
+      for (const part of carParts) {
         const sent = await calls.customers(rowsToCsv([header!, ...part]), CUSTOMER_TEMPLATE);
         out.cars += sent.created + sent.updated;
         out.failedRows += sent.errors.length;
+        partIn();
       }
       if (rich) {
-        for (const part of parts(rich.visits)) {
+        for (const part of visitParts) {
           const sent = await calls.visits(
             part.map((v) => ({
               licensePlate: v.licensePlate,
@@ -184,6 +197,7 @@ export async function runImport(calls: ImportCalls, rows: string[][]): Promise<I
           );
           out.visits += sent.imported;
           out.failedRows += sent.errors.length;
+          partIn();
         }
       } else if (combined && combined.history.length > 1) {
         const sent = await calls.history(rowsToCsv(combined.history), HISTORY_TEMPLATE);
