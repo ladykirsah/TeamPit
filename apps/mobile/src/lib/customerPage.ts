@@ -1,4 +1,5 @@
 import type { Phrase } from "@l-shopee/shared";
+import type { OldVisitLine } from "./customersApi";
 import { formatBaht } from "./money";
 
 /**
@@ -169,6 +170,8 @@ export interface VisitCard {
   /** The bill to open; old visits have no bill page. */
   billId: string | null;
   items: string[];
+  /** Beside each item, the price an old visit wrote for it; null where it wrote none. */
+  values?: (string | null)[];
   /** The bill's money went back: its card says คืนเงินแล้ว. */
   refunded: boolean;
 }
@@ -183,11 +186,17 @@ interface BillIn {
 interface LegacyIn {
   id: string;
   happenedAt: number;
-  lines: readonly { description: string }[];
+  lines: readonly Pick<OldVisitLine, "description" | "quantity" | "unit" | "priceSatang">[];
 }
 
 const descriptions = (lines: readonly { description: string }[]) =>
   lines.map((l) => l.description.trim()).filter(Boolean);
+
+/** "F11 × 5 ขวด": an old visit's item with how many were used. */
+const oldItem = (l: LegacyIn["lines"][number]) =>
+  l.quantity
+    ? [l.description.trim(), "×", l.quantity, l.unit].filter(Boolean).join(" ")
+    : l.description.trim();
 
 /** ประวัติการใช้บริการ: one card per visit — Kira bills and old visits together, newest first. */
 export function visitCards(bills: readonly BillIn[], legacy: readonly LegacyIn[]): VisitCard[] {
@@ -200,14 +209,18 @@ export function visitCards(bills: readonly BillIn[], legacy: readonly LegacyIn[]
       items: descriptions(b.lines),
       refunded: b.saleStatus === "refunded",
     })),
-    ...legacy.map((e) => ({
-      key: e.id,
-      at: e.happenedAt,
-      number: null,
-      billId: null,
-      items: descriptions(e.lines),
-      refunded: false,
-    })),
+    ...legacy.map((e) => {
+      const lines = e.lines.filter((l) => l.description.trim());
+      return {
+        key: e.id,
+        at: e.happenedAt,
+        number: null,
+        billId: null,
+        items: lines.map(oldItem),
+        values: lines.map((l) => (l.priceSatang === undefined ? null : formatBaht(l.priceSatang))),
+        refunded: false,
+      };
+    }),
   ].sort((a, b) => b.at - a.at);
 }
 

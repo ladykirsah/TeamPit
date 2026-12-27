@@ -140,7 +140,15 @@ export function ListRow(props: {
 }
 
 /** A visit's or an order's items: at most 3, then "และอีก N รายการ". */
-function ItemLines({ items, lines }: { items: readonly string[]; lines?: number }) {
+function ItemLines({
+  items,
+  values,
+  lines,
+}: {
+  items: readonly string[];
+  values?: readonly (string | null)[];
+  lines?: number;
+}) {
   const { t } = useLang();
   const { theme } = useTheme();
   const { shown, more } = itemsPreview(items);
@@ -152,6 +160,9 @@ function ItemLines({ items, lines }: { items: readonly string[]; lines?: number 
           <Text style={[TYPE.subhead, styles.grow, { color: theme.text }]} numberOfLines={lines}>
             {it}
           </Text>
+          {values?.[i] && (
+            <Text style={[TYPE.subhead, styles.money, { color: theme.text }]}>{values[i]}</Text>
+          )}
         </View>
       ))}
       {more > 0 && (
@@ -167,6 +178,8 @@ function ItemLines({ items, lines }: { items: readonly string[]; lines?: number 
 export function ItemCard(props: {
   head: ReactNode;
   items: readonly string[];
+  /** An amount at each item's end, as on a bill; null shows none. */
+  values?: readonly (string | null)[];
   /** Product names are long: each item at most this many lines, then … (AirPlus orders, 4 Nov). */
   itemLines?: number;
   onPress?: () => void;
@@ -188,7 +201,7 @@ export function ItemCard(props: {
       {props.items.length > 0 ? (
         <>
           <View style={[styles.cardRule, { backgroundColor: theme.border }]} />
-          <ItemLines items={props.items} lines={props.itemLines} />
+          <ItemLines items={props.items} values={props.values} lines={props.itemLines} />
         </>
       ) : (
         <View style={styles.cardEnd} />
@@ -304,6 +317,7 @@ const styles = StyleSheet.create({
   subLine: { paddingRight: 23 },
   items: { paddingHorizontal: SPACE.l, paddingTop: SPACE.s, paddingBottom: SPACE.m, gap: 2 },
   item: { flexDirection: "row", alignItems: "center", gap: SPACE.s },
+  money: { fontVariant: ["tabular-nums"] },
   itemDot: { width: 5, height: 5, borderRadius: 3 },
   more: { paddingLeft: 13 },
   cardHead: {

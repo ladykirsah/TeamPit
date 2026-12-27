@@ -1784,7 +1784,14 @@ export async function importCustomerHistory(
 export interface VisitLineInput {
   description: string;
   productRef: string | null;
+  quantity?: number;
+  unit?: string;
+  /** What the old bill charged for the whole line. Shown on the car's page only, never counted. */
+  priceSatang?: number;
 }
+
+const wholeNumber = (n: unknown, min: number): n is number =>
+  Number.isSafeInteger(n) && (n as number) >= min;
 export interface VisitInput {
   licensePlate: string;
   /** The car's province (plan 13.11): with the plate, it says which car the visit belongs to. */
@@ -1833,6 +1840,9 @@ export async function importCustomerVisits(
     const lines = (visit.lines ?? []).map((l) => ({
       description: l.description ?? "",
       productRef: l.productRef ?? null,
+      ...(wholeNumber(l.quantity, 1) ? { quantity: l.quantity } : {}),
+      ...(typeof l.unit === "string" && l.unit.trim() ? { unit: l.unit.trim() } : {}),
+      ...(wholeNumber(l.priceSatang, 0) ? { priceSatang: l.priceSatang } : {}),
     }));
     const description = lines.map((l) => l.description).join("\n"); // canonical for dedup + search
     const key = `${plate}|${province}|${happenedAt}|${description}`;
@@ -5630,10 +5640,10 @@ export async function getCustomerDetail(
   // Return structured line items so the timeline renders a transcribed visit like a Kira bill.
   // Old text-only entries (no lines_json) fall back to splitting `description` by newline.
   const legacy = (legacyRows.results ?? []).map((e) => {
-    let lines: { description: string; productRef: string | null }[];
+    let lines: VisitLineInput[];
     try {
       lines = e.linesJson
-        ? (JSON.parse(e.linesJson) as { description: string; productRef: string | null }[])
+        ? (JSON.parse(e.linesJson) as VisitLineInput[])
         : (e.description ?? "").split("\n").map((d) => ({ description: d, productRef: null }));
     } catch {
       lines = (e.description ?? "").split("\n").map((d) => ({ description: d, productRef: null }));

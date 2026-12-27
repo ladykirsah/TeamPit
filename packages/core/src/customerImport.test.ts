@@ -219,6 +219,32 @@ describe("looksLikeCombinedSheet", () => {
   });
 });
 
+describe("parseRichSheet จำนวน and ราคา columns", () => {
+  const sheet = (...lines: [item: string, qty: string, price: string][]) => [
+    ["ทะเบียน", "", "ประวัติ", "", "", ""],
+    ["ตัวอักษรและตัวเลข", "จังหวัด", "วันที่", "รายการ", "จำนวน", "ราคา"],
+    ...lines.map((l, i) =>
+      i === 0 ? ["1กก 1234", "ขอนแก่น", "1/12/2568", ...l] : ["", "", "", ...l],
+    ),
+  ];
+  it("given amounts and prices > then each line carries its own, and a blank stays absent", () => {
+    const out = parseRichSheet(
+      sheet(["F11", "5 ขวด", "1,000"], ["โอริง", "6", ""], ["ถ่ายน้ำมันคอม", "", "300"]),
+    );
+    expect(out.errors).toEqual([]);
+    expect(out.visits[0]!.lines).toEqual([
+      { description: "F11", productRef: null, quantity: 5, unit: "ขวด", priceSatang: 100000 },
+      { description: "โอริง", productRef: null, quantity: 6 },
+      { description: "ถ่ายน้ำมันคอม", productRef: null, priceSatang: 30000 },
+    ]);
+  });
+  it("given text that is no amount or price > then the line stays and the row is reported", () => {
+    const out = parseRichSheet(sheet(["คอม", "หลายตัว", "ฟรี"]));
+    expect(out.visits[0]!.lines).toEqual([{ description: "คอม", productRef: null }]);
+    expect(out.errors.map((e) => e.rowIndex)).toEqual([3, 3]);
+  });
+});
+
 describe("parseRichSheet (owner's grouped bill-style transcription form)", () => {
   // The real form: title row, spacer, GROUP header (ทะเบียน/รถยนต์/ลูกค้า/ประวัติ), FIELD header,
   // then blocks — one visit date with many line items under it (blank date = same visit).

@@ -257,6 +257,7 @@ function History({ page, plate }: { page: CarPage; plate: string }) {
           <View key={c.key} style={styles.visit}>
             <ItemCard
               items={c.items}
+              values={c.values}
               onPress={
                 c.billId
                   ? () =>

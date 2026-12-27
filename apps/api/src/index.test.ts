@@ -5103,6 +5103,32 @@ describe("importCustomerVisits (structured bill-style legacy import)", () => {
     ).toBe(false); // memory, not money
   });
 
+  it("keeps a line's amount and price, and drops values that are not whole numbers", async () => {
+    const { db, batched } = makeDb({});
+    await importCustomerVisits(db, [
+      {
+        licensePlate: "กข 1",
+        plateProvince: "ขอนแก่น",
+        happenedAt: "31 มีค 68",
+        lines: [
+          { description: "F11", productRef: null, quantity: 5, unit: "ขวด", priceSatang: 100000 },
+          { description: "ไล่ระบบ", productRef: null, quantity: 0, priceSatang: -1 },
+        ],
+      },
+    ]);
+    const ins = (batched as { sql: string; boundArgs?: unknown[] }[]).find((s) =>
+      s.sql.includes("INSERT OR IGNORE INTO customer_history_entries"),
+    );
+    expect(ins?.boundArgs?.[4]).toBe("F11\nไล่ระบบ");
+    expect(JSON.parse(String(ins?.boundArgs?.[6]))).toEqual([
+      { description: "F11", productRef: null, quantity: 5, unit: "ขวด", priceSatang: 100000 },
+      { description: "ไล่ระบบ", productRef: null },
+    ]);
+    expect(
+      batched.some((s) => s.sql.includes("stock_ledger") || s.sql.includes("onsite_sales")),
+    ).toBe(false);
+  });
+
   it("reports a visit with an unreadable date by its 1-based visit index", async () => {
     const { db } = makeDb({});
     const out = await importCustomerVisits(db, [

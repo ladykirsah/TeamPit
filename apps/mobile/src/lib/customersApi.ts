@@ -73,9 +73,19 @@ export interface CarDetail {
     id: string;
     happenedAt: number;
     note: string | null;
-    lines: { description: string; productRef: string | null }[];
+    lines: OldVisitLine[];
   }[];
   lastMileage: { km: number; at: number } | null;
+}
+
+/** One line of a visit from the old paper/Excel history. */
+export interface OldVisitLine {
+  description: string;
+  productRef: string | null;
+  quantity?: number;
+  unit?: string;
+  /** The whole line's price; absent when the old bill wrote none. */
+  priceSatang?: number;
 }
 
 /** An AirPlus account on the list (GET /storefront-customers). */
