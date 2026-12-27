@@ -219,3 +219,27 @@ export function keepAfterSave(
     return outcome === undefined || outcome === "refused";
   });
 }
+
+/**
+ * The scanned list follows the tab (owner, 27 Dec 2026: "once scan > list turn up > it is able to go
+ * through all menu"). Opening a tab adds every part scanned on the other tabs that it lacks, below
+ * its own, at that tab's starting number: one to sell, or the count as it is on a stock tab. So
+ * nothing is sold or moved by the switch itself; the tab's own button still does that.
+ */
+export function carryParts(
+  by: Readonly<Record<ScanTab, readonly ScanCard[]>>,
+  to: ScanTab,
+): Record<ScanTab, ScanCard[]> {
+  const own = by[to];
+  const have = new Set(own.map((c) => c.part.variantId));
+  const added: ScanCard[] = [];
+  for (const t of TABS) {
+    if (t === to) continue;
+    for (const c of by[t]) {
+      if (have.has(c.part.variantId)) continue;
+      have.add(c.part.variantId);
+      added.push({ part: c.part, value: startValue(c.part, to) });
+    }
+  }
+  return { sell: [...by.sell], away: [...by.away], stock: [...by.stock], [to]: [...own, ...added] };
+}

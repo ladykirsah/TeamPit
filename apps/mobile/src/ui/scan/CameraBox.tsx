@@ -6,6 +6,7 @@ import { sightCode, type Sighting } from "@/lib/wedge";
 import { useLang } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
 import { RADIUS, SPACE, TYPE } from "../theme";
+import { useWebScanner } from "./useWebScanner";
 
 /**
  * Every barcode a part box or a shelf label in the shop is likely to carry. Barcodes only, no QR:
@@ -21,6 +22,8 @@ const BARCODE_TYPES: BarcodeType[] = [
   "code93",
   "itf14",
 ];
+/** The web reads with useWebScanner; the app keeps the camera's own reader. */
+const WEB = Platform.OS === "web";
 const TORCH_ICON = "M13 2L4 14h7l-1 8 9-12h-7z";
 const FRAME_WIDTH = 236;
 
@@ -64,6 +67,8 @@ export function CameraBox({ height, showHint, onCode }: CameraBoxProps) {
   }, []);
 
   const live = permission?.granted === true && !failed;
+  // On the web (iPhone Safari) our own reader: the sharpest picture, read across the box.
+  useWebScanner(box, live, torch, (data) => onScanned({ data }));
   // On the web the picture is a <video> that shrank to fit, leaving dark sides on an iPhone: make it
   // fill the box, and learn the camera's shape so the box can take it (owner, 4 Nov 2026).
   useEffect(() => {
@@ -96,8 +101,8 @@ export function CameraBox({ height, showHint, onCode }: CameraBoxProps) {
           style={StyleSheet.absoluteFill}
           facing="back"
           enableTorch={torch}
-          barcodeScannerSettings={{ barcodeTypes: BARCODE_TYPES }}
-          onBarcodeScanned={onScanned}
+          barcodeScannerSettings={WEB ? undefined : { barcodeTypes: BARCODE_TYPES }}
+          onBarcodeScanned={WEB ? undefined : onScanned}
           onCameraReady={() => setReady(true)}
           onMountError={() => setFailed(true)}
         />
