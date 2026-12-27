@@ -303,7 +303,7 @@ export interface RichLine {
 
 /** "5" or "5 ขวด". */
 function readQuantity(text: string): { quantity: number; unit?: string } | null {
-  const m = /^(\d{1,4})\s*(\D*)$/.exec(text);
+  const m = /^(\d{1,4})(\D*)$/.exec(text);
   if (!m || Number(m[1]) === 0) return null;
   const unit = m[2]!.trim();
   return { quantity: Number(m[1]), ...(unit ? { unit } : {}) };
