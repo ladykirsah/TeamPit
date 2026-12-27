@@ -154,7 +154,12 @@ describe("visitCards", () => {
         {
           id: "h1",
           happenedAt: day(2025, 3, 31),
-          lines: [{ description: "ตู้แอร์ · DENSO" }, { description: "  " }],
+          lines: [
+            { description: "ตู้แอร์ · DENSO" },
+            { description: "  " },
+            { description: "F11", quantity: 5, unit: "ขวด", priceSatang: 100000 },
+            { description: "โอริง", quantity: 6 },
+          ],
         },
       ],
     );
@@ -172,7 +177,9 @@ describe("visitCards", () => {
         at: day(2025, 3, 31),
         number: null,
         billId: null,
-        items: ["ตู้แอร์ · DENSO"],
+        items: ["ตู้แอร์ · DENSO", "F11 × 5 ขวด", "โอริง × 6"],
+        // No price in the old file shows none, never ฿0.
+        values: [null, "฿1,000", null],
         refunded: false,
       },
     ]);

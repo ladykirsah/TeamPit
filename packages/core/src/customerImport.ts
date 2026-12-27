@@ -229,6 +229,8 @@ type RichRole =
   | "item"
   | "prod_brand"
   | "prod_code"
+  | "qty"
+  | "price"
   | "hist_note";
 
 /** Locate the (group row, field row) of the grouped form — the group row carries both ทะเบียน + ประวัติ. */
@@ -277,6 +279,8 @@ function richRole(group: string, field: string): RichRole | null {
     if (f.includes("วัน")) return "date";
     if (f.includes("แบรนด์")) return "prod_brand";
     if (f.includes("รหัส")) return "prod_code";
+    if (f.includes("จำนวน")) return "qty";
+    if (f.includes("ราคา")) return "price";
     if (f.includes("รายการ") || f.includes("รายละเอียด") || f.includes("งาน")) return "item";
     if (f.includes("หมายเหตุ")) return "hist_note";
     return null;
@@ -290,6 +294,25 @@ export interface RichLine {
   description: string;
   /** รหัสสินค้า — the product ID, shown in faint mono; null when the row left it blank. */
   productRef: string | null;
+  /** จำนวน — how many were used, with its unit when the sheet names one ("5 ขวด"). */
+  quantity?: number;
+  unit?: string;
+  /** ราคา — what the old bill charged for the whole line; absent when it wrote no price (not 0). */
+  priceSatang?: number;
+}
+
+/** "5" or "5 ขวด". */
+function readQuantity(text: string): { quantity: number; unit?: string } | null {
+  const m = /^(\d{1,4})(\D*)$/.exec(text);
+  if (!m || Number(m[1]) === 0) return null;
+  const unit = m[2]!.trim();
+  return { quantity: Number(m[1]), ...(unit ? { unit } : {}) };
+}
+
+/** "300", "1,800" or "99.50" baht. */
+function readPriceSatang(text: string): number | null {
+  const m = /^(\d+|\d{1,3}(?:,\d{3})+)(\.\d{1,2})?$/.exec(text);
+  return m ? Math.round(Number(text.replace(/,/g, "")) * 100) : null;
 }
 
 /** One transcribed visit = a bill: a date, its line items, and one bill note. */
@@ -348,6 +371,8 @@ export function parseRichSheet(rows: string[][]): RichParse {
     item: colFor("item"),
     prod_brand: colFor("prod_brand"),
     prod_code: colFor("prod_code"),
+    qty: colFor("qty"),
+    price: colFor("price"),
     hist_note: colFor("hist_note"),
   } as Record<RichRole, number>;
   const cell = (row: string[], role: RichRole) => {
@@ -445,9 +470,19 @@ export function parseRichSheet(rows: string[][]): RichParse {
     }
     const visit = visits.get(key)!;
     const brand = cell(row, "prod_brand");
+    const qtyText = cell(row, "qty");
+    const quantity = qtyText ? readQuantity(qtyText) : null;
+    if (qtyText && !quantity) errors.push({ rowIndex: sheetRow, reason: "unreadable จำนวน" });
+    const priceText = cell(row, "price");
+    const priceSatang = priceText ? readPriceSatang(priceText) : null;
+    if (priceText && priceSatang === null) {
+      errors.push({ rowIndex: sheetRow, reason: "unreadable ราคา" });
+    }
     visit.lines.push({
       description: [item, brand].filter(Boolean).join(" · "),
       productRef: cell(row, "prod_code") || null,
+      ...quantity,
+      ...(priceSatang === null ? {} : { priceSatang }),
     });
     // ประวัติ·หมายเหตุ is the visit's bill note — take the first non-empty one in the block.
     const histNote = cell(row, "hist_note");

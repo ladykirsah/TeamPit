@@ -7,6 +7,7 @@ import {
   parseRichSheet,
   rowsToCsv,
   splitCombinedSheet,
+  type RichLine,
 } from "@l-shopee/core";
 import type { Phrase } from "@l-shopee/shared";
 
@@ -47,7 +48,7 @@ export interface ImportCalls {
       plateProvince: string;
       happenedAt: string;
       note: string;
-      lines: { description: string; productRef: string | null }[];
+      lines: RichLine[];
     }[],
   ) => Promise<RowErrors & { imported: number }>;
 }
