@@ -621,7 +621,7 @@ a.lk-t:focus-visible,
       /* tiles grow a little on big screens: 176 up to 1408px wide, 200 from 1600 */
       --cell: clamp(176px, 12.5vw, 200px);
       display: grid;
-      grid-template-columns: minmax(326px, 1fr) calc(var(--cell) * 4 + 48px);
+      grid-template-columns: minmax(326px, 1fr) minmax(0, calc(var(--cell) * 4 + 48px));
       grid-template-areas:
         "head grid"
         "foot grid";
@@ -1229,6 +1229,9 @@ a.lk-t:focus-visible,
     top: 40px;
     right: 32px;
   }
+  .lang-w {
+    max-width: 816px; /* as wide as the page under it, so the button ends where the tiles end */
+  }
   .lang-w:has(+ .job) {
     max-width: 1064px;
   }
@@ -1297,6 +1300,12 @@ a.lk-t:focus-visible,
   }
 }
 @media (min-width: 1240px) {
+  .lang-w:not(:has(+ .job)) {
+    max-width: 1320px;
+  }
+  .lang-w:not(:has(+ .job)) .lang {
+    right: clamp(32px, 4vw, 64px);
+  }
   .lk-in {
     grid-template-rows: auto 1fr;
   }
