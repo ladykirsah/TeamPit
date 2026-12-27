@@ -16,6 +16,24 @@ const data = (html: string) =>
   [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].flatMap(
     (m) => JSON.parse(m[1]!)["@graph"] as Record<string, unknown>[],
   );
+/**
+ * What a visitor can read: the words of a page, and with `tags` the tags too (their labels). Code,
+ * styles and data are left out, and so is any element whose opening tag `skip` picks.
+ */
+const readable = (html: string, { tags = false, skip = (_tag: string): boolean => false } = {}) => {
+  const kept: string[] = [];
+  let until = "";
+  for (const part of html.split(/(<[^>]*>)/)) {
+    if (until) {
+      if (part === until) until = "";
+      continue;
+    }
+    const name = /^<([a-z0-9]+)/.exec(part)?.[1];
+    if (name === "script" || name === "style" || (name && skip(part))) until = `</${name}>`;
+    else if (tags || !part.startsWith("<")) kept.push(part);
+  }
+  return kept.join("");
+};
 const thai = /[\u0E00-\u0E7F]/;
 
 describe("Den Air page > addresses", () => {
@@ -95,13 +113,13 @@ describe("Den Air page > what Google and AI read", () => {
 describe("Den Air page > the owner's rules", () => {
   it("shows one phone number, 40 years and the free check, with no price", () => {
     for (const [, html] of pages) {
-      const text = html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ");
+      const text = readable(html);
       for (const [n] of text.matchAll(/0\d{1,2}[ -]\d{3}[ -]\d{3,4}/g)) expect(n).toBe(SHOP.phone);
       expect(text).not.toMatch(/\d\s*(บาท|฿|baht|THB)/i);
     }
     expect(page("index.html")).toContain("ตรวจเช็คฟรีก่อนซ่อม");
     expect(page("en/index.html")).toContain("Free check before repair");
-    expect(page("index.html").replace(/<[^>]+>/g, "")).toContain("ประสบการณ์กว่า 40 ปี");
+    expect(readable(page("index.html"))).toContain("ประสบการณ์กว่า 40 ปี");
   });
 
   it("has no made-up company customers", () => {
@@ -111,10 +129,8 @@ describe("Den Air page > the owner's rules", () => {
 
   it("English pages have Thai only on the language button and the dealer plate", () => {
     for (const [file, html] of pages.filter(([f]) => f.startsWith("en/"))) {
-      const body = html
-        .replace(/<(script|style)[\s\S]*?<\/\1>/g, "")
-        .replace(/<([a-z]+) lang="th"[^>]*>.*?<\/\1>|<a [^>]*hreflang="th"[^>]*>.*?<\/a>/g, "")
-        .replace(/<link [^>]*>/g, "");
+      const body = readable(html, { tags: true, skip: (tag) => tag.includes(' lang="th"') });
+      expect(body, file).toMatch(/<\/main>/); // read to the end
       expect(body, file).not.toMatch(thai);
     }
   });
