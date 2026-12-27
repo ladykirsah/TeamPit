@@ -129,15 +129,7 @@ describe("navGroupsFor", () => {
   });
 
   it("a mechanic sees only their own work", () => {
-    expect(hrefs("mechanic")).toEqual([
-      "/scan",
-      "/orders",
-      "/pos",
-      "/payment",
-      "/customers",
-      "/products",
-      "/stock",
-    ]);
+    expect(hrefs("mechanic")).toEqual(["/scan", "/pos", "/payment", "/customers", "/products"]);
   });
 
   it("drops a section that ends up empty rather than leaving a bare heading", () => {
@@ -191,6 +183,14 @@ describe("pageClosed", () => {
 
   it("pageClosed > given a ช่าง on a new coupon > then it is for the owner and admins", () => {
     expect(pageClosed("mechanic", "/settings/coupons/new", DEN_AIR)).toBe("owner-admin");
+  });
+
+  it("pageClosed > given a ช่าง on an AirPlus order or ประวัติซื้อขาย > then it is for the owner and admins (owner, 27 Dec 2026)", () => {
+    for (const path of ["/orders", "/orders/8", "/orders/8/shipping", "/stock"]) {
+      expect(pageClosed("mechanic", path, DEN_AIR)).toBe("owner-admin");
+      expect(pageClosed("admin", path, DEN_AIR)).toBeNull();
+      expect(pageClosed("super_admin", path, DEN_AIR)).toBeNull();
+    }
   });
 
   it("pageClosed > given an admin on การเงิน's AirPlus tab > then it is the owner's page", () => {

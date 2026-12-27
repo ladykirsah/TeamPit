@@ -154,7 +154,11 @@ const sameCar = (a: Fitment | null, b: Fitment) =>
   a.yearTo === b.yearTo;
 
 /** รถ: a car brand, then its models with their years — one model picked. */
-export function CarSheet({ list }: { list: ProductList }) {
+export function CarSheet({
+  list,
+}: {
+  list: Pick<ProductList, "rows" | "filters" | "setFilters" | "setSheet">;
+}) {
   const { t } = useLang();
   const [brand, setBrand] = useState<string | null>(list.filters.car?.carBrand ?? null);
   const [car, setCar] = useState<Fitment | null>(list.filters.car);

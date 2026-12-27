@@ -10742,8 +10742,7 @@ describe("role enforcement on money, catalog and payment routes", () => {
       expect(res.status).toBe(403);
     });
 
-    it("given a mechanic touching a NON-payment field > allowed", async () => {
-      // The rule is about signing off money, not about locking a mechanic out of orders entirely.
+    it("given a mechanic touching a NON-payment field > 403 too: orders are closed to them (owner, 27 Dec 2026)", async () => {
       const { env, token } = await asRole("mechanic");
       const res = await call(
         env,
@@ -10751,7 +10750,7 @@ describe("role enforcement on money, catalog and payment routes", () => {
         { method: "PATCH", body: JSON.stringify({ trackingNo: "TH123" }) },
         token,
       );
-      expect(res.status).not.toBe(403);
+      expect(res.status).toBe(403);
     });
 
     it("given an admin marking an order paid > allowed, that is the operational call", async () => {
@@ -10945,41 +10944,14 @@ describe("role enforcement on money, catalog and payment routes", () => {
       expect(body.drafts[0]!.lines.map((l) => l.unitCostSatang)).toEqual([0]);
     });
 
-    it("given a mechanic > the order list and an order page come without cost or profit", async () => {
+    // Until 27 Dec 2026 a mechanic got these without cost or profit; now not at all (owner: "cut off").
+    it("given a mechanic > the order list and an order page are closed", async () => {
       const { raw, env, token } = await asRole("mechanic");
       seedCostedProduct(raw);
       seedOrder(raw);
-      const list = await getJson<{ orders: { id: string; profitSatang: number | null }[] }>(
-        env,
-        "/orders",
-        token,
-      );
-      expect(list.body.orders.find((o) => o.id === "o1")!.profitSatang).toBeNull();
-      const page = await getJson<{
-        order: { profitSatang: number | null };
-        money: { itemCostSatang: number; profitSatang: number | null };
-        lines: { unitCostSatang: number }[];
-      }>(env, "/orders/o1", token);
-      expect(page.body.order.profitSatang).toBeNull();
-      expect(page.body.money).toMatchObject({ itemCostSatang: 0, profitSatang: null });
-      expect(page.body.lines.map((l) => l.unitCostSatang)).toEqual([0]);
-    });
-
-    // Bug hunt 15 Nov 2026: a mechanic's allowed save (a tracking number) answered with the whole
-    // saved order row, profit included.
-    it("given a mechanic saving a tracking number > the saved order comes back without profit", async () => {
-      const { raw, env, token } = await asRole("mechanic");
-      seedCostedProduct(raw);
-      seedOrder(raw);
-      const res = await call(
-        env,
-        "/orders/o1",
-        { method: "PATCH", body: JSON.stringify({ trackingNo: "TH123" }) },
-        token,
-      );
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as { order: { profitSatang: number | null } };
-      expect(body.order.profitSatang).toBeNull();
+      for (const path of ["/orders", "/orders/o1", "/stock/movements"]) {
+        expect((await call(env, path, {}, token)).status, path).toBe(403);
+      }
     });
 
     it("given an admin > the order page still shows its cost and profit", async () => {
@@ -11109,14 +11081,17 @@ describe("GET /orders/:id — the slip gate follows the staff role", () => {
     expect(body.order.refundAccountNo).toBe("1234567890");
   });
 
-  for (const role of ["admin", "mechanic"]) {
-    it(`given a ${role} > no slips, and the customer's account number is stripped`, async () => {
-      const { env, token } = await seedOrderAndRole(role);
-      const body = await detail(env, token);
-      expect(body.viewerIsSuperAdmin).toBe(false);
-      expect(body.order.refundAccountNo).toBeNull();
-    });
-  }
+  it("given an admin > no slips, and the customer's account number is stripped", async () => {
+    const { env, token } = await seedOrderAndRole("admin");
+    const body = await detail(env, token);
+    expect(body.viewerIsSuperAdmin).toBe(false);
+    expect(body.order.refundAccountNo).toBeNull();
+  });
+
+  it("given a mechanic > no order at all (owner, 27 Dec 2026)", async () => {
+    const { env, token } = await seedOrderAndRole("mechanic");
+    expect(JSON.stringify(await detail(env, token))).not.toContain("1234567890");
+  });
 
   it("given no session > refused outright, so there is nothing to assume about", async () => {
     // Until 2026-08-25 a sessionless caller still received the page, merely stripped of slips and
@@ -11138,15 +11113,15 @@ describe("GET /orders/:id — the slip gate follows the staff role", () => {
    * makes "unconfigured" the shape of production too, and the default would then promote every
    * signed-in mechanic. The session already knows this person's real role; use it.
    */
-  it("given a mechanic and Access switched off > viewerRole stays mechanic, never super_admin", async () => {
-    const { env, token } = await seedOrderAndRole("mechanic");
+  it("given an admin and Access switched off > viewerRole stays admin, never super_admin", async () => {
+    const { env, token } = await seedOrderAndRole("admin");
     const res = await worker.fetch!(
       new Request("https://x/orders/o1", { headers: { "X-Staff-Session": token } }),
       env,
       ctx,
     );
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { viewerRole: string }).viewerRole).toBe("mechanic");
+    expect(((await res.json()) as { viewerRole: string }).viewerRole).toBe("admin");
   });
 });
 

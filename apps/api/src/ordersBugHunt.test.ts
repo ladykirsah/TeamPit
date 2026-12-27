@@ -536,6 +536,8 @@ describe("the same save sent twice", () => {
 describe("the audit record", () => {
   it("given a person who signs in by PIN and has no email > then the row says who", async () => {
     const { raw, call } = await server();
+    // A ช่าง opens no orders since 27 Dec 2026; an admin without an email still signs in by PIN.
+    raw.exec("UPDATE users SET role = 'admin' WHERE id = 'chang'");
     order(raw, "a", "new", "pending");
     await call("PATCH", "/orders/a", { orderStatus: "confirmed" }, "chang");
     expect(raw.prepare("SELECT user_id AS u, actor_email AS e FROM audit_logs").get()).toEqual({

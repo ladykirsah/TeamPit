@@ -260,6 +260,19 @@ export function canReviewPaymentRole(role: StaffRole): boolean {
 }
 
 /**
+ * ออเดอร์ AirPlus (its claims included) and ประวัติซื้อขาย: the owner and admins. A ช่าง lost both
+ * pages (owner, 27 Dec 2026), so the server refuses them too.
+ */
+export function canOpenOrders(role: StaffRole): boolean {
+  return role !== "mechanic";
+}
+
+/** Whether a request path belongs to one of those two pages. */
+export function isOrdersOrHistoryPath(path: string): boolean {
+  return under(path, "/orders") || under(path, "/claims") || under(path, "/stock/movements");
+}
+
+/**
  * Cancelling an AirPlus order — stock and the coupon go back, and a paid order becomes a refund.
  * The owner or an admin (owner, 30 Oct 2026); a mechanic never. The refund itself stays canRefund.
  */

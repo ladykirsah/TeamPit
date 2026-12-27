@@ -18,6 +18,8 @@ import {
   canReviewClaimRole,
   canReviewPaymentRole,
   canCancelOrderRole,
+  canOpenOrders,
+  isOrdersOrHistoryPath,
   canWrite,
   scanModesFor,
   encryptSecret,
@@ -159,6 +161,16 @@ describe("permissions", () => {
 
   it("cancelling an online order is the owner's or an admin's, never a mechanic's (owner, 30 Oct 2026)", () => {
     expect(allow(canCancelOrderRole)).toEqual(["super_admin", "admin"]);
+  });
+
+  it("AirPlus orders, their claims and the stock history are the owner's and admins' (owner, 27 Dec 2026)", () => {
+    expect(allow(canOpenOrders)).toEqual(["super_admin", "admin"]);
+    for (const path of ["/orders", "/orders/8/claims", "/claims/c1", "/stock/movements"]) {
+      expect(isOrdersOrHistoryPath(path)).toBe(true);
+    }
+    for (const path of ["/stock", "/stock/hold", "/stock/adjust", "/onsite/sales/1", "/orders-x"]) {
+      expect(isOrdersOrHistoryPath(path)).toBe(false);
+    }
   });
 
   it("a mechanic assesses claims; payment approval is never theirs", () => {

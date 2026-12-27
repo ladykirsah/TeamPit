@@ -103,6 +103,24 @@ describe("API gate > staff session is the only gate", () => {
     expect(res.status).toBe(403);
   });
 
+  /** ออเดอร์ AirPlus and ประวัติซื้อขาย were cut from the ช่าง login (owner, 27 Dec 2026). */
+  it("AirPlus orders, claims and stock history > given a signed-in mechanic > 403", async () => {
+    for (const [method, path] of [
+      ["GET", "/orders"],
+      ["GET", "/orders/o1"],
+      ["PATCH", "/claims/c1"],
+      ["GET", "/stock/movements"],
+    ] as const) {
+      const res = await worker.fetch!(
+        new Request(`https://x${path}`, { method, headers: AUTHED }),
+        makeEnv({ signedIn: true, role: "mechanic" }),
+        ctx,
+      );
+      expect(res.status, path).toBe(403);
+      expect(await res.json()).toMatchObject({ reason: "not_for_mechanics" });
+    }
+  });
+
   /** ล้าง on the Payment page is the owner's alone (owner, 30 Oct 2026): the screen hides it from
    *  staff, and the server refuses it too, so a hidden button is not the only lock. */
   it("POST /payments/clear > given a signed-in admin or mechanic > 403", async () => {

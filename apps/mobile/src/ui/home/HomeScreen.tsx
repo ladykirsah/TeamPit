@@ -26,6 +26,7 @@ import { SectionHeading } from "../SectionHeading";
 import { CopyIcon } from "../staff/parts";
 import { RADIUS, SPACE, TYPE, type Theme } from "../theme";
 import { DeskHome } from "./DeskHome";
+import { MechanicHome } from "./MechanicHome";
 import { useHome } from "./useHome";
 import { useTodayMoney } from "./useTodayMoney";
 import { APP_FONT_STYLE } from "@/ui/appFont";
@@ -56,7 +57,17 @@ const tileColour = (tab: OrderTab, theme: Theme) =>
 /** Pages whose frames already rose in this session. */
 const SEEN = new Set<string>();
 
+/** A ช่าง has their own หน้าหลัก (owner, 27 Dec 2026); the owner and admins keep the shop's. */
 export function HomeScreen() {
+  const auth = useAuth();
+  return auth.status === "signed-in" && auth.staff.role === "mechanic" ? (
+    <MechanicHome />
+  ) : (
+    <ShopHome />
+  );
+}
+
+function ShopHome() {
   const auth = useAuth();
   const router = useRouter();
   const { t } = useLang();
