@@ -15,7 +15,6 @@ import {
   rowDate,
   shortOrderStatus,
   sideLabel,
-  splitCar,
   visitCards,
 } from "./customerPage";
 
@@ -55,23 +54,6 @@ describe("plateLine", () => {
   it("given no province > then the plate alone", () => {
     expect(plateLine("1กก 1234", null)).toBe("1กก 1234");
     expect(plateLine("1กก 1234", "  ")).toBe("1กก 1234");
-  });
-});
-
-describe("splitCar", () => {
-  const brands = ["Toyota", "Mitsubishi", "Isuzu", "MG"];
-  it("given a known brand at the start > then brand and the rest", () => {
-    expect(splitCar("Toyota Vigo 2014", brands)).toEqual({ brand: "Toyota", model: "Vigo 2014" });
-  });
-  it("given different letter case > then the list's spelling wins", () => {
-    expect(splitCar("toyota vigo", brands)).toEqual({ brand: "Toyota", model: "vigo" });
-  });
-  it("given a brand that is only the start of a word > then no brand", () => {
-    expect(splitCar("MGX 2020", brands)).toEqual({ brand: null, model: "MGX 2020" });
-  });
-  it("given no known brand or no text > then the text stays whole", () => {
-    expect(splitCar("Ranger 2021", brands)).toEqual({ brand: null, model: "Ranger 2021" });
-    expect(splitCar(null, brands)).toEqual({ brand: null, model: "" });
   });
 });
 

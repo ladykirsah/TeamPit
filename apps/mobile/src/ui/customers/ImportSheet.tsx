@@ -38,7 +38,8 @@ const KIND_WORDS: Record<ImportKind, { th: string; en: string }> = {
 export function useImport(list: CustomerList) {
   const [file, setFile] = useState<{ name: string; rows: string[][] } | null>(null);
   const [plan, setPlan] = useState<ImportPlan | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** How much is in, 0 to 100, while the file is being sent. */
+  const [percent, setPercent] = useState<number | null>(null);
 
   const start = async () => {
     if (Platform.OS !== "web") {
@@ -70,10 +71,10 @@ export function useImport(list: CustomerList) {
   };
 
   const send = async () => {
-    if (!file || busy || !list.token) return;
-    setBusy(true);
+    if (!file || percent !== null || !list.token) return;
+    setPercent(0);
     try {
-      const out = await runImport(importCalls(fetch, API_BASE, list.token), file.rows);
+      const out = await runImport(importCalls(fetch, API_BASE, list.token), file.rows, setPercent);
       close();
       const said = importToast(out);
       list.showToast(said.title, said.detail);
@@ -84,11 +85,11 @@ export function useImport(list: CustomerList) {
         { th: "ยังไม่มีอะไรเปลี่ยน ลองอีกครั้ง", en: "Nothing changed; try again" },
       );
     } finally {
-      setBusy(false);
+      setPercent(null);
     }
   };
 
-  return { start, plan, fileName: file?.name ?? "", close, send };
+  return { start, plan, fileName: file?.name ?? "", percent, close, send };
 }
 
 type Import = ReturnType<typeof useImport>;
@@ -107,9 +108,11 @@ export function ImportSheet({ imp }: { imp: Import }) {
   const { theme } = useTheme();
   const p = imp.plan!;
   const go =
-    p.cars > 0
-      ? { th: `นำเข้า ${p.cars} คัน`, en: `Import ${p.cars} cars` }
-      : { th: `นำเข้า ${p.visits} ครั้ง`, en: `Import ${p.visits} visits` };
+    imp.percent !== null
+      ? { th: `กำลังนำเข้า… ${imp.percent}%`, en: `Importing… ${imp.percent}%` }
+      : p.cars > 0
+        ? { th: `นำเข้า ${p.cars} คัน`, en: `Import ${p.cars} cars` }
+        : { th: `นำเข้า ${p.visits} ครั้ง`, en: `Import ${p.visits} visits` };
   return (
     <Sheet title={t({ th: "นำเข้าจาก Excel", en: "Import from Excel" })} onClose={imp.close}>
       <Group>

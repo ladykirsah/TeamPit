@@ -5,6 +5,7 @@ import type { AccountRow, CarRow } from "@/lib/customersApi";
 import { useLang, useTheme } from "../AppProviders";
 import { useWide } from "../desk/useWide";
 import { Group, Row, SmallButton } from "../orders/parts";
+import { useCarWords } from "../pos/useCarWords";
 import { useScreenChrome } from "../ScreenChrome";
 import { Segmented } from "../Segmented";
 import { SPACE, TYPE } from "../theme";
@@ -235,11 +236,12 @@ function Cars({ list, wide = false }: { list: CustomerList; wide?: boolean }) {
 
 function CarItem({ car, now, last }: { car: CarRow; now: number; last: boolean }) {
   const { t } = useLang();
+  const carWords = useCarWords();
   return (
     <ListRow
       title={plateLine(car.licensePlate, car.plateProvince)}
       right={t(rowDate(car.lastVisitAt, now))}
-      sub={carLine(car)}
+      sub={t(carWords(carLine(car)).line)}
       last={last}
       onPress={() => router.push(carPath(car.licensePlate, car.plateProvince) as never)}
     />

@@ -20,6 +20,7 @@ import { SPACE, TYPE } from "../theme";
 import { ChoiceRow, FieldRow } from "./fields";
 import { PartPicker, ServicePicker } from "./Pickers";
 import { usePos } from "./PosSessionProvider";
+import { useCarWords } from "./useCarWords";
 import { CodeCopy } from "../CodeCopy";
 
 /** เพิ่มสินค้า — search by name or code, or scan. Sold-out parts never show. */
@@ -252,6 +253,7 @@ export function CarSheet(props: { onPick: (car: string) => void; onClose: () => 
   const { onClose } = props;
   const { t } = useLang();
   const pos = usePos();
+  const carWords = useCarWords();
   const [brand, setBrand] = useState<CarBrand | null>(null);
   const [model, setModel] = useState<string | null>(null);
   const [year, setYear] = useState("");
@@ -267,7 +269,7 @@ export function CarSheet(props: { onPick: (car: string) => void; onClose: () => 
           {pos.data.cars.map((b, i) => (
             <ChoiceRow
               key={b.id}
-              label={b.name}
+              label={t(carWords(b.name).line)}
               onPress={() => setBrand(b)}
               last={i === pos.data.cars.length - 1}
             />
@@ -279,7 +281,7 @@ export function CarSheet(props: { onPick: (car: string) => void; onClose: () => 
   if (!model) {
     return (
       <Sheet
-        title={brand.name}
+        title={t(carWords(brand.name).line)}
         left={{ label: t({ th: "‹ ยี่ห้อ", en: "‹ Brands" }), onPress: () => setBrand(null) }}
         onClose={onClose}
         tall
@@ -288,7 +290,7 @@ export function CarSheet(props: { onPick: (car: string) => void; onClose: () => 
           {brand.models.map((m, i) => (
             <ChoiceRow
               key={m.id}
-              label={m.name}
+              label={t(carWords(`${brand.name} ${m.name}`).model)}
               onPress={() => setModel(m.name)}
               last={i === brand.models.length - 1}
             />
@@ -299,7 +301,7 @@ export function CarSheet(props: { onPick: (car: string) => void; onClose: () => 
   }
   return (
     <Sheet
-      title={`${brand.name} ${model}`}
+      title={t(carWords(`${brand.name} ${model}`).line)}
       left={{ label: t({ th: "‹ รุ่น", en: "‹ Models" }), onPress: () => setModel(null) }}
       onClose={onClose}
       onDone={done}

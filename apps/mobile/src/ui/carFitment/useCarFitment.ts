@@ -15,6 +15,7 @@ import { oneAtATime } from "@/lib/oneAtATime";
 import { removePicture, uploadPicture } from "@/lib/partsSetupApi";
 import type { NameDraft } from "@/lib/partsSetupPage";
 import { useAuth } from "../AppProviders";
+import { usePos } from "../pos/PosSessionProvider";
 import type { PictureChange, SaveResult } from "../partsSetup/usePartsSetup";
 import { useToast } from "../staff/useTeam";
 
@@ -29,6 +30,8 @@ export function useCarFitment() {
   const [failed, setFailed] = useState(false);
   const saves = useRef(oneAtATime()).current;
   const { toast, showToast } = useToast();
+  // ลูกค้า, ทำบิล and งานซ่อม say a car by this setting's names.
+  const { reloadCars } = usePos().data;
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -49,7 +52,7 @@ export function useCarFitment() {
   const run = async (work: () => Promise<SaveResult>): Promise<SaveResult> => {
     try {
       const out = await saves.run(work);
-      await load();
+      await Promise.all([load(), reloadCars()]);
       return out;
     } catch {
       return "failed";
@@ -100,7 +103,7 @@ export function useCarFitment() {
     } catch {
       showToast({ th: "ลบไม่สำเร็จ", en: "Not deleted" }, { th: "ลองอีกครั้ง", en: "Try again" });
     }
-    await load();
+    await Promise.all([load(), reloadCars()]);
     return gone;
   };
 

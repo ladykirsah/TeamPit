@@ -172,7 +172,9 @@ export function modelProblems(
   const out: Partial<Record<"nameEn" | "yearFrom", Phrase>> = {};
   if (!d.nameEn.trim()) out.nameEn = { th: "ยังไม่ได้ใส่ชื่ออังกฤษ", en: "Add the English name" };
   const typed = [d.yearFrom, d.yearTo].map((y) => y.trim());
-  if (!typed[0]) out.yearFrom = { th: "ยังไม่ได้ใส่ปีเริ่ม", en: "Add the start year" };
+  // Models taken from the old customer files have no years: their names can change without one.
+  const noYears = !typed[1] && siblings.some((m) => m.id === d.id && m.yearFrom == null);
+  if (!typed[0] && !noYears) out.yearFrom = { th: "ยังไม่ได้ใส่ปีเริ่ม", en: "Add the start year" };
   // A year typed short was saved as no year at all (audit, 24 Dec 2026).
   else if (typed.some((y) => y && year(y) === null)) {
     out.yearFrom = { th: "ปีใส่เป็นตัวเลข 4 หลัก เช่น 2022", en: "Years are 4 digits, e.g. 2022" };

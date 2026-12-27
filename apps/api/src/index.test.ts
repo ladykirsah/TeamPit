@@ -681,23 +681,23 @@ describe("searchCustomers", () => {
     const { db } = makeDb({});
     const prepare = vi.spyOn(db, "prepare");
     await searchCustomers(db, "vigo");
-    const sql = prepare.mock.calls[0]?.[0] as string;
+    const sql = prepare.mock.calls.at(-1)?.[0] as string;
     // A shopper searching a car model ("vigo") must match the vehicle it belongs to.
-    expect(sql).toContain("b.vehicle LIKE ?");
-    expect(sql).toContain("c.car_model LIKE ?");
+    expect(sql).toContain("instr(lower(b.vehicle)");
+    expect(sql).toContain("instr(lower(c.car_model)");
     // Still matches the original fields too.
-    expect(sql).toContain("x.license_plate LIKE ?");
-    expect(sql).toContain("c.phone LIKE ?");
-    expect(sql).toContain("c.customer_name LIKE ?");
+    expect(sql).toContain("instr(lower(x.license_plate)");
+    expect(sql).toContain("instr(c.phone");
+    expect(sql).toContain("instr(lower(c.customer_name)");
   });
 
   it("also matches by bill / sale number, so typing a bill ID finds its car", async () => {
     const { db } = makeDb({});
     const prepare = vi.spyOn(db, "prepare");
     await searchCustomers(db, "DA-25080201");
-    const sql = prepare.mock.calls[0]?.[0] as string;
+    const sql = prepare.mock.calls.at(-1)?.[0] as string;
     // A bill number belongs to a plate via onsite_sales; the search must reach it.
-    expect(sql).toContain("sale_number LIKE ?");
+    expect(sql).toContain("instr(lower(os.sale_number)");
     expect(sql).toContain("FROM onsite_sales");
   });
 
@@ -3991,6 +3991,26 @@ describe("plates saved one way (plan 8.5)", () => {
     for (const typed of ["กข1234", "กข-12", "1234"]) {
       const rows = (await searchCustomers(asD1(car()), typed)) as { licensePlate: string }[];
       expect(rows.map((r) => r.licensePlate)).toEqual(["กข 1234"]);
+    }
+  });
+
+  it("searchCustomers > a car saved in English is found by its Thai name", async () => {
+    const db = car();
+    db.exec(`UPDATE customers SET car_model = 'Zeta Vigor 2012';
+      INSERT INTO car_brands (id, name, name_th, sort_order, created_at)
+      VALUES ('b9', 'Zeta', 'ซีต้า', 0, 1);
+      INSERT INTO car_models (id, name, name_th, sort_order, created_at, car_brand_id)
+      VALUES ('m8', 'Vigor', 'วีกอร์', 0, 1, 'b9'), ('m9', 'Viola', 'วีโอล่า', 0, 1, 'b9')`);
+    for (const [typed, found] of [
+      ["วีกอร์", 1],
+      ["ซีต้า วีกอร์", 1],
+      ["ซีต้า", 1],
+      // Longer than the 50 bytes D1 allows a LIKE pattern.
+      ["ซีต้า วีกอร์ 2012 ซีต้า วีกอร์ 2012", 0],
+      ["vigor", 1],
+      ["วีโอล่า", 0],
+    ] as const) {
+      expect(await searchCustomers(asD1(db), typed)).toHaveLength(found);
     }
   });
 

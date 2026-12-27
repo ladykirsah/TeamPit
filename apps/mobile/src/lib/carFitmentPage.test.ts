@@ -174,6 +174,11 @@ describe("model form", () => {
     });
   });
 
+  it("given a model saved with no years > its names can change without one", () => {
+    const old = { ...VIGO, yearFrom: null, yearTo: null };
+    expect(modelProblems({ ...modelDraft(old), nameTh: "วีโก้ 2" }, [old])).toEqual({});
+  });
+
   // Audit, 24 Dec 2026: "202" was saved as no year, and 2022–1999 was saved as typed.
   it("given a year typed short, or an end before the start > says so, and saves nothing", () => {
     const d = { ...modelDraft(), nameEn: "Yaris" };

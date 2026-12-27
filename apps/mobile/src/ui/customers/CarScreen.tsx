@@ -6,7 +6,6 @@ import {
   longDate,
   openQuote,
   phonesOf,
-  splitCar,
   visitCards,
   type QuoteCard,
 } from "@/lib/customerPage";
@@ -19,6 +18,7 @@ import { useWide } from "../desk/useWide";
 import { LineIcon } from "../LineIcon";
 import { ICON } from "../orders/icons";
 import { Group, SmallButton } from "../orders/parts";
+import { useCarWords } from "../pos/useCarWords";
 import { useScreenChrome } from "../ScreenChrome";
 import { RADIUS, SPACE, TYPE } from "../theme";
 import { EditSheet } from "./EditSheet";
@@ -112,9 +112,11 @@ export function CarScreen() {
  * computer's ทำใบเสนอราคา at the row's end, the car beside the plate (DeskCustomers board).
  */
 function Header({ page, plate, action }: { page: CarPage; plate: string; action?: ReactNode }) {
+  const { t } = useLang();
   const { theme } = useTheme();
   const c = page.detail!.customer;
-  const car = splitCar(c?.carModel?.trim() || page.detail!.vehicle, page.brands);
+  const carWords = useCarWords();
+  const car = carWords(c?.carModel?.trim() || page.detail!.vehicle);
   return (
     <View style={[styles.header, action ? styles.wideHeader : null]}>
       <View style={action ? null : styles.grow}>
@@ -126,9 +128,11 @@ function Header({ page, plate, action }: { page: CarPage; plate: string; action?
         ) : null}
       </View>
       <View style={styles.carCol}>
-        {car.brand && <Text style={[TYPE.body, { color: theme.text }]}>{car.brand}</Text>}
-        {car.model !== "" && (
-          <Text style={[TYPE.subhead, styles.right, { color: theme.textMuted }]}>{car.model}</Text>
+        {car.brand && <Text style={[TYPE.body, { color: theme.text }]}>{t(car.brand)}</Text>}
+        {car.model.en !== "" && (
+          <Text style={[TYPE.subhead, styles.right, { color: theme.textMuted }]}>
+            {t(car.model)}
+          </Text>
         )}
       </View>
       {action && (
