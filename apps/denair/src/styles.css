@@ -8,7 +8,7 @@
   color-scheme: light;
   --paper: #ebebeb;
   --hm-ink: #1a1a1a;
-  --hm-grey: #6e6e73;
+  --hm-grey: #5f5f64; /* 5.2:1 on the grey page; AirPlus's #6e6e73 is 4.25, Google asks 4.5 */
   --hm-blue: #015abf;
   --font-body:
     -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", "Thonburi", "Krung Thep",
@@ -273,7 +273,7 @@ a {
   padding: 0 10px 0 16px;
   border-radius: 999px;
   background: var(--lk-orange);
-  color: var(--lk-dark);
+  color: #111; /* the shop's dark grey on this orange is 4.33:1, Google asks 4.5 */
   font-size: 17px;
   font-weight: 600;
   line-height: 1.29;
@@ -345,7 +345,7 @@ a {
   top: 8px;
   font-size: 11px;
   line-height: 1.27;
-  color: rgba(0, 0, 0, 0.55);
+  color: rgba(0, 0, 0, 0.65);
 }
 
 /* ── foot ──────────────────────────────────────────────────────────────────────────────── */
@@ -679,7 +679,7 @@ a.lk-t:focus-visible,
   height: 44px;
   margin: -4px 0;
   padding: 4px 0;
-  color: #6e6e73;
+  color: var(--hm-grey);
   font-size: 15px;
   font-weight: 600;
   line-height: 36px;
@@ -1050,7 +1050,7 @@ a.lk-t:focus-visible,
 }
 .ask summary svg {
   flex-shrink: 0;
-  color: #6e6e73;
+  color: var(--hm-grey);
   rotate: 90deg;
   transition: rotate 280ms var(--lk-ease);
 }
