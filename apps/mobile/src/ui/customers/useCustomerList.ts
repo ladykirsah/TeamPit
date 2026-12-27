@@ -1,5 +1,6 @@
 import type { Phrase } from "@l-shopee/shared/lang";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { canSeeAirplus } from "@l-shopee/core";
 import { API_BASE } from "@/lib/config";
 import {
   fetchAccounts,
@@ -23,6 +24,8 @@ const TOAST_MS = 3500;
 export function useCustomerList() {
   const auth = useAuth();
   const token = auth.status === "signed-in" ? auth.token : "";
+  /** A ช่าง sees เด่นแอร์'s cars and their history: no AirPlus side, no summary (owner, 27 Dec 2026). */
+  const seesAll = auth.status === "signed-in" && canSeeAirplus(auth.staff.role);
   const [side, setSide] = useState<Side>("shop");
   const [q, setQ] = useState("");
   const [cars, setCars] = useState<CarRow[] | null>(null);
@@ -48,8 +51,8 @@ export function useCustomerList() {
   const loadSummary = useCallback(async () => {
     if (!token) return;
     const [shop, airplus, name] = await Promise.allSettled([
-      fetchSummary(fetch, API_BASE, token, "shop"),
-      fetchSummary(fetch, API_BASE, token, "airplus"),
+      seesAll ? fetchSummary(fetch, API_BASE, token, "shop") : null,
+      seesAll ? fetchSummary(fetch, API_BASE, token, "airplus") : null,
       readShopAccounts(fetch, API_BASE, token),
     ]);
     setSummary({
@@ -57,7 +60,7 @@ export function useCustomerList() {
       airplus: airplus.status === "fulfilled" ? airplus.value : null,
     });
     if (name.status === "fulfilled") setShopName(name.value.name);
-  }, [token]);
+  }, [token, seesAll]);
 
   const loadRows = useCallback(
     async (which: Side, text: string) => {
@@ -124,6 +127,7 @@ export function useCustomerList() {
 
   return {
     token,
+    seesAll,
     side,
     switchSide,
     q,

@@ -10520,12 +10520,10 @@ describe("role enforcement on money, catalog and payment routes", () => {
       ["PUT", "/shop-info/airplus"],
       ["POST", "/coupons"],
       ["POST", "/banners"],
-      ["POST", "/campaigns"],
       ["POST", "/services"],
       ["POST", "/affiliate-items"],
       ["PUT", "/terms/template"],
       ["POST", "/import/customers"],
-      ["PATCH", "/storefront-customers/u1"],
     ];
     for (const [method, path] of writes) {
       it(`given a mechanic > ${method} ${path} > 403 mechanic_read_only`, async () => {
@@ -10533,6 +10531,19 @@ describe("role enforcement on money, catalog and payment routes", () => {
         const res = await call(env, path, { method, body: "{}" }, token);
         expect(res.status).toBe(403);
         expect(((await res.json()) as { reason: string }).reason).toBe("mechanic_read_only");
+      });
+    }
+
+    // Closed to a ช่าง for reading too since 27 Dec 2026, so that gate answers first.
+    for (const [method, path] of [
+      ["POST", "/campaigns"],
+      ["PATCH", "/storefront-customers/u1"],
+    ] as const) {
+      it(`given a mechanic > ${method} ${path} > 403 not_for_mechanics`, async () => {
+        const { env, token } = await asRole("mechanic");
+        const res = await call(env, path, { method, body: "{}" }, token);
+        expect(res.status).toBe(403);
+        expect(((await res.json()) as { reason: string }).reason).toBe("not_for_mechanics");
       });
     }
 
@@ -10889,13 +10900,13 @@ describe("role enforcement on money, catalog and payment routes", () => {
       expect(body.sales[0]!.grossProfitSatang).toBe(130000);
     });
 
-    it("given a mechanic > the product page sends cost 0, prices intact", async () => {
+    it("given a mechanic > the product page sends cost 0 and no online price (owner, 27 Dec 2026)", async () => {
       const { raw, env, token } = await asRole("mechanic");
       seedCostedProduct(raw);
       const { body } = await getJson<{
         pricing: { itemCostSatang: number; onlinePriceSatang: number };
       }>(env, "/products/p1", token);
-      expect(body.pricing).toMatchObject({ itemCostSatang: 0, onlinePriceSatang: 450000 });
+      expect(body.pricing).toMatchObject({ itemCostSatang: 0, onlinePriceSatang: 0 });
     });
 
     it("given an admin > the product page still sends the cost", async () => {
@@ -11758,15 +11769,19 @@ describe("product money: who may change a price, and who may see margin", () => 
       expect(await listCost(env, token)).toBe(0);
     });
 
-    it("given a mechanic > the SELLING prices still come through; they are not secret", async () => {
-      const { env, token } = await seed("mechanic");
-      const res = await worker.fetch!(
-        new Request("https://x/products", { headers: { "X-Staff-Session": token } }),
-        env,
-        ctx,
-      );
-      const body = (await res.json()) as { products: { onlinePriceSatang: number }[] };
-      expect(body.products[0]!.onlinePriceSatang).toBe(95000);
+    it("given a mechanic > no online price; given an admin > it still comes (owner, 27 Dec 2026)", async () => {
+      const online = async (role: "mechanic" | "admin") => {
+        const { env, token } = await seed(role);
+        const res = await worker.fetch!(
+          new Request("https://x/products", { headers: { "X-Staff-Session": token } }),
+          env,
+          ctx,
+        );
+        const body = (await res.json()) as { products: { onlinePriceSatang: number }[] };
+        return body.products[0]!.onlinePriceSatang;
+      };
+      expect(await online("mechanic")).toBe(0);
+      expect(await online("admin")).toBe(95000);
     });
   });
 });

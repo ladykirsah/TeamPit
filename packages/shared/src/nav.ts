@@ -197,6 +197,11 @@ export function navGroupsFor(role: StaffRole, shop: ShopReach = WITH_AIRPLUS): N
   })).filter((g) => g.links.length > 0);
 }
 
+/** An AirPlus account's page sits under ลูกค้า, which a ช่าง keeps for เด่นแอร์'s cars (owner, 27 Dec 2026). */
+const AIRPLUS_CUSTOMERS = "/customers/airplus";
+
+const under = (path: string, area: string) => path === area || path.startsWith(`${area}/`);
+
 /** Who a closed page is for: the owner, the owner and admins, or shops with the AirPlus website. */
 export type ClosedFor = "owner" | "owner-admin" | "airplus";
 
@@ -212,6 +217,7 @@ export function pageClosed(
 ): ClosedFor | null {
   const href = activeHref(path);
   if (!href) return null;
+  if (role === "mechanic" && under(path, AIRPLUS_CUSTOMERS)) return "owner-admin";
   if (HIDDEN_FROM[role].has(href)) return HIDDEN_FROM.admin.has(href) ? "owner" : "owner-admin";
   if (!shop.airplus && AIRPLUS_ONLY.has(href)) return "airplus";
   return null;

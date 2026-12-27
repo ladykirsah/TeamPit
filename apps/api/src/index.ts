@@ -17,6 +17,7 @@ import {
   withoutLineCost,
   withoutOrderDetailCost,
   withoutOrderProfit,
+  withoutOnlinePrices,
   withoutProductCost,
 } from "./viewerMoney";
 import {
@@ -94,9 +95,9 @@ import {
   canReviewPaymentRole,
   canViewSlips,
   canEditPrice,
-  canOpenOrders,
+  canSeeAirplus,
   canSeeProfit,
-  isOrdersOrHistoryPath,
+  isClosedToMechanics,
   sellingPricesChanged,
   type SellingPriceFields,
   type StaffRole,
@@ -3032,6 +3033,7 @@ export async function listProducts(
   env: Env,
   seesProfit = true,
   byVariant = false,
+  seesOnlinePrices = true,
 ): Promise<Response> {
   // ?by=variant (ทำบิล, ออกบาร์โค้ด, แฟลชเซล): one row per size, with its own code, photo, price and
   // stock. Otherwise one row per product, its first size standing in for it (owner, 7 Nov 2026).
@@ -3098,9 +3100,13 @@ export async function listProducts(
   ).all();
   // Margin is price minus cost, so withholding the COST is what actually hides it. Blanking the
   // number in the page while shipping the input would be decoration — anyone reading the response
-  // could do the subtraction. Selling prices stay: those are not secret.
+  // could do the subtraction. Selling prices stay, but a ช่าง gets the shop's own two (เด่นแอร์ and
+  // ช่าง), not the online ones (owner, 27 Dec 2026).
   if (!seesProfit) {
     for (const row of results as { itemCostSatang?: number }[]) row.itemCostSatang = 0;
+  }
+  if (!seesOnlinePrices) {
+    for (const row of results as { onlinePriceSatang?: number }[]) row.onlinePriceSatang = 0;
   }
   // The phone's รถ filter goes brand › model › years (owner, 31 Oct 2026), so each row carries its
   // cars as a list rather than the brands-only CSV the old table filters on.
@@ -8889,9 +8895,10 @@ const worker = {
       if (gate instanceof Response) return gate;
     }
 
-    // ออเดอร์ AirPlus (with its claims) and ประวัติซื้อขาย are closed to a ช่าง (owner, 27 Dec 2026).
-    if (isOrdersOrHistoryPath(url.pathname)) {
-      const gate = await requireRole(request, env, canOpenOrders, "not_for_mechanics");
+    // The AirPlus orders, claims and customers, ประวัติซื้อขาย and ลูกค้า's summary are closed to a ช่าง
+    // (owner, 27 Dec 2026).
+    if (isClosedToMechanics(url.pathname)) {
+      const gate = await requireRole(request, env, canSeeAirplus, "not_for_mechanics");
       if (gate instanceof Response) return gate;
     }
 
@@ -8948,6 +8955,7 @@ const worker = {
         env,
         viewer ? canSeeProfit(viewer.role) : false,
         url.searchParams.get("by") === "variant",
+        viewer ? canSeeAirplus(viewer.role) : false,
       );
     }
 
@@ -9977,7 +9985,9 @@ const worker = {
       // The page's ตัวเลือกสินค้า and กลุ่มสินค้า sections (7 Nov 2026).
       const choices = await readChoices(env.DB, productById[1]!);
       const body = { ...detail, ...choices, group: await readGroup(env.DB, productById[1]!) };
-      return json(seesCost(viewerStaff) ? body : withoutProductCost(body));
+      const costed = seesCost(viewerStaff) ? body : withoutProductCost(body);
+      const online = viewerStaff ? canSeeAirplus(viewerStaff.role) : false;
+      return json(online ? costed : withoutOnlinePrices(costed));
     }
     if (productById && request.method === "PATCH") {
       const actor = await requireStaff(request, env);

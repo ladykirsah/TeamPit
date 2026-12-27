@@ -9,6 +9,7 @@ import {
   type ProductForm,
 } from "@/lib/productEdit";
 import type { ProductRow } from "@/lib/productList";
+import { shownPrices } from "@/lib/productPage";
 import { partlySaved, productSaver, saveProblem } from "@/lib/productSave";
 import { fetchProductDetail, saveProduct } from "@/lib/productsApi";
 import { stockSaver, type StockSaver } from "@/lib/stockSave";
@@ -106,6 +107,7 @@ export function StockPriceSheet({ list, row }: { list: ProductList; row: Product
     }
   };
 
+  const prices = shownPrices(PRICES, list.rights.seesOnlinePrices);
   const sized = (row.choiceCount ?? 1) > 1;
   // Sizes keep their own stock and prices: pick the size first (11 Nov 2026).
   if (detail && (detail.choices?.length ?? 0) > 0) {
@@ -168,7 +170,7 @@ export function StockPriceSheet({ list, row }: { list: ProductList; row: Product
           </Group>
           <SmallHeading text={t({ th: "ราคา", en: "Prices" })} />
           <Group>
-            {PRICES.map((p, i) => (
+            {prices.map((p, i) => (
               <View key={p.key}>
                 <InputRow
                   label={t(p.label)}
@@ -178,7 +180,7 @@ export function StockPriceSheet({ list, row }: { list: ProductList; row: Product
                   keyboardType="decimal-pad"
                   editable={list.rights.prices}
                   onChange={(v) => setForm({ ...form, [p.key]: v })}
-                  last={i === PRICES.length - 1}
+                  last={i === prices.length - 1}
                 />
                 {errors[p.key] ? <FieldError text={t(errors[p.key]!)} /> : null}
               </View>

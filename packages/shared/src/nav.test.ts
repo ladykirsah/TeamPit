@@ -203,6 +203,13 @@ describe("pageClosed", () => {
     }
   });
 
+  it("pageClosed > given a ช่าง on ลูกค้า > then the shop's cars open and an AirPlus account does not", () => {
+    expect(pageClosed("mechanic", "/customers", DEN_AIR)).toBeNull();
+    expect(pageClosed("mechanic", "/customers/กข 1234/b1", DEN_AIR)).toBeNull();
+    expect(pageClosed("mechanic", "/customers/airplus/a1", DEN_AIR)).toBe("owner-admin");
+    expect(pageClosed("admin", "/customers/airplus/a1", DEN_AIR)).toBeNull();
+  });
+
   it("pageClosed > given an admin on การเงิน's AirPlus tab > then it is the owner's page", () => {
     expect(pageClosed("admin", "/sales/airplus", DEN_AIR)).toBe("owner");
   });

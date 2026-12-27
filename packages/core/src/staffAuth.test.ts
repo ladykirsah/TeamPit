@@ -18,8 +18,8 @@ import {
   canReviewClaimRole,
   canReviewPaymentRole,
   canCancelOrderRole,
-  canOpenOrders,
-  isOrdersOrHistoryPath,
+  canSeeAirplus,
+  isClosedToMechanics,
   canWrite,
   scanModesFor,
   encryptSecret,
@@ -164,12 +164,31 @@ describe("permissions", () => {
   });
 
   it("AirPlus orders, their claims and the stock history are the owner's and admins' (owner, 27 Dec 2026)", () => {
-    expect(allow(canOpenOrders)).toEqual(["super_admin", "admin"]);
-    for (const path of ["/orders", "/orders/8/claims", "/claims/c1", "/stock/movements"]) {
-      expect(isOrdersOrHistoryPath(path)).toBe(true);
+    expect(allow(canSeeAirplus)).toEqual(["super_admin", "admin"]);
+    for (const path of [
+      "/orders",
+      "/orders/8/claims",
+      "/claims/c1",
+      "/stock/movements",
+      "/storefront-customers",
+      "/storefront-customers/c1",
+      "/customers/summary",
+      "/campaigns",
+      "/variant-search",
+    ]) {
+      expect(isClosedToMechanics(path)).toBe(true);
     }
-    for (const path of ["/stock", "/stock/hold", "/stock/adjust", "/onsite/sales/1", "/orders-x"]) {
-      expect(isOrdersOrHistoryPath(path)).toBe(false);
+    for (const path of [
+      "/stock",
+      "/stock/hold",
+      "/stock/adjust",
+      "/onsite/sales/1",
+      "/orders-x",
+      "/customers",
+      "/customers/กข 1234",
+      "/products",
+    ]) {
+      expect(isClosedToMechanics(path)).toBe(false);
     }
   });
 

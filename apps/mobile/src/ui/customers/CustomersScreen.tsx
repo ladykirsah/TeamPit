@@ -53,7 +53,7 @@ export function CustomersScreen() {
     list.side === "shop"
       ? t({ th: "ทะเบียน รถ บิล หรือเบอร์โทร", en: "Plate, car, bill or phone" })
       : t({ th: "รหัส ชื่อ เบอร์ หรืออีเมล", en: "Code, name, phone or email" });
-  const sides = (
+  const sides = list.seesAll && (
     <Segmented
       label={t({ th: "ลูกค้าของ", en: "Customers of" })}
       options={[
@@ -81,7 +81,7 @@ export function CustomersScreen() {
       <View>
         <Subtitle list={list} />
         <View style={styles.filters}>
-          <View style={styles.sides}>{sides}</View>
+          {sides && <View style={styles.sides}>{sides}</View>}
           <SearchField value={list.q} onChange={list.setQ} placeholder={placeholder} inline />
         </View>
         {list.q.trim() === "" && list.summary && <Summary list={list} />}
@@ -95,7 +95,7 @@ export function CustomersScreen() {
   return (
     <View>
       <Subtitle list={list} />
-      <View style={styles.seg}>{sides}</View>
+      {sides && <View style={styles.seg}>{sides}</View>}
       {list.q.trim() === "" && list.summary && <Summary list={list} />}
       <SearchField value={list.q} onChange={list.setQ} placeholder={placeholder} />
       {retry}

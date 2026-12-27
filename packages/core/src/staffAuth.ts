@@ -266,16 +266,28 @@ export function canReviewPaymentRole(role: StaffRole): boolean {
 }
 
 /**
- * ออเดอร์ AirPlus (its claims included) and ประวัติซื้อขาย: the owner and admins. A ช่าง lost both
- * pages (owner, 27 Dec 2026), so the server refuses them too.
+ * The AirPlus side of the shop: its orders, claims, customers and prices. The owner and admins. A ช่าง
+ * lost the orders and ประวัติซื้อขาย, then the AirPlus customers, ลูกค้า's summary and every online
+ * price (owner, 27 Dec 2026), so the server refuses or withholds them too.
  */
-export function canOpenOrders(role: StaffRole): boolean {
+export function canSeeAirplus(role: StaffRole): boolean {
   return role !== "mechanic";
 }
 
-/** Whether a request path belongs to one of those two pages. */
-export function isOrdersOrHistoryPath(path: string): boolean {
-  return under(path, "/orders") || under(path, "/claims") || under(path, "/stock/movements");
+const CLOSED_TO_MECHANICS = [
+  "/orders",
+  "/claims",
+  "/stock/movements",
+  "/storefront-customers",
+  "/customers/summary",
+  // Flash sales and their product picker carry the AirPlus prices.
+  "/campaigns",
+  "/variant-search",
+];
+
+/** Whether a request path is behind one of those pages. */
+export function isClosedToMechanics(path: string): boolean {
+  return CLOSED_TO_MECHANICS.some((area) => under(path, area));
 }
 
 /**

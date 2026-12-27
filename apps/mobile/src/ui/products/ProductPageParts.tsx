@@ -35,11 +35,15 @@ export function PriceLines({ page, pricing }: { page: ProductPage; pricing?: Pri
   const shown = pricing === undefined ? d.pricing : pricing;
   return (
     <>
-      {priceRows(shown, page.rights.seesCost, page.shopeeFeeBp, page.otherFeeBp).map(
-        (row, i, all) => (
-          <PriceItem key={row.key} row={row} last={i === all.length - 1} />
-        ),
-      )}
+      {priceRows(
+        shown,
+        page.rights.seesCost,
+        page.shopeeFeeBp,
+        page.otherFeeBp,
+        page.rights.seesOnlinePrices,
+      ).map((row, i, all) => (
+        <PriceItem key={row.key} row={row} last={i === all.length - 1} />
+      ))}
     </>
   );
 }

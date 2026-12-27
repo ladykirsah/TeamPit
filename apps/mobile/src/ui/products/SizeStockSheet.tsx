@@ -16,6 +16,7 @@ import {
 } from "@/lib/productChoices";
 import type { ProductDetail } from "@/lib/productEdit";
 import type { ProductRow } from "@/lib/productList";
+import { shownPrices } from "@/lib/productPage";
 import { partlySaved, saveProblem } from "@/lib/productSave";
 import { stockSaver, type StockSaver } from "@/lib/stockSave";
 import { useAuth, useLang, useTheme } from "../AppProviders";
@@ -118,6 +119,7 @@ function SizeForm(props: {
   const auth = useAuth();
   const token = auth.status === "signed-in" ? auth.token : "";
   const { list, row, choice } = props;
+  const prices = shownPrices(PRICES, list.rights.seesOnlinePrices);
   const stored = choiceFormFrom(choice);
   const [form, setForm] = useState<ChoiceForm>(stored);
   const [busy, setBusy] = useState(false);
@@ -207,7 +209,7 @@ function SizeForm(props: {
       </Group>
       <SmallHeading text={t({ th: "ราคา", en: "Prices" })} />
       <Group>
-        {PRICES.map((p, i) => (
+        {prices.map((p, i) => (
           <View key={p.key}>
             <InputRow
               label={t(p.label)}
@@ -217,7 +219,7 @@ function SizeForm(props: {
               keyboardType="decimal-pad"
               editable={list.rights.prices}
               onChange={(v) => setForm({ ...form, [p.key]: v })}
-              last={i === PRICES.length - 1}
+              last={i === prices.length - 1}
             />
             {errors[p.key] ? <FieldError text={t(errors[p.key]!)} /> : null}
           </View>

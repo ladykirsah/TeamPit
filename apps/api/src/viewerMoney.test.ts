@@ -4,6 +4,7 @@ import {
   withoutLineCost,
   withoutOrderDetailCost,
   withoutOrderProfit,
+  withoutOnlinePrices,
   withoutProductCost,
 } from "./viewerMoney";
 
@@ -27,6 +28,31 @@ describe("withoutProductCost", () => {
 
   it("given a product with no pricing and no sizes > sends it unchanged", () => {
     expect(withoutProductCost({ pricing: null })).toEqual({ pricing: null });
+  });
+});
+
+describe("withoutOnlinePrices", () => {
+  it("given a product with sizes > every online price is 0, the เด่นแอร์ and ช่าง prices stay", () => {
+    const own = { targetPriceSatang: 345000, b2bPriceSatang: 310000 };
+    const all = {
+      ...own,
+      onlinePriceSatang: 1,
+      shopeePriceSatang: 2,
+      lazadaPriceSatang: 3,
+      thaimartPriceSatang: 4,
+    };
+    const none = {
+      ...own,
+      onlinePriceSatang: 0,
+      shopeePriceSatang: 0,
+      lazadaPriceSatang: 0,
+      thaimartPriceSatang: 0,
+    };
+    const out = withoutOnlinePrices({
+      pricing: all,
+      choices: [{ pricing: all }, { pricing: null }],
+    });
+    expect(out).toEqual({ pricing: none, choices: [{ pricing: none }, { pricing: null }] });
   });
 });
 
