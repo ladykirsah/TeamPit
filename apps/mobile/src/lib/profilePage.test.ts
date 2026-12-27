@@ -51,6 +51,10 @@ describe("accessRows", () => {
     expect(accessRows({ email: null, role: "mechanic" })).toEqual(["pin"]);
   });
 
+  it("given a mechanic with an email > then still only รหัส 6 หลัก: they have no password", () => {
+    expect(accessRows({ email: "m@shop.test", role: "mechanic" })).toEqual(["pin"]);
+  });
+
   it("given an admin with an email > then no emergency key, which is the owner's alone", () => {
     expect(accessRows({ email: "a@shop.test", role: "admin" })).toEqual(["password", "pin"]);
   });

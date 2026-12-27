@@ -32,6 +32,7 @@ import {
   payoutProblem,
   settleMonth,
   startDayOf,
+  usesPassword,
   type LeaveHalves,
 } from "@l-shopee/core";
 import type { StaffIdentity } from "./staffSession";
@@ -195,8 +196,9 @@ export async function listStaff(db: D1Database, actor: StaffIdentity): Promise<R
  * One insert rather than "insert, then set the PIN": a person saved without the PIN they were
  * given would be an account with no way in, and a retry would then trip over the half-saved row.
  *
- * Email is optional (0097). Without one the person signs in by PIN alone, so a PIN is required and
- * a password is refused — with no email there is no box a password could ever be typed into.
+ * Email is optional (0097). A ช่าง always signs in by PIN alone, so a PIN is required and a password
+ * is not kept. Anyone else without an email also signs in by PIN alone: a PIN is required and a
+ * password is refused — with no email there is no box a password could ever be typed into.
  *
  * Every refusal is a `fieldError`, so the app can put it under the box it belongs to.
  */
@@ -241,7 +243,8 @@ export async function createStaff(
   if (input.password != null && typeof input.password !== "string") {
     return fieldError(400, "password_too_short", "password", "The password must be text.");
   }
-  const password = input.password ?? "";
+  // A ช่าง has no password: one sent anyway (a page opened before this rule) is not kept.
+  const password = usesPassword(role) ? (input.password ?? "") : "";
   if (!email && password) {
     return fieldError(
       400,
@@ -249,6 +252,9 @@ export async function createStaff(
       "password",
       "A password needs an email to sign in with.",
     );
+  }
+  if (!usesPassword(role) && !pin) {
+    return fieldError(400, "pin_required", "pin", "A mechanic signs in by PIN — set one.");
   }
   if (!email && !pin) {
     return fieldError(

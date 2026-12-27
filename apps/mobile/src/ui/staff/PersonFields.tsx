@@ -1,4 +1,5 @@
 import type { Phrase } from "@l-shopee/shared/lang";
+import { usesPassword } from "@l-shopee/core";
 import * as Crypto from "expo-crypto";
 import { StyleSheet, View, type KeyboardTypeOptions } from "react-native";
 import type { PersonDraft } from "@/lib/staffForm";
@@ -197,30 +198,34 @@ export function PersonFields(props: {
       )}
     </Block>
   );
+  // A ช่าง signs in with the 6-digit code alone, so there is no รหัสผ่าน box to fill.
+  const password = usesPassword(draft.role);
   const codes = (
     <>
       <Block title={t({ th: "การเข้าใช้งาน", en: "Sign-in" })}>
-        <CodeInput
-          label={t({ th: "รหัสผ่าน", en: "Password" })}
-          value={draft.password}
-          placeholder={notNeeded}
-          onChange={(password) => props.onChange({ password })}
-          tools={
-            <View style={styles.tools}>
-              {draft.password ? (
-                <CopyIcon
-                  value={draft.password}
-                  what={{ th: "รหัสผ่าน", en: "password" }}
-                  onCopied={props.onCopied}
+        {password && (
+          <CodeInput
+            label={t({ th: "รหัสผ่าน", en: "Password" })}
+            value={draft.password}
+            placeholder={notNeeded}
+            onChange={(typed) => props.onChange({ password: typed })}
+            tools={
+              <View style={styles.tools}>
+                {draft.password ? (
+                  <CopyIcon
+                    value={draft.password}
+                    what={{ th: "รหัสผ่าน", en: "password" }}
+                    onCopied={props.onCopied}
+                  />
+                ) : null}
+                <PillButton
+                  label={t({ th: "สุ่มให้", en: "Random" })}
+                  onPress={() => props.onChange({ password: randomPassword(bytes) })}
                 />
-              ) : null}
-              <PillButton
-                label={t({ th: "สุ่มให้", en: "Random" })}
-                onPress={() => props.onChange({ password: randomPassword(bytes) })}
-              />
-            </View>
-          }
-        />
+              </View>
+            }
+          />
+        )}
         <CodeInput
           label={t({ th: "รหัส 6 หลัก", en: "6-digit code" })}
           value={draft.pin}
@@ -245,11 +250,11 @@ export function PersonFields(props: {
           last
         />
       </Block>
-      {errors("password", "pin")}
+      {errors(...(password ? ["password"] : []), "pin")}
       <Hint
         text={t({
-          th: "เจ้าของร้านเท่านั้นที่ตั้งและเปลี่ยนรหัสได้ · ไม่มีอีเมล เข้าได้ด้วยรหัส 6 หลักเท่านั้น",
-          en: "Only an owner sets and changes codes · Without an email, the 6-digit code is the only way in",
+          th: `เจ้าของร้านเท่านั้นที่ตั้งและเปลี่ยนรหัสได้ · ${password ? "ไม่มีอีเมล " : "ช่าง"}เข้าได้ด้วยรหัส 6 หลักเท่านั้น`,
+          en: `Only an owner sets and changes codes · ${password ? "Without an email" : "For a mechanic"}, the 6-digit code is the only way in`,
         })}
       />
     </>

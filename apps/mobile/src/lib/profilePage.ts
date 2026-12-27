@@ -1,3 +1,4 @@
+import { usesPassword } from "@l-shopee/core";
 import type { Phrase } from "@l-shopee/shared/lang";
 
 /**
@@ -35,10 +36,10 @@ export function profileSections(p: { dayRateSatang: number | null }): Section[] 
   ];
 }
 
-/** รหัสผ่าน only with an email to sign in with; กุญแจฉุกเฉิน is the owner's alone. */
+/** รหัสผ่าน only with an email to sign in with, and never for a ช่าง; กุญแจฉุกเฉิน is the owner's alone. */
 export function accessRows(p: { email: string | null; role: string }): Access[] {
   return [
-    ...(p.email ? (["password"] as const) : []),
+    ...(p.email && usesPassword(p.role) ? (["password"] as const) : []),
     "pin",
     ...(p.role === "super_admin" ? (["key"] as const) : []),
   ];

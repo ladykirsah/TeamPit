@@ -84,6 +84,12 @@ export function isStaffRole(value: unknown): value is StaffRole {
   return typeof value === "string" && (STAFF_ROLES as readonly string[]).includes(value);
 }
 
+/**
+ * A ช่าง signs in with the 6-digit code alone (27 Dec 2026), so no screen offers them a password and
+ * POST /staff keeps none.
+ */
+export const usesPassword = (role: string): boolean => role !== "mechanic";
+
 function toHex(bytes: Uint8Array): string {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
