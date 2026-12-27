@@ -216,8 +216,8 @@ ${logoTile("fb", "Facebook", ["Den Air Services", "Den Air Services"], SHOP.face
       "Car air-con repair in Prasat, Surin | Den Air Service",
     ],
     about: [
-      "ซ่อมแอร์รถยนต์ เติมน้ำยาแอร์ ล้างตู้แอร์ ที่ปราสาท สุรินทร์ ประสบการณ์กว่า 40 ปี ตรวจเช็คฟรีก่อนซ่อม ตัวแทนจำหน่าย DENSO, COOL GEAR และ Hi-Kool เปิดทุกวัน 8:30–17:00 น. โทร 061 939 6144",
-      "Car air-con repair, gas refill and evaporator cleaning in Prasat, Surin. Over 40 years of experience and a free check before repair. Authorized dealer of DENSO, COOL GEAR and Hi-Kool. Open daily 8:30–17:00. Call 061 939 6144.",
+      "ร้านแอร์รถยนต์ ซ่อมแอร์ เติมน้ำยาแอร์ ล้างตู้แอร์ ติดฟิล์มรถยนต์ ที่ปราสาท สุรินทร์ ประสบการณ์กว่า 40 ปี ตรวจเช็คฟรีก่อนซ่อม ตัวแทนจำหน่าย DENSO, COOL GEAR และ Hi-Kool เปิดทุกวัน 8:30–17:00 น. โทร 061 939 6144",
+      "Car air-con repair, gas refill, evaporator cleaning and window film in Prasat, Surin. Over 40 years of experience and a free check before repair. Authorized dealer of DENSO, COOL GEAR and Hi-Kool. Open daily 8:30–17:00. Call 061 939 6144.",
     ],
     image: photo(JOBS[0]!),
     body,

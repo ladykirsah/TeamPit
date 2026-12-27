@@ -135,6 +135,21 @@ describe("Den Air page > the owner's rules", () => {
     }
   });
 
+  it("says the words customers search, in sentences people can read (owner, 27 Dec 2026)", () => {
+    const text = readable(page("index.html"));
+    for (const phrase of [
+      "ซ่อมแอร์รถยนต์ใกล้ฉัน",
+      "ร้านแอร์รถยนต์ใกล้ฉัน",
+      "ร้านเติมน้ำยาแอร์รถยนต์ ใกล้ฉัน",
+      "ติดฟิล์มรถยนต์ใกล้ฉัน",
+      "ร้านติดฟิล์มรถยนต์ใกล้ฉัน",
+      "ร้านซ่อมแอร์เดนโซ่",
+    ])
+      expect(text).toContain(phrase);
+    // the same words over and over read as spam to Google
+    expect(text.match(/ใกล้ฉัน/g)!.length).toBeLessThanOrEqual(5);
+  });
+
   it("every movement stops under Reduce Motion", () => {
     const html = page("index.html");
     expect(html).toContain("prefers-reduced-motion: reduce");
