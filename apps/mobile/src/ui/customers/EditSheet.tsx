@@ -1,18 +1,26 @@
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
 import { Group } from "../orders/parts";
 import { Sheet } from "../orders/Sheet";
-import { FieldRow } from "../pos/fields";
+import { ChoiceRow, FieldRow } from "../pos/fields";
+import { CarSheet } from "../pos/PickSheets";
+import { useCarWords } from "../pos/useCarWords";
 import { SPACE, TYPE } from "../theme";
 import type { CarPage } from "./useCarPage";
 
-/** แก้ไขลูกค้า: name, every phone (＋ เพิ่มเบอร์), and the note. Blank fields keep what is saved. */
+/** แก้ไขลูกค้า: name, the car picked from รุ่นรถที่ใช้ได้, every phone (＋ เพิ่มเบอร์), and the note. Blank fields keep what is saved. */
 export function EditSheet({ page }: { page: CarPage }) {
   const { t } = useLang();
   const { theme } = useTheme();
+  const carWords = useCarWords();
+  const [picking, setPicking] = useState(false);
   const edit = page.edit!;
   const set = (next: Partial<typeof edit>) => page.setEdit({ ...edit, ...next });
+  if (picking) {
+    return <CarSheet onPick={(car) => set({ car })} onClose={() => setPicking(false)} />;
+  }
   return (
     <Sheet
       title={t({ th: "แก้ไขลูกค้า", en: "Edit customer" })}
@@ -25,6 +33,14 @@ export function EditSheet({ page }: { page: CarPage }) {
           value={edit.name}
           placeholder="—"
           onChange={(name) => set({ name })}
+        />
+        <ChoiceRow
+          label={t({ th: "รถ", en: "Car" })}
+          value={
+            t(carWords(edit.car).line) ||
+            t({ th: "เลือกยี่ห้อ · รุ่น · ปี", en: "Brand · model · year" })
+          }
+          onPress={() => setPicking(true)}
           last
         />
       </Group>

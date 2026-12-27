@@ -7,6 +7,7 @@ import { Segmented } from "../Segmented";
 import { SPACE, TYPE } from "../theme";
 import { ChoiceRow, FieldRow, Heading, Note } from "./fields";
 import { usePos } from "./PosSessionProvider";
+import { useCarWords } from "./useCarWords";
 
 const shortDay = (at: number) => billDate(at).date.replace(/ \d{4}$/, "");
 
@@ -77,6 +78,7 @@ function CustomerCards() {
   const { t } = useLang();
   const pos = usePos();
   const { bill, lookup, tried, missing } = pos;
+  const carWords = useCarWords();
   const err = (m: "plate" | "province" | "car" | "mileage", text: { th: string; en: string }) =>
     tried && missing.includes(m) ? t(text) : null;
   // A car is its plate AND its province (plan 13.11): look again when either changes.
@@ -99,7 +101,10 @@ function CustomerCards() {
     <>
       <ChoiceRow
         label={t({ th: "รถ", en: "Car" })}
-        value={bill.car || t({ th: "เลือกยี่ห้อ · รุ่น · ปี", en: "Brand · model · year" })}
+        value={
+          t(carWords(bill.car).line) ||
+          t({ th: "เลือกยี่ห้อ · รุ่น · ปี", en: "Brand · model · year" })
+        }
         onPress={() => pos.setSheet("car")}
         error={err("car", { th: "เลือกรถ", en: "Pick the car" })}
       />

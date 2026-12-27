@@ -31,6 +31,7 @@ import {
   PIN_SHOP_MAX_MISSES,
 } from "./loginThrottle";
 import {
+  carSearchTexts,
   type ClaimResolution,
   orderStatusForClaim,
   actorFor,
@@ -5493,6 +5494,13 @@ export async function upsertCustomerByPlate(
   return { ok: true, licensePlate: plate, plateProvince: province };
 }
 
+/** What a search means in the car texts as saved, by the setting's names ("วีโก้" → Toyota Vigo). */
+async function carsByListName(db: D1Database, q: string): Promise<string[]> {
+  if (!/[a-z\u0E00-\u0E7F]/i.test(q)) return [];
+  const { brands } = await listCarFitment(db);
+  return carSearchTexts(q, brands);
+}
+
 /**
  * The customer/car list — the UNION of the directory (so an imported customer appears before its
  * first bill) and billed plates (so a car appears as soon as it has a bill, even with no directory
@@ -5501,7 +5509,9 @@ export async function upsertCustomerByPlate(
  * (empty = all). A car is its plate AND its province (plan 13.11): one plate can be two rows.
  */
 export async function searchCustomers(db: D1Database, q: string): Promise<unknown[]> {
-  const term = `%${q.trim()}%`;
+  const term = q.trim();
+  const cars = JSON.stringify(await carsByListName(db, q));
+  // instr, not LIKE: D1 refuses a LIKE pattern over 50 bytes, about 16 Thai letters.
   const rows = await db
     .prepare(
       `SELECT x.license_plate AS licensePlate,
@@ -5533,21 +5543,24 @@ export async function searchCustomers(db: D1Database, q: string): Promise<unknow
                   FROM customer_history_entries
                   GROUP BY license_plate, plate_province) h
          ON h.license_plate = x.license_plate AND h.plate_province = x.plate_province
-       WHERE (? = '' OR x.license_plate LIKE ?
-              OR REPLACE(REPLACE(x.license_plate, ' ', ''), '-', '') LIKE ?
-              OR c.phone LIKE ? OR c.customer_name LIKE ?
-              OR b.vehicle LIKE ? OR c.car_model LIKE ?
-              OR x.plate_province LIKE ?
+       WHERE (?1 = '' OR instr(lower(x.license_plate), lower(?1))
+              OR instr(REPLACE(REPLACE(lower(x.license_plate), ' ', ''), '-', ''), lower(?3))
+              OR instr(c.phone, ?1) OR instr(lower(c.customer_name), lower(?1))
+              OR instr(lower(b.vehicle), lower(?1)) OR instr(lower(c.car_model), lower(?1))
+              OR EXISTS (SELECT 1 FROM json_each(?2) said
+                         WHERE instr(lower(c.car_model) || ' ', lower(said.value) || ' ') = 1
+                            OR instr(lower(b.vehicle) || ' ', lower(said.value) || ' ') = 1)
+              OR instr(x.plate_province, ?1)
               OR EXISTS (SELECT 1 FROM onsite_sales os
                          WHERE os.license_plate = x.license_plate
                                AND os.plate_province = x.plate_province AND os.stage = 'bill'
-                               AND os.sale_number LIKE ?))
+                               AND instr(lower(os.sale_number), lower(?1))))
        ORDER BY MAX(COALESCE(b.lastVisitAt, 0), COALESCE(h.lastLegacyAt, 0)) DESC, x.license_plate,
                 x.plate_province
        LIMIT ${LIST_LIMIT}`,
     )
     // A plate typed with no space or a dash still finds it (plan 8.5).
-    .bind(q.trim(), term, `%${plateKey(q.trim())}%`, term, term, term, term, term, term)
+    .bind(term, cars, plateKey(term))
     .all();
   return rows.results ?? [];
 }

@@ -22,6 +22,7 @@ export * from "./coupons";
 export * from "./campaigns";
 export * from "./paymentMethods";
 export * from "./customerImport";
+export * from "./carNames";
 export * from "./storefrontCustomers";
 export * from "./productNaming";
 export * from "./stockHold";

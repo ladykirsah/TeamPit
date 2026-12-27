@@ -73,27 +73,6 @@ export function carLine(car: { carModel: string | null; vehicle: string | null }
   return car.carModel?.trim() || car.vehicle?.trim() || "—";
 }
 
-/**
- * A car is stored as one text ("Toyota Vigo 2014"); the page shows the brand over the model. The
- * brand is found by matching the shop's car-brand list, as a whole word at the start.
- */
-export function splitCar(
-  text: string | null,
-  brands: readonly string[],
-): { brand: string | null; model: string } {
-  const car = (text ?? "").trim();
-  const lower = car.toLowerCase();
-  const hit = [...brands]
-    .sort((a, b) => b.length - a.length)
-    .find((b) => {
-      const name = b.trim().toLowerCase();
-      return name !== "" && (lower === name || lower.startsWith(`${name} `));
-    });
-  return hit
-    ? { brand: hit.trim(), model: car.slice(hit.trim().length).trim() }
-    : { brand: null, model: car };
-}
-
 /** A list row's date: "30 ต.ค." this year, "31 มี.ค. 68" before it, "—" when never. */
 export function rowDate(ms: number | null, now: number): Phrase {
   if (ms === null) return DASH;

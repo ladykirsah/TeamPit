@@ -18,6 +18,7 @@ import { useAuth, useLang, useTheme } from "../AppProviders";
 import { Group, SectionTitle } from "../orders/parts";
 import { ChoiceRow, FieldRow } from "../pos/fields";
 import { CarSheet } from "../pos/PickSheets";
+import { useCarWords } from "../pos/useCarWords";
 import { FormPage } from "../products/FormPage";
 import { SPACE, TYPE } from "../theme";
 import { MechanicsSheet } from "./JobSheets";
@@ -31,6 +32,7 @@ export function OpenJobScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const { t } = useLang();
+  const carWords = useCarWords();
   const token = auth.status === "signed-in" ? auth.token : "";
   const [form, setForm] = useState<OpenForm>(() =>
     // The mechanic who opens a job is on it; anyone else picks.
@@ -111,7 +113,10 @@ export function OpenJobScreen() {
         />
         <ChoiceRow
           label={t({ th: "รถ", en: "Car" })}
-          value={form.car || t({ th: "เลือกยี่ห้อ · รุ่น · ปี", en: "Brand · model · year" })}
+          value={
+            t(carWords(form.car).line) ||
+            t({ th: "เลือกยี่ห้อ · รุ่น · ปี", en: "Brand · model · year" })
+          }
           onPress={() => setSheet("car")}
         />
         <FieldRow

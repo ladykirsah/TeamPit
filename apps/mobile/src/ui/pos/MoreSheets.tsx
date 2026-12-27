@@ -18,6 +18,7 @@ import { RADIUS, SPACE, TYPE } from "../theme";
 import { BillDoc } from "./BillDoc";
 import { ChoiceRow, FieldRow, Note } from "./fields";
 import { usePos } from "./PosSessionProvider";
+import { useCarWords } from "./useCarWords";
 import { saveDoc } from "./saveDoc";
 
 const DELETE_WIDTH = 88;
@@ -79,13 +80,25 @@ export function DraftsSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** A draft row's words, its car said in the language on screen. */
+function useDraftText() {
+  const { t } = useLang();
+  const carWords = useCarWords();
+  return (d: OpenDraft) =>
+    draftRowText(
+      { ...d, vehicle: t(carWords(d.vehicle).line), buyerName: d.buyerName ?? null },
+      Date.now(),
+    );
+}
+
 function SwipeRow({ draft, last }: { draft: OpenDraft; last: boolean }) {
   const { t } = useLang();
   const { theme } = useTheme();
   const pos = usePos();
   const [width, setWidth] = useState(0);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
-  const text = draftRowText({ ...draft, buyerName: draft.buyerName ?? null }, Date.now());
+  const rowText = useDraftText();
+  const text = rowText(draft);
   return (
     <View
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
@@ -138,7 +151,8 @@ function BinRow({ draft, last }: { draft: OpenDraft; last: boolean }) {
   const { t } = useLang();
   const { theme } = useTheme();
   const pos = usePos();
-  const text = draftRowText({ ...draft, buyerName: draft.buyerName ?? null }, Date.now());
+  const rowText = useDraftText();
+  const text = rowText(draft);
   return (
     <View
       style={[
@@ -183,10 +197,9 @@ function BinRow({ draft, last }: { draft: OpenDraft; last: boolean }) {
 export function DeleteDraftSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const { t } = useLang();
   const pos = usePos();
+  const rowText = useDraftText();
   const d = pos.data.drafts.find((x) => x.id === id);
-  const name = d
-    ? (draftRowText({ ...d, buyerName: d.buyerName ?? null }, Date.now()).main ?? "")
-    : "";
+  const name = d ? (rowText(d).main ?? "") : "";
   return (
     <Sheet
       title={t({ th: "ลบฉบับร่างนี้?", en: "Delete this draft?" })}

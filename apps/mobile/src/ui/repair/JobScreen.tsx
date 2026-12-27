@@ -3,7 +3,7 @@ import type { Phrase } from "@l-shopee/shared/lang";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { carPath, splitCar } from "@/lib/customerPage";
+import { carPath } from "@/lib/customerPage";
 import type { CarDetail } from "@/lib/customersApi";
 import { formatBaht } from "@/lib/money";
 import { parseDayField, shortDate } from "@/lib/orderList";
@@ -32,6 +32,7 @@ import { Group, SectionTitle, SmallButton } from "../orders/parts";
 import { PrivateImage } from "../orders/PrivateImage";
 import { ChoiceRow } from "../pos/fields";
 import { usePos } from "../pos/PosSessionProvider";
+import { useCarWords } from "../pos/useCarWords";
 import { useScreenChrome } from "../ScreenChrome";
 import { RADIUS, SPACE, TYPE } from "../theme";
 import { JobBillSheet } from "./JobBillSheet";
@@ -225,11 +226,8 @@ function OpenSheet(props: {
 function Header({ job }: { job: Job }) {
   const { t } = useLang();
   const { theme } = useTheme();
-  const { cars } = usePos().data;
-  const car = splitCar(
-    job.vehicle,
-    cars.map((b) => b.name),
-  );
+  const carWords = useCarWords();
+  const car = carWords(job.vehicle);
   const now = pathStep(job.status);
   return (
     <>
@@ -241,10 +239,12 @@ function Header({ job }: { job: Job }) {
           <Text style={[styles.province, { color: theme.text }]}>{job.plateProvince}</Text>
         </View>
         <View style={styles.car}>
-          {car.brand ? <Text style={[TYPE.body, { color: theme.text }]}>{car.brand}</Text> : null}
-          {car.model ? (
+          {car.brand ? (
+            <Text style={[TYPE.body, { color: theme.text }]}>{t(car.brand)}</Text>
+          ) : null}
+          {car.model.en ? (
             <Text style={[TYPE.subhead, styles.right, { color: theme.textMuted }]}>
-              {car.model}
+              {t(car.model)}
             </Text>
           ) : null}
         </View>

@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { formatBaht } from "@/lib/money";
 import { billPaperText, discountOf, lineTotal, subtotal, type BillState } from "@/lib/posBill";
 import { billDate } from "@/lib/scanSale";
+import { useCarWords } from "./useCarWords";
 import type { PrintSettings } from "./usePosSession";
 
 export interface DocView {
@@ -58,6 +59,7 @@ const plain = (satang: number) => formatBaht(satang).replace("฿", "");
  * whatever the app's theme. This view is what saving and sending turn into a file.
  */
 export function BillDoc({ doc, ref }: { doc: DocView; ref?: Ref<ComponentRef<typeof View>> }) {
+  const carWords = useCarWords();
   const w = WORDS[doc.print.lang];
   const b = doc.bill;
   const at = billDate(doc.print.date ?? doc.at);
@@ -66,7 +68,7 @@ export function BillDoc({ doc, ref }: { doc: DocView; ref?: Ref<ComponentRef<typ
   const title = doc.kind === "quote" ? w.quote : doc.print.style === "invoice" ? w.invoice : w.bill;
   const customer = b.buyer === "customer";
   const car = [b.plate.trim(), b.province.trim()].filter(Boolean).join(" ");
-  const carLine = [car, b.car.trim()].filter(Boolean).join(" · ");
+  const carLine = [car, carWords(b.car).line[doc.print.lang]].filter(Boolean).join(" · ");
   const who = customer
     ? [
         b.customerName.trim(),

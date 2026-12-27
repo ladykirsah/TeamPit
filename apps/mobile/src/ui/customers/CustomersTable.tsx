@@ -5,6 +5,7 @@ import type { AccountRow, CarRow } from "@/lib/customersApi";
 import { useLang, useTheme } from "../AppProviders";
 import { DeskCard } from "../desk/DeskCard";
 import { Table, type TableColumn } from "../desk/Table";
+import { useCarWords } from "../pos/useCarWords";
 import { TYPE } from "../theme";
 
 const openCar = (c: CarRow) => router.push(carPath(c.licensePlate, c.plateProvince) as never);
@@ -26,6 +27,7 @@ export function CarsTable({
 }) {
   const { t } = useLang();
   const { theme } = useTheme();
+  const carWords = useCarWords();
   const columns: TableColumn<CarRow>[] = [
     {
       key: "plate",
@@ -42,7 +44,7 @@ export function CarsTable({
       width: 260,
       cell: (c) => (
         <Text style={[TYPE.subhead, { color: theme.textMuted }]} numberOfLines={1}>
-          {carLine(c)}
+          {t(carWords(carLine(c)).line)}
         </Text>
       ),
     },

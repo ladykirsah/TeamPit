@@ -30,6 +30,8 @@ export interface PosData {
   /** The first load has finished (well or not), so a draft opened now gets real stock and photos. */
   ready: boolean;
   reload: () => Promise<void>;
+  /** Reads the car list again. */
+  reloadCars: () => Promise<void>;
   reloadDrafts: () => Promise<void>;
 }
 
@@ -52,6 +54,16 @@ export function usePosData(): PosData {
       setDrafts(await fetchDrafts(fetch, API_BASE, token));
     } catch {
       setOffline(true);
+    }
+  }, [token]);
+
+  /** After รุ่นรถที่ใช้ได้ changes, so the cars on screen say the new names. */
+  const reloadCars = useCallback(async () => {
+    if (!token) return;
+    try {
+      setCars(await fetchCars(fetch, API_BASE, token));
+    } catch {
+      // The names read before stay on screen.
     }
   }, [token]);
 
@@ -88,6 +100,7 @@ export function usePosData(): PosData {
     offline,
     ready,
     reload,
+    reloadCars,
     reloadDrafts,
   };
 }

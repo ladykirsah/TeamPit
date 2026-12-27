@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE } from "@/lib/config";
 import { joinPhones, phonesOf } from "@/lib/customerPage";
 import { fetchCarDetail, type CarDetail } from "@/lib/customersApi";
-import { fetchCars, saveCustomer } from "@/lib/posApi";
+import { saveCustomer } from "@/lib/posApi";
 import { useAuth } from "../AppProviders";
 
 const TOAST_MS = 3500;
@@ -11,15 +11,16 @@ const TOAST_MS = 3500;
 export interface CarEdit {
   name: string;
   phones: string[];
+  /** The car by its own name on the list, as it is saved; "" when none is known. */
+  car: string;
   notes: string;
 }
 
-/** One car's page: its record, open quotation and visits; แก้ไข saves name, phones and notes. */
+/** One car's page: its record, open quotation and visits; แก้ไข saves name, phones, car and notes. */
 export function useCarPage(plate: string, province: string) {
   const auth = useAuth();
   const token = auth.status === "signed-in" ? auth.token : "";
   const [detail, setDetail] = useState<CarDetail | null>(null);
-  const [brands, setBrands] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
   const [edit, setEdit] = useState<CarEdit | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,13 +35,12 @@ export function useCarPage(plate: string, province: string) {
 
   const load = useCallback(async () => {
     if (!token || !plate) return;
-    const [car, cars] = await Promise.allSettled([
-      fetchCarDetail(fetch, API_BASE, token, plate, province),
-      fetchCars(fetch, API_BASE, token),
-    ]);
-    if (car.status === "fulfilled") setDetail(car.value);
-    if (cars.status === "fulfilled") setBrands(cars.value.map((b) => b.name));
-    setFailed(car.status === "rejected");
+    try {
+      setDetail(await fetchCarDetail(fetch, API_BASE, token, plate, province));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
   }, [token, plate, province]);
 
   useEffect(() => {
@@ -53,6 +53,7 @@ export function useCarPage(plate: string, province: string) {
     setEdit({
       name: c?.customerName ?? "",
       phones: phones.length > 0 ? phones : [""],
+      car: c?.carModel?.trim() ?? "",
       notes: c?.notes ?? "",
     });
   };
@@ -69,6 +70,7 @@ export function useCarPage(plate: string, province: string) {
         plateProvince: detail?.customer?.plateProvince ?? province,
         ...(edit.name.trim() ? { customerName: edit.name.trim() } : {}),
         ...(phone ? { phone } : {}),
+        ...(edit.car ? { carModel: edit.car } : {}),
         ...(edit.notes.trim() ? { notes: edit.notes.trim() } : {}),
       });
       setEdit(null);
@@ -84,7 +86,7 @@ export function useCarPage(plate: string, province: string) {
     }
   };
 
-  return { detail, brands, failed, load, edit, setEdit, startEdit, save, toast };
+  return { detail, failed, load, edit, setEdit, startEdit, save, toast };
 }
 
 export type CarPage = ReturnType<typeof useCarPage>;

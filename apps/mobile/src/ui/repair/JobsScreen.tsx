@@ -10,6 +10,7 @@ import { useLang, useTheme } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
 import { ICON } from "../orders/icons";
 import { CountTabs } from "../orders/StatusTabs";
+import { useCarWords } from "../pos/useCarWords";
 import { useScreenChrome } from "../ScreenChrome";
 import { RADIUS, SPACE, TYPE } from "../theme";
 import { JOB_ICON, StatusDot } from "./parts";
@@ -139,7 +140,8 @@ function JobRow({ job, first, last }: { job: JobSummary; first: boolean; last: b
   const { theme } = useTheme();
   const { t } = useLang();
   const router = useRouter();
-  const about = [job.vehicle, job.problem].filter(Boolean).join(" · ");
+  const carWords = useCarWords();
+  const about = [t(carWords(job.vehicle).line), job.problem].filter(Boolean).join(" · ");
   return (
     <Pressable
       onPress={() => router.push(`/jobs/${encodeURIComponent(job.id)}` as never)}

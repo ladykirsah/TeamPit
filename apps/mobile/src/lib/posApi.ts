@@ -153,7 +153,9 @@ export interface ServiceRow {
 export interface CarBrand {
   id: string;
   name: string;
-  models: { id: string; name: string }[];
+  nameTh?: string | null;
+  nameEn?: string | null;
+  models: { id: string; name: string; nameTh?: string | null; nameEn?: string | null }[];
 }
 
 /** A parked bill or quotation, as GET /onsite/drafts lists it. */
