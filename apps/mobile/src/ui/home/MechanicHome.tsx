@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { todayLine } from "@/lib/homePage";
 import {
   EMPTY_FIND,
+  carPicked,
   daysOffLine,
   foundLine,
   homePayMonths,
@@ -25,9 +26,12 @@ import { ICON } from "../orders/icons";
 import { Group } from "../orders/parts";
 import { Sheet } from "../orders/Sheet";
 import { CarSheet } from "../products/ListSheets";
-import { Chip, Photo, PickRow, SearchBox } from "../products/parts";
+import { FieldLine, LineBox, LinePick } from "../products/DeskFields";
+import { InputRow, Photo, PickRow, SearchBox } from "../products/parts";
+import { HINTS } from "../products/ProductFields";
 import { useProductList, type ProductList } from "../products/useProductList";
 import { useOwnDaysOff } from "../profile/useOwnProfile";
+import { ChoiceRow } from "../pos/fields";
 import { useScreenChrome } from "../ScreenChrome";
 import { SectionHeading } from "../SectionHeading";
 import { Chevron, LoadingRow, ValueRow } from "../staff/parts";
@@ -36,6 +40,11 @@ import { SPACE, TYPE } from "../theme";
 
 const MINE: Phrase = { th: "วันหยุดและเงินเดือน", en: "Days off and pay" };
 const FIND: Phrase = { th: "ค้นหาสินค้า", en: "Find a product" };
+const CODE: Phrase = { th: "รหัสสินค้า", en: "Product code" };
+const TYPE_IT: Phrase = { th: "พิมพ์รหัส", en: "Type the code" };
+const SYSTEM: Phrase = { th: "ระบบ", en: "System" };
+const PART: Phrase = { th: "ชื่ออะไหล่", en: "Part name" };
+const CAR: Phrase = { th: "รถ", en: "Car" };
 
 /**
  * หน้าหลัก for a ช่าง (owner, 27 Dec 2026): *"Their days off and pay · quick search on product"* —
@@ -139,40 +148,27 @@ function QuickSearch({ bare }: { bare?: boolean }) {
     return framed(bare, <LoadingRow failed={list.failed} onRetry={() => void list.load()} />);
   return (
     <View>
-      <View style={bare && [styles.inset, !shown && styles.cardEnd]}>
-        <SearchBox
-          value={find.q}
-          onChange={(q) => setFind((f) => ({ ...f, q }))}
-          placeholder={t({ th: "รหัสสินค้า", en: "Product code" })}
-        />
-        <View style={styles.chips}>
-          <Chip
-            label={
-              filters.usage ? list.label("usages", filters.usage) : t({ th: "ระบบ", en: "System" })
-            }
-            on={filters.usage != null}
-            onPress={() => setSheet("system")}
-          />
-          {filters.usage != null && (
-            <>
-              <Chip
-                label={
-                  filters.type
-                    ? list.label("types", filters.type)
-                    : t({ th: "ชื่ออะไหล่", en: "Part name" })
-                }
-                on={filters.type != null}
-                onPress={() => setSheet("type")}
-              />
-              <Chip
-                label={filters.car?.carModel ?? t({ th: "รถ", en: "Car" })}
-                on={filters.car != null}
-                onPress={() => setSheet("car")}
-              />
-            </>
-          )}
-        </View>
-      </View>
+      {framed(
+        bare,
+        <FindForm
+          bare={bare}
+          code={find.q}
+          onCode={(q) => setFind((f) => ({ ...f, q }))}
+          picks={[
+            {
+              label: SYSTEM,
+              value: filters.usage && list.label("usages", filters.usage),
+              onPress: () => setSheet("system"),
+            },
+            {
+              label: PART,
+              value: filters.type && list.label("types", filters.type),
+              onPress: () => setSheet("type"),
+            },
+            { label: CAR, value: carPicked(filters.car), onPress: () => setSheet("car") },
+          ]}
+        />,
+      )}
       {shown && shown.length === 0 && (
         <Empty
           icon={ICON.search}
@@ -194,7 +190,7 @@ function QuickSearch({ bare }: { bare?: boolean }) {
       )}
       {sheet === "system" && (
         <PickOne
-          title={t({ th: "ระบบ", en: "System" })}
+          title={t(SYSTEM)}
           search={t({ th: "ค้นระบบ", en: "Find a system" })}
           options={countBy(rows, (r) => r.usageName)}
           label={(v) => list.label("usages", v)}
@@ -205,7 +201,7 @@ function QuickSearch({ bare }: { bare?: boolean }) {
       )}
       {sheet === "type" && (
         <PickOne
-          title={t({ th: "ชื่ออะไหล่", en: "Part name" })}
+          title={t(PART)}
           search={t({ th: "ค้นชื่ออะไหล่", en: "Find a part name" })}
           options={countBy(mine, (r) => r.typeName)}
           label={(v) => list.label("types", v)}
@@ -223,6 +219,57 @@ function QuickSearch({ bare }: { bare?: boolean }) {
 
 const framed = (bare: boolean | undefined, body: ReactNode) =>
   bare ? <View>{body}</View> : <Group>{body}</Group>;
+
+/** The four boxes, drawn as the เพิ่มสินค้า form draws its own (owner: *"make it default form to fill"*). */
+function FindForm(props: {
+  bare?: boolean;
+  code: string;
+  onCode: (v: string) => void;
+  picks: readonly { label: Phrase; value: string | null; onPress: () => void }[];
+}) {
+  const { t } = useLang();
+  const hint = t(HINTS.add.pick);
+  const last = props.picks.length - 1;
+  if (props.bare)
+    return (
+      <>
+        <FieldLine label={t(CODE)}>
+          <LineBox
+            label={t(CODE)}
+            value={props.code}
+            placeholder={t(TYPE_IT)}
+            onChange={props.onCode}
+            width={170}
+          />
+        </FieldLine>
+        {props.picks.map((p, i) => (
+          <FieldLine key={p.label.en} label={t(p.label)} last={i === last}>
+            <LinePick label={t(p.label)} value={p.value} hint={hint} onPress={p.onPress} />
+          </FieldLine>
+        ))}
+      </>
+    );
+  return (
+    <>
+      <InputRow
+        label={t(CODE)}
+        value={props.code}
+        placeholder={t(TYPE_IT)}
+        boxWidth={190}
+        onChange={props.onCode}
+      />
+      {props.picks.map((p, i) => (
+        <ChoiceRow
+          key={p.label.en}
+          label={t(p.label)}
+          value={p.value ?? hint}
+          onPress={p.onPress}
+          last={i === last}
+        />
+      ))}
+    </>
+  );
+}
 
 /** One choice with ล้าง and ✓, as สินค้า's ยี่ห้อ sheet works. */
 function PickOne(props: {
@@ -314,10 +361,8 @@ function FoundRow({ row, last }: { row: ProductRow; last: boolean }) {
 const styles = StyleSheet.create({
   date: { marginTop: -SPACE.s, paddingHorizontal: 2 },
   page: { gap: SPACE.xl, marginTop: SPACE.xl },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.s, marginTop: SPACE.m },
   /** Lines the search box up with the card's title and rows. */
   inset: { paddingHorizontal: SPACE.l },
-  cardEnd: { paddingBottom: SPACE.l },
   found: { marginTop: SPACE.l, marginBottom: SPACE.s, marginHorizontal: 2 },
   row: { flexDirection: "row", alignItems: "center", gap: SPACE.m, paddingLeft: SPACE.l },
   rowBody: {

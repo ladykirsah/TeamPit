@@ -37,13 +37,18 @@ export const EMPTY_FIND: QuickFind = { q: "", filters: NO_FILTERS };
 export const withSystem = (f: ProductFilters, usage: string | null): ProductFilters =>
   usage === f.usage ? f : { ...NO_FILTERS, usage };
 
-/** The rows of the chosen system: what ชื่ออะไหล่ and รถ count and offer. */
+/** The rows of the chosen system (all of them before one is picked): what ชื่ออะไหล่ and รถ count and offer. */
 export const inSystem = (rows: readonly ProductRow[], usage: string | null): ProductRow[] =>
-  rows.filter((r) => r.usageName === usage);
+  usage == null ? [...rows] : rows.filter((r) => r.usageName === usage);
 
-/** Null until something is typed or a system is picked: the page doesn't open on the whole list. */
+/** "Toyota Vios", the car as the form shows it. */
+export const carPicked = (car: ProductFilters["car"]): string | null =>
+  car && [car.carBrand, car.carModel].filter(Boolean).join(" ");
+
+/** Null until one of the boxes is filled: the page doesn't open on the whole list. */
 export function quickResults(rows: readonly ProductRow[], find: QuickFind): ProductRow[] | null {
-  if (!find.q.trim() && find.filters.usage == null) return null;
+  const { usage, type, car } = find.filters;
+  if (!find.q.trim() && usage == null && type == null && car == null) return null;
   const found = visibleRows(rows, { tab: "all", q: find.q, filters: find.filters, sort: "name" });
   const code = find.q.trim().toLowerCase();
   if (!code) return found;
