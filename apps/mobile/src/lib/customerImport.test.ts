@@ -47,6 +47,13 @@ const richSheet = [
   ],
 ];
 
+/** The grouped form with this many made-up cars, one visit each. */
+function bigSheet(cars: number): string[][] {
+  const [groups, header, row] = richSheet;
+  const made = Array.from({ length: cars }, (_, i) => [`1กก ${i + 1}`, ...row!.slice(1)]);
+  return [groups!, header!, ...made];
+}
+
 function calls(): ImportCalls {
   return {
     customers: vi.fn(async () => ({ created: 1, updated: 1, errors: [] })),
@@ -128,6 +135,30 @@ describe("runImport", () => {
         en: "2 cars · import the same file again for the history",
       },
     });
+  });
+  // Owner's old files, 27 Dec 2026: 8,887 cars in one file is more than one send can finish.
+  it("given more cars than one send carries > then they go in parts and every car and visit arrives once", async () => {
+    const c = calls();
+    vi.mocked(c.customers).mockImplementation(async (csv) => ({
+      created: csv.trim().split("\n").length - 1,
+      updated: 0,
+      errors: [],
+    }));
+    vi.mocked(c.visits).mockImplementation(async (v) => ({ imported: v.length, errors: [] }));
+    const out = await runImport(c, bigSheet(1700));
+    expect(c.customers).toHaveBeenCalledTimes(3);
+    const sent = vi.mocked(c.visits).mock.calls.flatMap(([v]) => v.map((x) => x.licensePlate));
+    expect(c.visits).toHaveBeenCalledTimes(3);
+    expect(new Set(sent).size).toBe(1700);
+    expect(out).toEqual({ cars: 1700, visits: 1700, failedRows: 0, historyFailed: false });
+  });
+  it("given a later part fails > then it says what is already in", async () => {
+    const c = calls();
+    vi.mocked(c.customers)
+      .mockResolvedValueOnce({ created: 800, updated: 0, errors: [] })
+      .mockRejectedValueOnce(new Error("down"));
+    const out = await runImport(c, bigSheet(1700));
+    expect(out).toEqual({ cars: 800, visits: 0, failedRows: 0, historyFailed: true });
   });
   it("given the cars themselves fail > then the whole import failed", async () => {
     const c = calls();

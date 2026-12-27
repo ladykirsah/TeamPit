@@ -12,6 +12,9 @@ import { AccountsTable, CarsTable } from "./CustomersTable";
 import { ImportSheet, IMPORT_ICON, useImport } from "./ImportSheet";
 import { Empty, ListRow, SearchField, SummaryCard } from "./parts";
 import { useCustomerList, type CustomerList } from "./useCustomerList";
+import { useFirstRows } from "./useFirstRows";
+
+const NO_CARS: CarRow[] = [];
 
 /** A person with a question mark: nothing found (owner picked icon D, canvas v146). */
 /** Two arrows round: อัปเดตเครดิตทั้งหมด. */
@@ -164,6 +167,7 @@ function ListHead(props: HeadWords) {
 function Cars({ list, wide = false }: { list: CustomerList; wide?: boolean }) {
   const { t } = useLang();
   const { theme } = useTheme();
+  const { rows, left, more, end } = useFirstRows(list.cars ?? NO_CARS);
   if (!list.cars) return null;
   const typed = list.q.trim();
   if (typed && list.cars.length === 0) {
@@ -196,10 +200,16 @@ function Cars({ list, wide = false }: { list: CustomerList; wide?: boolean }) {
     unit: { th: "คัน", en: "cars" },
     all: { th: "รถทั้งหมด", en: "All cars" },
   };
+  const tail = left && (
+    <View ref={end} style={styles.more}>
+      <SmallButton label={t({ th: "แสดงเพิ่ม", en: "Show more" })} onPress={more} />
+    </View>
+  );
   if (wide) {
     return (
       <View style={styles.table}>
-        <CarsTable title={t(headPhrase(head))} cars={list.cars} now={now} />
+        <CarsTable title={t(headPhrase(head))} cars={rows} now={now} />
+        {tail}
       </View>
     );
   }
@@ -208,16 +218,17 @@ function Cars({ list, wide = false }: { list: CustomerList; wide?: boolean }) {
       <ListHead {...head} />
       {list.cars.length > 0 && (
         <Group>
-          {list.cars.map((c, i) => (
+          {rows.map((c, i) => (
             <CarItem
               key={`${c.licensePlate}|${c.plateProvince ?? ""}`}
               car={c}
               now={now}
-              last={i === list.cars!.length - 1}
+              last={i === rows.length - 1}
             />
           ))}
         </Group>
       )}
+      {tail}
     </>
   );
 }
@@ -310,4 +321,5 @@ const styles = StyleSheet.create({
   filters: { marginTop: SPACE.l, flexDirection: "row", alignItems: "center", gap: SPACE.m },
   sides: { width: 240 },
   table: { marginTop: SPACE.l },
+  more: { alignItems: "center", marginTop: SPACE.m },
 });
