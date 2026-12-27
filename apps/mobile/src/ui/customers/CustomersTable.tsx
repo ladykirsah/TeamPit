@@ -15,7 +15,15 @@ const openAccount = (a: AccountRow) =>
  * เด่นแอร์'s cars on a computer (DeskCustomers board, 4 Nov 2026): one row per car — the plate with
  * its province, the car, the last visit — and the whole row opens the car's page.
  */
-export function CarsTable({ title, cars, now }: { title: string; cars: CarRow[]; now: number }) {
+export function CarsTable({
+  title,
+  cars,
+  now,
+}: {
+  title: string;
+  cars: readonly CarRow[];
+  now: number;
+}) {
   const { t } = useLang();
   const { theme } = useTheme();
   const columns: TableColumn<CarRow>[] = [

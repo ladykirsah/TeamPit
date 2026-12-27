@@ -142,43 +142,59 @@ export interface ImportResult {
   historyFailed: boolean;
 }
 
+/** One send carries at most this many cars or visits, so a very big file never runs out of time. */
+const PER_SEND = 800;
+
+function parts<T>(all: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < all.length; i += PER_SEND) out.push(all.slice(i, i + PER_SEND));
+  return out;
+}
+
 /** Send the file the way its kind needs; answers how many cars and visits went in, and rows that did not. */
 export async function runImport(calls: ImportCalls, rows: string[][]): Promise<ImportResult> {
   const kind = kindOf(rows);
   if (kind === "rich" || kind === "combined") {
     const rich = kind === "rich" ? parseRichSheet(rows) : null;
     const combined = kind === "combined" ? splitCombinedSheet(rows) : null;
-    const customers = rich?.customers ?? combined!.customers;
-    const cust =
-      customers.length > 1 ? await calls.customers(rowsToCsv(customers), CUSTOMER_TEMPLATE) : null;
-    let hist: (RowErrors & { imported: number }) | null = null;
-    const cars = (cust?.created ?? 0) + (cust?.updated ?? 0);
-    let historyFailed = false;
+    const { customers, errors } = (rich ?? combined)!;
+    const [header, ...carRows] = customers;
+    const out: ImportResult = {
+      cars: 0,
+      visits: 0,
+      failedRows: errors.length,
+      historyFailed: false,
+    };
     try {
-      if (rich && rich.visits.length > 0) {
-        hist = await calls.visits(
-          rich.visits.map((v) => ({
-            licensePlate: v.licensePlate,
-            plateProvince: v.plateProvince,
-            happenedAt: v.date,
-            note: v.note,
-            lines: v.lines,
-          })),
-        );
+      for (const part of parts(carRows)) {
+        const sent = await calls.customers(rowsToCsv([header!, ...part]), CUSTOMER_TEMPLATE);
+        out.cars += sent.created + sent.updated;
+        out.failedRows += sent.errors.length;
+      }
+      if (rich) {
+        for (const part of parts(rich.visits)) {
+          const sent = await calls.visits(
+            part.map((v) => ({
+              licensePlate: v.licensePlate,
+              plateProvince: v.plateProvince,
+              happenedAt: v.date,
+              note: v.note,
+              lines: v.lines,
+            })),
+          );
+          out.visits += sent.imported;
+          out.failedRows += sent.errors.length;
+        }
       } else if (combined && combined.history.length > 1) {
-        hist = await calls.history(rowsToCsv(combined.history), HISTORY_TEMPLATE);
+        const sent = await calls.history(rowsToCsv(combined.history), HISTORY_TEMPLATE);
+        out.visits = sent.imported;
+        out.failedRows += sent.errors.length;
       }
     } catch (e) {
-      if (cars === 0) throw e;
-      historyFailed = true;
+      if (out.cars === 0) throw e;
+      out.historyFailed = true;
     }
-    const sheetErrors = (rich ?? combined!).errors.length;
-    return {
-      cars,
-      visits: hist?.imported ?? 0,
-      failedRows: sheetErrors + (cust?.errors.length ?? 0) + (hist?.errors.length ?? 0),
-      historyFailed,
-    };
+    return out;
   }
   if (kind === "history") {
     const out = await calls.history(rowsToCsv(rows), guessHistoryMapping(rows[0] ?? []));
