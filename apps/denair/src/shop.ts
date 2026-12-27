@@ -29,6 +29,7 @@ export const SERVICES: Text[] = [
   ["ซ่อมแอร์รถยนต์", "Car air-con repair"],
   ["เติมน้ำยาแอร์", "Air-con gas refill"],
   ["ล้างตู้แอร์", "Evaporator cleaning"],
+  ["ติดฟิล์มรถยนต์", "Car window film"],
 ];
 
 export interface Question {
@@ -74,6 +75,10 @@ export const QUESTIONS: Question[] = [
         "ระบบแอร์เป็นระบบปิด ถ้าน้ำยาพร่อง แปลว่ามีรอยรั่ว ควรหารอยรั่วและแก้ก่อนเติม ไม่อย่างนั้นอีกไม่นานจะกลับมาไม่เย็นเหมือนเดิม",
         "The air-con is a closed system, so low gas means there is a leak. Find and fix the leak first, or it will soon stop cooling again.",
       ],
+      [
+        "กำลังหาร้านเติมน้ำยาแอร์รถยนต์ ใกล้ฉัน แถวปราสาท เข้ามาให้ช่างตรวจเช็คฟรีก่อนได้",
+        "Looking for a car air-con gas refill near Prasat? Come in for a free check first.",
+      ],
     ],
   },
   {
@@ -82,6 +87,24 @@ export const QUESTIONS: Question[] = [
       [
         "เมื่อแอร์มีกลิ่นอับ หรือลมแอร์อ่อนลง และควรเช็คระบบแอร์อย่างน้อยปีละครั้ง",
         "When the air smells musty or the airflow gets weak. Have the whole system checked at least once a year.",
+      ],
+    ],
+  },
+  {
+    q: ["มีร้านติดฟิล์มรถยนต์ใกล้ฉันไหม?", "Do you fit car window film?"],
+    a: [
+      [
+        "มี เด่นแอร์ เซอร์วิส รับติดฟิล์มรถยนต์ที่ปราสาท สุรินทร์ และเป็นตัวแทนจำหน่ายฟิล์มกรองแสง Hi-Kool",
+        "Yes. Den Air Service fits car window film in Prasat, Surin, and is an authorized dealer of Hi-Kool film.",
+      ],
+    ],
+  },
+  {
+    q: ["เป็นร้านซ่อมแอร์เดนโซ่ไหม?", "Do you repair DENSO air-con?"],
+    a: [
+      [
+        "ใช่ เด่นแอร์ เซอร์วิส เป็นตัวแทนจำหน่ายอะไหล่แอร์ DENSO และ COOL GEAR ทีมช่างได้รับการเทรนจาก DENSO โดยตรงทุกปี",
+        "Yes. Den Air Service is an authorized dealer of DENSO and COOL GEAR air-con parts, and our technicians are trained directly by DENSO every year.",
       ],
     ],
   },
@@ -100,6 +123,10 @@ export const QUESTIONS: Question[] = [
       [
         "เด่นแอร์ เซอร์วิส อยู่ที่ 88 หมู่ 7 ถ.สุรินทร์-ช่องจอม ต.กังแอน อ.ปราสาท จ.สุรินทร์ 32140 เปิดทุกวัน 8:30–17:00 น. ร้านเป็นตัวแทนจำหน่าย DENSO, COOL GEAR และ Hi-Kool",
         "Den Air Service is at 88 Moo 7, Surin-Chongchom Rd, Kang Aen, Prasat, Surin 32140. We are open every day, 8:30–17:00. We are an authorized dealer of DENSO, COOL GEAR and Hi-Kool.",
+      ],
+      [
+        "กำลังหาร้านแอร์รถยนต์ใกล้ฉัน หรือที่ซ่อมแอร์รถยนต์ใกล้ฉัน แถวปราสาท แวะมาได้เลย",
+        "Looking for a car air-con shop or repair near Prasat? Come and see us.",
       ],
     ],
   },
