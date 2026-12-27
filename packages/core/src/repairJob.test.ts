@@ -35,7 +35,7 @@ describe("checkJobMove > forward one step at a time", () => {
 
   it("given a jump over a step > then refused", () => {
     expect(checkJobMove("in", "estimate", [])).toEqual({ ok: false, error: "skip" });
-    expect(checkJobMove("check", "working", [])).toEqual({ ok: false, error: "skip" });
+    expect(checkJobMove("in", "working", [])).toEqual({ ok: false, error: "skip" });
   });
 
   it("given the customer agreed > then work starts, whether asked as working or รออะไหล่", () => {
@@ -47,6 +47,16 @@ describe("checkJobMove > forward one step at a time", () => {
       ok: true,
       kind: "start_work",
     });
+  });
+
+  it("given ตรวจเช็ค with a price > then ตกลงซ่อม starts the work at once (owner, 27 Dec 2026)", () => {
+    for (const from of ["check", "estimate"] as const) {
+      expect(checkJobMove(from, "working", [estimate])).toEqual({ ok: true, kind: "start_work" });
+      expect(checkJobMove(from, "working", [removed])).toEqual({
+        ok: false,
+        error: "nothing_on_bill",
+      });
+    }
   });
 
   it("given รออะไหล่ > then moving to working ends the wait", () => {

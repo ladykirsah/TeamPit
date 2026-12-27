@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Pressable, Text, View, type ImageStyle } from "react-native";
 import { API_BASE } from "@/lib/config";
 import { privateFile } from "@/lib/ordersApi";
+import { fetchImage } from "@/lib/teamApi";
 import { useAuth, useLang, useTheme } from "../AppProviders";
 import { TYPE } from "../theme";
 
@@ -15,20 +16,30 @@ function asDataUri(file: Blob): Promise<string> {
   });
 }
 
-interface PrivateImageProps {
-  fileKey: string;
+type PrivateImageProps = {
   label: string;
   style: ImageStyle;
   onPress?: () => void;
   /** "contain" shows the whole picture (a slip on its own page); thumbnails fill their box. */
   fit?: "cover" | "contain";
-}
+} & (
+  | { fileKey: string; path?: undefined }
+  /** A picture with an address of its own (a repair job's photo). */
+  | { path: string; fileKey?: undefined }
+);
 
 /**
  * A slip or claim photo. These sit behind the session (an image tag cannot send it), so the file is
  * fetched with it first. A refusal shows as words, never as an empty frame that looks broken.
  */
-export function PrivateImage({ fileKey, label, style, onPress, fit = "cover" }: PrivateImageProps) {
+export function PrivateImage({
+  fileKey,
+  path,
+  label,
+  style,
+  onPress,
+  fit = "cover",
+}: PrivateImageProps) {
   const auth = useAuth();
   const { theme } = useTheme();
   const { t } = useLang();
@@ -41,14 +52,17 @@ export function PrivateImage({ fileKey, label, style, onPress, fit = "cover" }: 
     let live = true;
     setUri(null);
     setFailed(false);
-    privateFile(fetch, API_BASE, token, fileKey)
+    (path === undefined
+      ? privateFile(fetch, API_BASE, token, fileKey)
+      : fetchImage(fetch, API_BASE, token, path)
+    )
       .then(asDataUri)
       .then((u) => live && setUri(u))
       .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [fileKey, token]);
+  }, [fileKey, path, token]);
 
   const box = [
     style,

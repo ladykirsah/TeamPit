@@ -3,9 +3,10 @@
  * the screens read them.
  *
  * The owner's flow, one step at a time:
- *   in (เข้าใหม่) → check (ตรวจเช็ค) → estimate (ประเมินราคา) → agreed (ลูกค้าตกลงราคา)
- *   → the work: waiting_parts (รออะไหล่) while any part is missing, else working (กำลังซ่อม)
+ *   in (เข้าใหม่) → check (ตรวจเช็ค) → ตกลงซ่อม → the work: waiting_parts (รออะไหล่) while any part is missing, else working (กำลังซ่อม)
  *   → ready (พร้อมรับรถ — the bill is issued to pay) → paid (ชำระเงินแล้ว)
+ * Agreeing the price is talked over in person, so estimate (ประเมินราคา) and agreed (ลูกค้าตกลงราคา)
+ * are no longer steps staff press through (owner, 27 Dec 2026); a job already there still moves on.
  * Any step can go back ("backward = yes"). Paid and cancelled are closed.
  */
 export const JOB_STATUSES = [
@@ -67,7 +68,7 @@ export type JobMoveCheck = { ok: true; kind: JobMoveKind } | { ok: false; error:
 
 /**
  * May a job go from `from` to `to`, given its lines?
- *  · start_work (agreed → the work): the estimate goes onto the job's bill — parts in stock are
+ *  · start_work (ตกลงซ่อม, with at least one line): the estimate goes onto the job's bill — parts in stock are
  *    taken into งานนอก, missing ones wait. Asked as working or รออะไหล่, the lines decide which.
  *  · end_wait (รออะไหล่ → working): every waiting part must now be in stock.
  *  · estimate, going forward: at least one line — the customer's LINE card carries the total.
@@ -84,14 +85,19 @@ export function checkJobMove(
   if (to === "cancelled") return { ok: false, error: "use_cancel" };
   if (to === from) return { ok: false, error: "same" };
 
+  const live = lines.filter((l) => l.state !== "removed");
   if (from === "agreed" && isWorkStep(to)) return { ok: true, kind: "start_work" };
+  if ((from === "check" || from === "estimate") && isWorkStep(to)) {
+    return live.length > 0
+      ? { ok: true, kind: "start_work" }
+      : { ok: false, error: "nothing_on_bill" };
+  }
   if (to === "waiting_parts") return { ok: false, error: "not_waiting" };
   if (from === "waiting_parts" && to === "working") return { ok: true, kind: "end_wait" };
 
   if (RANK[to] < RANK[from]) return { ok: true, kind: "back" };
   if (RANK[to] !== RANK[from] + 1) return { ok: false, error: "skip" };
   // ประเมินราคา sends the customer the price, so there has to be one to send.
-  const live = lines.filter((l) => l.state !== "removed");
   if (to === "estimate" && live.length === 0) return { ok: false, error: "nothing_on_bill" };
   if (to !== "ready") return { ok: true, kind: "forward" };
 

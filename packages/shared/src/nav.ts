@@ -58,6 +58,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: { th: "ทำบิล", en: "Point of Sale" },
         short: { th: "ทำบิล", en: "POS" },
       },
+      { href: "/jobs", icon: "🔧", label: { th: "งานซ่อม", en: "Repair jobs" } },
       { href: "/payment", icon: "💸", label: { th: "การชำระเงิน", en: "Payment" } },
       { href: "/customers", icon: "👥", label: { th: "ลูกค้า", en: "Customers" } },
     ],

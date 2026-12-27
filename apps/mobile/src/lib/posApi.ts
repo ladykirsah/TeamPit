@@ -24,7 +24,12 @@ export interface ProductRow {
   typeName?: string | null;
   typeNameTh?: string | null;
   /** Its cars in the ใช้ได้กับรถ list order; a ช่าง bill names the top one. */
-  fitments?: readonly { carModel?: string | null }[];
+  fitments?: readonly {
+    carBrand?: string | null;
+    carModel?: string | null;
+    yearFrom?: number | null;
+    yearTo?: number | null;
+  }[];
   offlinePriceSatang: number;
   b2bPriceSatang?: number;
   itemCostSatang: number;

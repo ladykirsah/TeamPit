@@ -600,3 +600,27 @@ describe("an advance sent twice", () => {
     ).toBe(400);
   });
 });
+
+describe("GET /staff/names (งานซ่อม's ช่าง picker)", () => {
+  it("given a mechanic asking > then active people come back as id and name only, mechanics first", async () => {
+    const s = await shop();
+    s.person("m1", "mechanic", "เอก", { phone: "0800000000", day_rate_satang: 50000 });
+    s.person("a1", "admin", "แม่");
+    s.person("m2", "mechanic", "เก่า", { status: "inactive" });
+    s.person("m3", "mechanic", "ลบ", { deleted_at: 1 });
+    const res = await s.send("GET", "/staff/names", undefined, { token: await s.tokenFor("m1") });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      people: [
+        { id: "m1", name: "เอก" },
+        { id: "boss", name: "เจ้าของ" },
+        { id: "a1", name: "แม่" },
+      ],
+    });
+  });
+
+  it("given nobody signed in > then refused", async () => {
+    const s = await shop();
+    expect((await s.send("GET", "/staff/names", undefined, { token: "no" })).status).toBe(401);
+  });
+});

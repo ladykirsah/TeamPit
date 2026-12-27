@@ -248,7 +248,8 @@ function Line(props: { label: string; value: string; bold?: boolean; last?: bool
 }
 
 /** รถ — brand, then model, then the year (optional). Printed as "Toyota Vigo 2014". */
-export function CarSheet({ onClose }: { onClose: () => void }) {
+export function CarSheet(props: { onPick: (car: string) => void; onClose: () => void }) {
+  const { onClose } = props;
   const { t } = useLang();
   const pos = usePos();
   const [brand, setBrand] = useState<CarBrand | null>(null);
@@ -256,7 +257,7 @@ export function CarSheet({ onClose }: { onClose: () => void }) {
   const [year, setYear] = useState("");
   const done = () => {
     if (!brand || !model) return;
-    pos.setBill((b) => ({ ...b, car: [brand.name, model, year.trim()].filter(Boolean).join(" ") }));
+    props.onPick([brand.name, model, year.trim()].filter(Boolean).join(" "));
     onClose();
   };
   if (!brand) {
