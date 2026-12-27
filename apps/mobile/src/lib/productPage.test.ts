@@ -7,6 +7,7 @@ import {
   galleryKeys,
   leadAndRest,
   priceRows,
+  shownPrices,
   weightText,
   type Pricing,
 } from "./productPage";
@@ -109,6 +110,15 @@ describe("priceRows", () => {
       "ThaiMart",
     ]);
     expect(rows.every((r) => r.lines.length === 0)).toBe(true);
+  });
+
+  it("given a ช่าง > then only the เด่นแอร์ and ช่าง prices", () => {
+    const rows = priceRows(PRICING, false, 1700, {}, false);
+    expect(rows.map((r) => r.key)).toEqual(["den", "mechanic"]);
+    expect(rows.every((r) => r.lines.length === 0)).toBe(true);
+    const boxes = [{ key: "den" }, { key: "mechanic" }, { key: "airplus" }, { key: "shopee" }];
+    expect(shownPrices(boxes, false)).toEqual(boxes.slice(0, 2));
+    expect(shownPrices(boxes, true)).toEqual(boxes);
   });
 
   it("given no prices at all > then every price with nothing set", () => {

@@ -5,7 +5,6 @@ import {
   homeCounts,
   ordersTabRoute,
   readTicked,
-  seesOrders,
   shopeeChange,
   showsInsightButton,
   stillTicked,
@@ -107,14 +106,6 @@ describe("readTicked", () => {
     expect(readTicked(null)).toEqual([]);
     expect(readTicked("{oops")).toEqual([]);
     expect(readTicked('[1,"p1"]')).toEqual(["p1"]);
-  });
-});
-
-describe("seesOrders", () => {
-  it("given the owner or an admin > then yes; given a ช่าง > then no (owner, 27 Dec 2026)", () => {
-    expect(seesOrders("super_admin")).toBe(true);
-    expect(seesOrders("admin")).toBe(true);
-    expect(seesOrders("mechanic")).toBe(false);
   });
 });
 

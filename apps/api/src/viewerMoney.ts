@@ -25,6 +25,33 @@ export function withoutProductCost<
   };
 }
 
+interface OnlinePriced {
+  onlinePriceSatang: number;
+  shopeePriceSatang?: number;
+  lazadaPriceSatang?: number;
+  thaimartPriceSatang?: number;
+}
+
+const zeroOnline = <P extends OnlinePriced>(p: P | null): P | null =>
+  p && {
+    ...p,
+    onlinePriceSatang: 0,
+    shopeePriceSatang: 0,
+    lazadaPriceSatang: 0,
+    thaimartPriceSatang: 0,
+  };
+
+/** GET /products/:id for a ช่าง: the เด่นแอร์ and ช่าง prices alone (owner, 27 Dec 2026). */
+export function withoutOnlinePrices<
+  T extends { pricing: OnlinePriced | null; choices: { pricing: OnlinePriced | null }[] },
+>(detail: T): T {
+  return {
+    ...detail,
+    pricing: zeroOnline(detail.pricing),
+    choices: detail.choices.map((c) => ({ ...c, pricing: zeroOnline(c.pricing) })),
+  };
+}
+
 /** A bill or a draft from ทำบิล: every line's cost. */
 export function withoutLineCost<T extends { lines: { unitCostSatang?: number | null }[] }>(
   bill: T,

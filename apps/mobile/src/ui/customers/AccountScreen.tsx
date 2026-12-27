@@ -2,8 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { accountName, longDate, rowDate, shortOrderStatus } from "@/lib/customerPage";
 import type { AccountOrder } from "@/lib/customersApi";
-import { seesOrders } from "@/lib/homePage";
-import { useAuth, useLang, useTheme } from "../AppProviders";
+import { useLang, useTheme } from "../AppProviders";
 import { Columns } from "../desk/Columns";
 import { useWide } from "../desk/useWide";
 import { Group, Row, SectionTitle, SmallButton } from "../orders/parts";
@@ -166,9 +165,6 @@ function EraseRow({ page }: { page: AccountPage }) {
 
 /** คำสั่งซื้อ: "[order ID] ● [short status]" on the left, the date on the right (owner, canvas v150). */
 function Orders({ orders }: { orders: AccountOrder[] }) {
-  const auth = useAuth();
-  /** A ช่าง reads the list but has no order page to open (owner, 27 Dec 2026). */
-  const opens = auth.status === "signed-in" && seesOrders(auth.staff.role);
   const { t } = useLang();
   const { theme } = useTheme();
   return (
@@ -186,11 +182,7 @@ function Orders({ orders }: { orders: AccountOrder[] }) {
               <ItemCard
                 items={o.items}
                 itemLines={2}
-                onPress={
-                  opens
-                    ? () => router.push(`/orders/${encodeURIComponent(o.id)}` as never)
-                    : undefined
-                }
+                onPress={() => router.push(`/orders/${encodeURIComponent(o.id)}` as never)}
                 head={
                   <>
                     <View style={[styles.status, styles.grow]}>

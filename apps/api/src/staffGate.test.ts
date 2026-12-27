@@ -103,13 +103,18 @@ describe("API gate > staff session is the only gate", () => {
     expect(res.status).toBe(403);
   });
 
-  /** ออเดอร์ AirPlus and ประวัติซื้อขาย were cut from the ช่าง login (owner, 27 Dec 2026). */
-  it("AirPlus orders, claims and stock history > given a signed-in mechanic > 403", async () => {
+  /** The AirPlus side and ประวัติซื้อขาย were cut from the ช่าง login (owner, 27 Dec 2026). */
+  it("AirPlus orders, claims, customers, sale prices, ลูกค้า summary and stock history > given a signed-in mechanic > 403", async () => {
     for (const [method, path] of [
       ["GET", "/orders"],
       ["GET", "/orders/o1"],
       ["PATCH", "/claims/c1"],
       ["GET", "/stock/movements"],
+      ["GET", "/storefront-customers"],
+      ["GET", "/storefront-customers/c1"],
+      ["GET", "/customers/summary"],
+      ["GET", "/campaigns"],
+      ["GET", "/variant-search"],
     ] as const) {
       const res = await worker.fetch!(
         new Request(`https://x${path}`, { method, headers: AUTHED }),

@@ -1,4 +1,10 @@
-import { canDeleteProduct, canEditPrice, canSeeProfit, canWrite } from "@l-shopee/core";
+import {
+  canDeleteProduct,
+  canEditPrice,
+  canSeeAirplus,
+  canSeeProfit,
+  canWrite,
+} from "@l-shopee/core";
 import { useAuth } from "../AppProviders";
 
 /**
@@ -11,6 +17,8 @@ export function useRights() {
   const role = auth.status === "signed-in" ? auth.staff.role : "mechanic";
   return {
     seesCost: canSeeProfit(role),
+    /** A ช่าง sees the เด่นแอร์ and ช่าง prices alone (owner, 27 Dec 2026). */
+    seesOnlinePrices: canSeeAirplus(role),
     edits: canWrite(role, "products"),
     prices: canEditPrice(role),
     channels: role === "super_admin",

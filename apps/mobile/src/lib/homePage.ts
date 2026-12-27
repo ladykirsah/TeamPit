@@ -93,14 +93,6 @@ export function readTicked(raw: string | null): string[] {
 }
 
 /**
- * A customer's order cards open only for whoever has ออเดอร์ AirPlus in their menu: a ช่าง doesn't
- * (owner, 27 Dec 2026).
- */
-export function seesOrders(role: StaffRole): boolean {
-  return navGroupsFor(role).some((g) => g.links.some((l) => l.href === "/orders"));
-}
-
-/**
  * ดูภาพรวม AirPlus only for whoever has ภาพรวม AirPlus in their menu (today: the owner), and only
  * at a shop with the AirPlus website (plan 11.5).
  */

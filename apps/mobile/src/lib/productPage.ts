@@ -100,6 +100,7 @@ export function priceRows(
   shopeeFeeBp: number,
   /** ค่าคอม Lazada and ค่าคอม ThaiMart, each shop's total (6 Dec 2026). */
   otherFeeBp: { lazada?: number; thaimart?: number } = {},
+  seesOnlinePrices = true,
 ): PriceRow[] {
   const p = pricing ?? {
     itemCostSatang: 0,
@@ -117,9 +118,11 @@ export function priceRows(
     satang,
     lines: seesCost ? profitLines(satang, cost, feeBp, label.en) : [],
   });
-  const prices = [
+  const own = [
     price("den", { th: "เด่นแอร์", en: "Den Air" }, p.targetPriceSatang),
     price("mechanic", { th: "ช่าง", en: "Mechanic" }, p.b2bPriceSatang),
+  ];
+  const online = [
     price("airplus", { th: "AirPlus", en: "AirPlus" }, p.onlinePriceSatang),
     price("shopee", { th: "Shopee", en: "Shopee" }, p.shopeePriceSatang, shopeeFeeBp),
     price("lazada", { th: "Lazada", en: "Lazada" }, p.lazadaPriceSatang ?? 0, otherFeeBp.lazada),
@@ -130,6 +133,7 @@ export function priceRows(
       otherFeeBp.thaimart,
     ),
   ];
+  const prices = seesOnlinePrices ? [...own, ...online] : own;
   if (!seesCost) return prices;
   const costLines: PriceLine[] =
     p.taxOnCost === 1
@@ -154,6 +158,13 @@ export function priceRows(
 
 const DASH: Phrase = { th: "—", en: "—" };
 const cm = (mm: number) => Math.round(mm) / 10;
+
+/** The price boxes this person sees: a ช่าง gets the shop's own two. */
+export const shownPrices = <P extends { key: string }>(
+  prices: readonly P[],
+  seesOnlinePrices: boolean,
+): readonly P[] =>
+  seesOnlinePrices ? prices : prices.filter((p) => p.key === "den" || p.key === "mechanic");
 
 export function weightText(grams: number): Phrase {
   if (!grams) return DASH;
