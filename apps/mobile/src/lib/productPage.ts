@@ -215,6 +215,23 @@ export function descriptionParts(
   };
 }
 
+/** เงื่อนไข under รายละเอียด: the type's, whatever ลิงก์อัตโนมัติ says, as on AirPlus. None → null. */
+export function typeTermsPart(
+  terms: string | null | undefined,
+  typeName: string | null | undefined,
+): { text: string; label: Phrase } | null {
+  const text = terms?.trim();
+  if (!text) return null;
+  const name = typeName?.trim() ?? "";
+  return {
+    text,
+    label: {
+      th: `เงื่อนไข · จากประเภท ${name}`.trim(),
+      en: `Conditions · from the type ${name}`.trim(),
+    },
+  };
+}
+
 /** The selected type's คำอธิบาย on the form (its picker's list carries it); none → null. */
 export function typeTextOf(
   types: readonly { name: string; description?: string | null }[] | undefined,

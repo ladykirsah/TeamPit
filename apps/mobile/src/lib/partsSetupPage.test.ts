@@ -19,6 +19,7 @@ import {
   forAllNote,
   TERMS_NOTE,
   termsProblem,
+  termsShown,
   textPreview,
   findBrands,
   findCategories,
@@ -386,5 +387,14 @@ describe("keepPartsWhole", () => {
 
   it("given Thai marks > they stay on their letter, never split from it", () => {
     expect(out).not.toMatch(/\u2060[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/);
+  });
+});
+
+describe("termsShown", () => {
+  it("given {{warranty}} > then the type's รับประกัน in its place, on the type's sheet", () => {
+    expect(termsShown(" ภายใน {{warranty}} หลังได้รับสินค้า ", 90)).toBe(
+      "ภายใน 3 เดือน หลังได้รับสินค้า",
+    );
+    expect(termsShown(null, 90)).toBe("");
   });
 });

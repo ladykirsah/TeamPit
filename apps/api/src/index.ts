@@ -123,6 +123,7 @@ import {
   plateKey,
   scannedCode,
   flashPriceTooHigh,
+  fillCategoryTerms,
 } from "@l-shopee/core";
 
 export interface Env {
@@ -6226,6 +6227,8 @@ export interface ProductDetail {
     typeNameTh: string | null;
     /** The type's คำอธิบาย (ตั้งค่าอะไหล่ › เกี่ยวกับสินค้าประเภทนี้): shown under รายละเอียด (7 Dec 2026). */
     typeDescription: string | null;
+    /** The type's เงื่อนไข with this product's words and the type's รับประกัน filled in, as on AirPlus. */
+    typeTerms: string | null;
     /** 1 = ลิงก์อัตโนมัติ: AirPlus adds typeDescription under the product's own text; 0 = own text only. */
     descriptionLinked: number;
     usageId: string | null;
@@ -6255,7 +6258,7 @@ export interface ProductDetail {
 
 /** Product detail for the edit screen: the product, its default variant + barcode, pricing, gallery. */
 export async function getProductDetail(db: D1Database, id: string): Promise<ProductDetail | null> {
-  const product = await db
+  const row = await db
     .prepare(
       `SELECT p.id, p.product_ref AS productRef, p.name, p.description, p.status, p.image_key AS imageKey,
               p.shopee_listed AS shopeeListed, p.lazada_listed AS lazadaListed,
@@ -6264,7 +6267,8 @@ export async function getProductDetail(db: D1Database, id: string): Promise<Prod
               p.width_mm AS widthMm, p.length_mm AS lengthMm, p.height_mm AS heightMm,
               p.brand_id AS brandId, b.name AS brandName,
               p.type_id AS typeId, t.name AS typeName, t.name_th AS typeNameTh,
-              t.description AS typeDescription, p.description_linked AS descriptionLinked,
+              t.description AS typeDescription, t.terms AS typeTerms, t.warranty_days AS typeWarrantyDays,
+              p.description_linked AS descriptionLinked,
               p.usage_id AS usageId, u.name AS usageName,
               p.updated_at AS updatedAt
        FROM products p
@@ -6274,8 +6278,17 @@ export async function getProductDetail(db: D1Database, id: string): Promise<Prod
        WHERE p.id = ?`,
     )
     .bind(id)
-    .first<ProductDetail["product"]>();
-  if (!product) return null;
+    .first<ProductDetail["product"] & { typeWarrantyDays: number | null }>();
+  if (!row) return null;
+  const { typeWarrantyDays, ...product } = row;
+  // One warranty per type (27 Dec 2026): the text's months come from the type's รับประกัน.
+  product.typeTerms = product.typeTerms?.trim()
+    ? fillCategoryTerms(product.typeTerms.trim(), {
+        productName: product.name,
+        brand: product.brandName,
+        warrantyDays: typeWarrantyDays,
+      })
+    : null;
   const variant = await db
     .prepare(
       "SELECT id, barcode_primary AS barcode FROM product_variants WHERE product_id = ? ORDER BY created_at LIMIT 1",

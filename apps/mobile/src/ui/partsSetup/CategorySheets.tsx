@@ -14,6 +14,7 @@ import {
   systemsWithCounts,
   TERMS_NOTE,
   termsProblem,
+  termsShown,
   textPreview,
   titleOf,
   WARRANTY_CHOICES,
@@ -140,7 +141,7 @@ function CategoryDetailsSheet(props: {
   const c = props.cat;
   const [reading, setReading] = useState(false);
   const text = c.description?.trim() ?? "";
-  const terms = c.terms?.trim() ?? "";
+  const terms = termsShown(c.terms, c.warrantyDays);
   if (reading) {
     return (
       <Sheet

@@ -1,7 +1,7 @@
 import type { Phrase } from "@l-shopee/shared/lang";
 import { StyleSheet, Switch, Text, View, type StyleProp, type TextStyle } from "react-native";
 import type { ProductDetail } from "@/lib/productEdit";
-import { descriptionParts, typeTextOf } from "@/lib/productPage";
+import { descriptionParts, typeTermsPart, typeTextOf } from "@/lib/productPage";
 import { useLang, useTheme } from "../AppProviders";
 import { SPACE, TYPE } from "../theme";
 import type { ProductFormState } from "./useProductEdit";
@@ -49,7 +49,7 @@ export function LinkedTypeNote({ edit }: { edit: ProductFormState }) {
   );
 }
 
-/** รายละเอียด on the product page: the own text, then the linked type's text; neither → "—". */
+/** รายละเอียด on the product page: the own text, the linked type's text, the type's เงื่อนไข; none → "—". */
 export function DescriptionView({
   product: p,
   textStyle,
@@ -64,14 +64,16 @@ export function DescriptionView({
     p.typeNameTh ?? p.typeName,
     p.descriptionLinked !== 0,
   );
+  const terms = typeTermsPart(p.typeTerms, p.typeNameTh ?? p.typeName);
   return (
     <View style={styles.view}>
-      {parts.own || !parts.fromType ? (
+      {parts.own || !(parts.fromType || terms) ? (
         <Text style={[TYPE.body, textStyle, { color: theme.text }]}>{parts.own ?? "—"}</Text>
       ) : null}
       {parts.fromType && parts.typeLabel ? (
         <LinkedTypeText label={parts.typeLabel} text={parts.fromType} />
       ) : null}
+      {terms ? <LinkedTypeText label={terms.label} text={terms.text} /> : null}
     </View>
   );
 }
