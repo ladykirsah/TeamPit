@@ -212,3 +212,52 @@ jobs:
               exit 1
             fi
           done
+
+  # Auto-deploy Den Air's own page (denair-site → denair.formulal.cc). Owner, 27 Dec 2026: "go for
+  # denair.formulal.cc". Plain files only: no server code, no database, no secret. Same account, token
+  # and contract as deploy-app: the build gets no key, a missing token FAILS LOUDLY, and only the
+  # custom-domain wart is tolerated because the check at the end decides.
+  deploy-denair:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build Den Air page (no secrets)
+        run: npm run build -w @l-shopee/denair
+      - name: Deploy Den Air page
+        working-directory: apps/denair
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is not set — the Den Air page was NOT deployed."
+            exit 1
+          fi
+          set +e
+          out=$(npx wrangler deploy 2>&1)
+          code=$?
+          echo "$out"
+          if [ $code -eq 0 ]; then exit 0; fi
+          if echo "$out" | grep -qE "(Uploaded|Deployed) denair-site"; then
+            echo "::warning::Den Air page uploaded, but wrangler could not attach denair.formulal.cc (known — the token has no zone edit). The check below decides."
+            exit 0
+          fi
+          echo "::error::Den Air page deploy failed (beyond the custom-domain step)."
+          exit 1
+      - name: Check denair.formulal.cc answers with this page
+        run: |
+          for i in $(seq 1 40); do
+            if curl -fsS --max-time 10 https://denair.formulal.cc/ | grep -q "denair.formulal.cc/#shop"; then
+              echo "denair.formulal.cc is serving the page."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::denair.formulal.cc does not answer with the page. If wrangler warned about the custom domain, add it in the Cloudflare dashboard: Workers & Pages → denair-site → Settings → Domains & Routes. Then re-run this job."
+          exit 1

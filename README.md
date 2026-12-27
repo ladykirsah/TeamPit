@@ -55,6 +55,7 @@ apps/
   admin/      # Next.js admin + offline-first POS (PWA) — Workers via OpenNext  (built)
   api/        # Cloudflare Worker: API, /sync, ledger DO, image serving           (live)
   storefront/ # AirPlus — customer storefront (guest checkout + phone-OTP member accounts, PromptPay/COD, coupons)  (built)
+  denair/     # Den Air's own public page (denair.formulal.cc) — plain files from a small generator
 packages/
   core/       # Pure-TS business logic: pricing, profit, tax, cost, stock (TDD)
   db/         # D1 schema: hand-written SQL migrations (no TypeScript; nothing imports it)

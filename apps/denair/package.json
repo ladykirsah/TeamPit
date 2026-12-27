@@ -1,0 +1,11 @@
+{
+  "name": "@l-shopee/denair",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --experimental-strip-types src/build.ts",
+    "preview": "npm run build && wrangler dev --port 3004",
+    "typecheck": "tsc --noEmit"
+  }
+}

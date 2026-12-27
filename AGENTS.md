@@ -23,6 +23,7 @@ Backend runs on the **Cloudflare developer platform** — full design in
 - Monorepo via **npm workspaces**; **Node 22** (Wrangler requires ≥22; `.nvmrc` + CI pin it). No pnpm.
 - `apps/api` — **Cloudflare Worker** for the API, offline-sync endpoint, Shopee adapter, and queue consumers.
 - `apps/storefront` — **AirPlus** customer-facing car-parts storefront (Next.js + TypeScript via **OpenNext**); its own **Cloudflare Worker**, separate from the api but on the **same account** (GoGoCash), binding the same D1 + KV and the cross-Worker `StockLedger` Durable Object.
+- `apps/denair` — **Den Air's** own public page at `denair.formulal.cc` (Thai at `/`, English at `/en/`, one address per repair job). A small TypeScript generator writes plain files; its **Cloudflare Worker** (`denair-site`) only serves them. No server code, no database.
 - `packages/db` — **D1** schema as hand-written SQL migrations (`wrangler d1 migrations apply`). No TypeScript: nothing imports `@l-shopee/db`.
 - `packages/core` — pure-TypeScript pricing, inventory, tax, cost, and terms logic (no I/O, no Cloudflare deps).
 - `apps/mobile` — the **Expo** rebuild of the back office (owner, 2026-10-26: all new building is in Expo),
@@ -94,8 +95,8 @@ Run the gate before claiming work done (see also `.cursor/rules/project.mdc` for
 npm run format && npm run lint && npm run typecheck && npm test
 ```
 
-- **Merging to `main` deploys all three live apps.** After the `build` check passes, GitHub Actions runs
-  `deploy` (API), `deploy-storefront` and `deploy-app` (the back office) with the `CLOUDFLARE_API_TOKEN` repo secret; a
+- **Merging to `main` deploys all four live apps.** After the `build` check passes, GitHub Actions runs
+  `deploy` (API), `deploy-storefront`, `deploy-app` (the back office) and `deploy-denair` (Den Air's page) with the `CLOUDFLARE_API_TOKEN` repo secret; a
   missing token fails the job loudly instead of skipping green. So "merged" means "live" — merge only
   when the owner says so. CI does **not** run D1 migrations: apply them to prod before the merge. The
   Cloudflare **Workers Builds** check fails on every push and is not a code bug — ignore it. Details:
