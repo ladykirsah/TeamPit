@@ -1,0 +1,15 @@
+{
+  // Den Air's own page at denair.formulal.cc (owner, 27 Dec 2026: "go for denair.formulal.cc").
+  // `npm run build` writes plain files to ./dist; this Worker only serves them. There is no server
+  // code, no database and no secret here, so nothing on this page can reach TeamPit or AirPlus.
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "denair-site",
+  // GoGoCash: the same account as the other Workers and the formulal.cc zone.
+  "account_id": "187ab61ed9dbc6e616cb23e6b95aa8f1",
+  "compatibility_date": "2026-01-01",
+  "assets": { "directory": "./dist", "not_found_handling": "404-page" },
+  "workers_dev": false,
+  // Only this one address. teampit.formulal.cc belongs to apps/mobile and must never be listed here:
+  // a deploy would move it onto this Worker (src/site.test.ts checks).
+  "routes": [{ "pattern": "denair.formulal.cc", "custom_domain": true }],
+}

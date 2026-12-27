@@ -1,0 +1,1362 @@
+/*
+ * Den Air's page. The first half is AirPlus's link page (apps/storefront/src/components/links/links.css),
+ * kept as it is because the owner asked for "something like https://airplusauto.com/"; the second
+ * half, "Den Air only", is what this page adds. Phone first; from 720px two columns; from 1240px the
+ * name stands left of the tiles.
+ */
+:root {
+  color-scheme: light;
+  --paper: #ebebeb;
+  --hm-ink: #1a1a1a;
+  --hm-grey: #6e6e73;
+  --hm-blue: #015abf;
+  --font-body:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", "Thonburi", "Krung Thep",
+    "Leelawadee UI", "Noto Sans Thai", "Prompt", "Kanit", "Sarabun", Helvetica, sans-serif;
+  --lk-line: #06c755; /* LINE brand green (line.me/en/logo) */
+  --lk-facebook: #0866ff; /* Facebook brand blue (about.meta.com/brand/resources/facebook/logo) */
+  --lk-hair: rgba(0, 0, 0, 0.06);
+  --lk-orange: #eb5031; /* her banners' orange = the AirPlus logo's own colour */
+  --lk-dark: #222222; /* her banners' dark grey */
+  --lk-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --lk-press: 100ms; /* a press shows at once (NN/g: simple feedback ~100 ms) */
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: var(--paper);
+}
+body {
+  font-family: var(--font-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+.lk {
+  color: var(--hm-ink);
+}
+.lk-in {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+}
+
+/* ── name ─────────────────────────────────────────────────────────────────────────────── */
+.lk-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 4px;
+}
+/* the logo is the orange Air+Plus letters alone, no box, as tall as the old box (owner, 1 Dec) */
+.lk-logo {
+  position: relative;
+  display: block;
+  width: max-content;
+  height: 48px;
+  margin-bottom: 8px;
+  animation: lk-breathe 6.4s ease-in-out infinite;
+  transform-origin: left center;
+}
+.lk-logo img {
+  display: block;
+  width: auto;
+  height: 100%;
+}
+.lk-h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.27;
+  text-wrap: balance;
+}
+/* Thai has no spaces between words: keep each phrase whole so "ของแท้" never splits */
+.lk-h1 span {
+  white-space: nowrap;
+}
+.lk-bio {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.33;
+  color: var(--hm-grey);
+  text-wrap: pretty;
+}
+
+/* ── the grid ─────────────────────────────────────────────────────────────────────────── */
+.lk-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.lk-span {
+  grid-column: 1 / -1;
+}
+
+/* a part's name for Google and screen readers, not drawn (the ซื้ออะไหล่ part has no heading picture) */
+.lk-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* every tile: white, bento's 6% hairline, corners by size (24 square · 20 bar · 28 big) */
+.lk-t {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 1px var(--lk-hair),
+    0 2px 4px rgba(0, 0, 0, 0.04);
+  color: inherit;
+  text-decoration: none;
+  animation: lk-rise 0.5s var(--lk-ease) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms + 80ms);
+}
+/* squares and bars hold a huge logo that runs off the corner (design C) */
+.lk-sq {
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+/* the two lines on a tile */
+.lk-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lk-name {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.29;
+}
+.lk-sub {
+  font-size: 13px;
+  line-height: 1.38;
+  color: var(--hm-grey);
+  overflow-wrap: break-word;
+}
+
+/* design C (owner's pick, 1 Dec): the name is the biggest word, the logo is huge and runs off the corner.
+   The owner chose the cut logo knowing Facebook's and LINE's rules ask for whole logos (asked 1 Dec). */
+.lk-big {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.21;
+}
+.lk-giant {
+  position: absolute;
+  box-sizing: border-box;
+  animation: lk-peek 0.6s var(--lk-ease) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms + 320ms);
+  transition:
+    translate 320ms var(--lk-ease),
+    rotate 320ms var(--lk-ease);
+}
+.lk-sq .lk-giant {
+  right: -26px;
+  bottom: -26px;
+  width: 118px;
+  height: 118px;
+}
+.lk-giant svg,
+.lk-giant img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.lk-giant--line {
+  border-radius: 26px;
+  background: var(--lk-line);
+  color: #fff;
+  padding: 16px;
+}
+.lk-sq .lk-giant--line {
+  border-radius: 30px;
+  padding: 18px;
+}
+.lk-giant--fb {
+  color: var(--lk-facebook);
+}
+
+/* ↗ = leaves for another site */
+.lk-out {
+  display: flex;
+  color: var(--hm-grey);
+  transition: translate 220ms var(--lk-ease);
+}
+
+/* ── the big dark tile: call the shop ─────────────────────────────────────────────────── */
+/* owner, 1 Dec: dark grey frame, one orange เข้าร้าน button at the top, no long button */
+.lk-web {
+  gap: 16px;
+  padding: 16px;
+  border-radius: 28px;
+  background: var(--lk-dark);
+  box-shadow: none;
+  color: #fff;
+}
+.lk-web-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+/* the whole tile opens the store; the search sits above this cover */
+.lk-web-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+/* the small line shares the top row with the เข้าร้าน button, so the title never runs under it */
+.lk-over {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.38;
+}
+.lk-web-t {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.21;
+}
+/* the store's own promises (its home trust strip), not new claims */
+.lk-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: auto 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lk-facts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 1.33;
+}
+.lk-facts svg {
+  flex-shrink: 0;
+}
+.lk-go svg {
+  animation: lk-nudge 4s var(--lk-ease) 2s infinite;
+}
+.lk-go {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 0 10px 0 16px;
+  border-radius: 999px;
+  background: var(--lk-orange);
+  color: var(--lk-dark);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.29;
+  transition: translate 220ms var(--lk-ease);
+  /* a tap on the button falls through to the tile's link under it, so both open the store (owner, 12 Dec) */
+  pointer-events: none;
+}
+/* ── the repair shop on the map: a real map picture (OpenFreeMap · © OpenStreetMap) ───────── */
+.lk-map {
+  aspect-ratio: 2 / 1;
+  padding: 0;
+  overflow: hidden;
+  background: #f8f4f0;
+}
+.lk-map > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale 420ms var(--lk-ease);
+}
+.lk-pin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  background: var(--lk-orange);
+  box-shadow:
+    0 0 0 3px #fff,
+    0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.lk-pin::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: rgba(235, 80, 49, 0.2);
+  animation: lk-pulse 2.4s ease-out infinite;
+}
+.lk-plate {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 8px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+.lk-plate img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+.lk-plate .lk-txt {
+  flex: 1;
+}
+.lk-osm {
+  position: absolute;
+  right: 12px;
+  top: 8px;
+  font-size: 11px;
+  line-height: 1.27;
+  color: rgba(0, 0, 0, 0.55);
+}
+
+/* ── foot ──────────────────────────────────────────────────────────────────────────────── */
+.lk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 4px 4px 0;
+  font-size: 13px;
+  line-height: 1.38;
+  color: var(--hm-grey);
+}
+/* ── touch and keyboard ──────────────────────────────────────────────────────────────────── */
+/* Everything tappable answers the finger: it shrinks a little and dims like Material 3's 12% pressed
+   layer, at once (--lk-press), then springs back when let go (owner, 1 Dec 2026). */
+a.lk-t,
+.lk-web,
+.lk-logo {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 220ms var(--lk-ease),
+    filter 220ms var(--lk-ease),
+    opacity 220ms var(--lk-ease),
+    box-shadow 220ms var(--lk-ease);
+}
+a.lk-t:active,
+.lk-logo:active,
+.lk-web:has(.lk-web-link:active) {
+  transform: scale(0.97);
+  filter: brightness(0.88);
+  transition-duration: var(--lk-press);
+}
+/* the brand logo jumps a little out of its corner under the finger */
+a.lk-t:active .lk-giant {
+  translate: -4px -4px;
+  rotate: -4deg;
+  transition-duration: var(--lk-press);
+}
+a.lk-t:focus-visible,
+.lk-logo:focus-visible {
+  outline: 3px solid var(--hm-blue);
+  outline-offset: 3px;
+}
+.lk-web-link:focus-visible {
+  outline: none;
+}
+.lk-web-link:focus-visible::after {
+  outline: 3px solid var(--hm-blue);
+  outline-offset: 3px;
+}
+
+/* ── motion: soft and short ─────────────────────────────────────────────────────────────── */
+@keyframes lk-rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+@keyframes lk-breathe {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.04;
+  }
+}
+@keyframes lk-sheen {
+  0%,
+  35% {
+    translate: -120% 0;
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  70%,
+  100% {
+    translate: 120% 0;
+    opacity: 0;
+  }
+}
+@keyframes lk-pulse {
+  from {
+    scale: 0.4;
+    opacity: 1;
+  }
+  to {
+    scale: 1.6;
+    opacity: 0;
+  }
+}
+@keyframes lk-peek {
+  from {
+    translate: 36px 36px;
+    rotate: 10deg;
+  }
+}
+/* two small nudges, then a rest: says "this way" without shouting */
+@keyframes lk-nudge {
+  0%,
+  70%,
+  82%,
+  94%,
+  100% {
+    translate: 0 0;
+  }
+  76%,
+  88% {
+    translate: 4px 0;
+  }
+}
+@keyframes lk-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
+}
+
+/* Phones follow their own text size, like Apple's apps (owner, 14 Nov 2026). Never on a Mac: there
+   -apple-system-body is 13px. */
+@supports (font: -apple-system-body) {
+  @media (max-width: 719px) and (pointer: coarse) {
+    .lk-h1 {
+      font: -apple-system-title2;
+      line-height: 1.27;
+      font-weight: 700;
+    }
+    .lk-web-t {
+      font: -apple-system-title1;
+      line-height: 1.21;
+      font-weight: 700;
+    }
+    .lk-name,
+    .lk-go {
+      font: -apple-system-headline;
+      line-height: 1.29;
+    }
+    .lk-bio,
+    .lk-facts li {
+      font: -apple-system-subheadline;
+      line-height: 1.33;
+    }
+    .lk-sub,
+    .lk-foot {
+      font: -apple-system-footnote;
+      line-height: 1.38;
+    }
+    .lk-big {
+      font: -apple-system-title1;
+      line-height: 1.21;
+      font-weight: 700;
+    }
+    .lk-osm {
+      font: -apple-system-caption2;
+      line-height: 1.27;
+    }
+    .lk-over {
+      font: -apple-system-footnote;
+      line-height: 1.38;
+      font-weight: 600;
+    }
+  }
+}
+
+/* ── computers and tablets: four columns ────────────────────────────────────────────────── */
+@media (min-width: 720px) {
+  .lk-in {
+    --cell: calc((min(100vw, 752px + 64px) - 64px - 48px) / 4);
+    max-width: calc(752px + 64px);
+    margin: 0 auto;
+    gap: 32px;
+    padding: 48px 32px;
+  }
+  .lk-head {
+    gap: 10px;
+    padding: 0;
+  }
+  .lk-logo {
+    height: 64px;
+    animation-duration: 4.8s;
+    /* the light sweep runs across the letters only, never the grey around them */
+    -webkit-mask: url("/logo.webp") left center / contain no-repeat;
+    mask: url("/logo.webp") left center / contain no-repeat;
+  }
+  .lk-logo:focus-visible {
+    -webkit-mask: none;
+    mask: none;
+  }
+  .lk-h1 {
+    font-size: 34px;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+  }
+  .lk-bio {
+    max-width: 34em;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  .lk-sub {
+    font-size: 14px;
+  }
+  .lk-web {
+    padding: 20px;
+  }
+  .lk-web-t {
+    font-size: 34px;
+  }
+  .lk-go {
+    top: 20px;
+    right: 20px;
+  }
+  .lk-foot {
+    padding: 0;
+  }
+  /* GoGoCash's light sweep across the logo — big screens only, it reads as glare on a phone */
+  .lk-logo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 36%,
+      rgba(255, 255, 255, 0.45) 50%,
+      transparent 64%
+    );
+    animation: lk-sheen 5.4s ease-in-out 0.8s infinite;
+    pointer-events: none;
+  }
+  .lk-web {
+    animation:
+      lk-rise 0.5s var(--lk-ease) backwards,
+      lk-float 6.8s ease-in-out 1.2s infinite;
+  }
+
+  /* fine pointers lift what they point at; leaving reverses the same path */
+  @media (hover: hover) and (pointer: fine) {
+    a.lk-t:hover,
+    .lk-web:hover {
+      transform: translateY(-3px);
+      box-shadow:
+        inset 0 0 0 1px var(--lk-hair),
+        0 12px 24px -14px rgba(26, 26, 26, 0.35);
+    }
+    a.lk-t:hover .lk-out {
+      translate: 2px -2px;
+    }
+    /* the brand logo peeks further out of its corner, the map leans in, the search box lights up */
+    a.lk-t:hover .lk-giant {
+      translate: -6px -6px;
+      rotate: -6deg;
+    }
+    a.lk-map:hover > img {
+      scale: 1.04;
+    }
+    .lk-web:hover .lk-go {
+      translate: 3px 0;
+    }
+    a.lk-t:hover:active,
+    .lk-web:has(.lk-web-link:active):hover {
+      transform: scale(0.97);
+    }
+  }
+
+  /* wide screens: the name on the left, the grid on the right (bento) */
+  /* the name beside the tiles only from 1240px: below that the 326px logo and the four tiles don't fit side
+     by side, and the page would scroll sideways (seen at 1024) */
+  @media (min-width: 1240px) {
+    .lk-in {
+      /* tiles grow a little on big screens: 176 up to 1408px wide, 200 from 1600 */
+      --cell: clamp(176px, 12.5vw, 200px);
+      display: grid;
+      grid-template-columns: minmax(326px, 1fr) calc(var(--cell) * 4 + 48px);
+      grid-template-areas:
+        "head grid"
+        "foot grid";
+      grid-template-rows: 1fr 1fr;
+      align-content: center;
+      column-gap: clamp(40px, 4vw, 80px);
+      row-gap: 24px;
+      max-width: 1320px;
+      min-height: 100dvh;
+      padding: 56px clamp(32px, 4vw, 64px);
+    }
+    .lk-head {
+      grid-area: head;
+      align-self: end;
+    }
+    .lk-grid {
+      grid-area: grid;
+      align-self: center;
+    }
+    .lk-foot {
+      grid-area: foot;
+      align-self: start;
+    }
+    .lk-h1 {
+      font-size: 36px;
+      line-height: 1.2;
+    }
+  }
+}
+
+/* ══ Den Air only ══════════════════════════════════════════════════════════════════════════ */
+.lk-h1,
+.years,
+.job h1 {
+  color: var(--hm-ink);
+}
+.lang-w {
+  position: relative;
+  max-width: 1268px;
+  margin: 0 auto;
+}
+.lang {
+  position: absolute;
+  z-index: 3;
+  top: calc(24px + env(safe-area-inset-top));
+  right: 16px;
+  display: flex;
+  padding: 4px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--lk-hair);
+}
+.lang a {
+  min-width: 46px;
+  height: 44px;
+  margin: -4px 0;
+  padding: 4px 0;
+  color: #6e6e73;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 36px;
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.lang span {
+  display: block;
+  padding: 0 10px;
+  border-radius: 999px;
+}
+.lang [aria-current] {
+  color: #fff;
+}
+.lang [aria-current] span {
+  background: #1a1a1a;
+}
+.years {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #c8321a;
+}
+.count {
+  display: inline-block;
+  min-width: 2ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the gold dealer plate (owner's pick B, 27 Dec) */
+.plate {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  align-items: center;
+  gap: 14px;
+  margin: 8px -4px 0;
+  padding: 28px 22px 24px;
+  border-radius: 24px;
+  overflow: hidden;
+  text-align: center;
+  color: #3a2a08;
+  background: linear-gradient(150deg, #f1dfae 0%, #e0c27c 45%, #ead29a 70%, #d6b364 100%);
+  box-shadow:
+    inset 0 0 0 1px #a97f2c,
+    0 2px 6px rgba(80, 55, 0, 0.18);
+}
+.plate::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 1.5px solid rgba(94, 66, 12, 0.55);
+  border-radius: 17px;
+  pointer-events: none;
+}
+/* the light crosses the plate, then rests */
+.plate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  translate: -110% 0;
+  background: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.6) 50%,
+    transparent 62%
+  );
+  pointer-events: none;
+  animation: plate-light 7s ease-in-out 0.9s infinite;
+}
+@keyframes plate-light {
+  0% {
+    translate: -110% 0;
+  }
+  20%,
+  100% {
+    translate: 110% 0;
+  }
+}
+.plate > div {
+  align-self: stretch;
+}
+.plate h2,
+.plate p {
+  margin: 0;
+}
+.plate h2 {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.plate-over {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.plate-over [lang="en"] {
+  margin-right: -0.16em;
+  font-size: 13px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.brands {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 100%;
+}
+.brands > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  font-size: 13px;
+  line-height: 1.38;
+  white-space: nowrap;
+}
+.brands > span + span {
+  border-left: 1px solid rgba(94, 66, 12, 0.4);
+}
+.brands i {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 28px;
+}
+.brands svg {
+  display: block;
+  width: 100%;
+  max-width: 96px;
+  height: auto;
+}
+.plate-shop {
+  align-self: stretch;
+  padding-top: 12px;
+  border-top: 1px solid rgba(94, 66, 12, 0.4);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.plate-shop b {
+  font-weight: 600;
+}
+.pins i {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3cd, #8a6416);
+  box-shadow: 0 1px 1px rgba(60, 40, 0, 0.4);
+}
+.pins i:nth-child(1) {
+  top: 16px;
+  left: 16px;
+}
+.pins i:nth-child(2) {
+  top: 16px;
+  right: 16px;
+}
+.pins i:nth-child(3) {
+  bottom: 16px;
+  left: 16px;
+}
+.pins i:nth-child(4) {
+  right: 16px;
+  bottom: 16px;
+}
+
+/* tiles: two squares across on a phone; call | map, then LINE | Facebook on a computer */
+.lk-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.lk-grid > * {
+  min-width: 0;
+}
+
+/* the call tile */
+.lk-over {
+  max-width: calc(100% - 126px);
+}
+.free {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 12px 0;
+  border: solid rgba(255, 255, 255, 0.22);
+  border-width: 1px 0;
+}
+.free b {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.free span {
+  font-size: 15px;
+  line-height: 1.38;
+  color: rgba(255, 255, 255, 0.8);
+}
+/* the ticks draw themselves, one after another */
+.lk-facts path {
+  stroke-dasharray: 24;
+  animation: tick 380ms var(--lk-ease) calc(var(--n) * 90ms + 420ms) backwards;
+}
+@keyframes tick {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+
+/* job pictures: swipe */
+.works,
+.asks {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-top: 12px;
+  scroll-margin-top: 16px;
+}
+.works-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-bottom: 8px;
+  padding: 0 4px;
+}
+.works h2,
+.asks h2 {
+  margin: 0;
+}
+.arrows {
+  display: none;
+  gap: 8px;
+}
+.arrow {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #1a1a1a;
+  box-shadow: inset 0 0 0 1px var(--lk-hair);
+  cursor: pointer;
+  transition:
+    transform 290ms var(--lk-ease),
+    opacity 220ms;
+}
+.arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.arrow:active:enabled {
+  transform: scale(0.94);
+  transition-duration: 90ms;
+}
+#prev svg,
+.back svg {
+  rotate: 180deg;
+}
+.rail {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  margin: 0 -16px;
+  padding: 4px 16px 12px;
+  scroll-padding: 0 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.rail::-webkit-scrollbar {
+  display: none;
+}
+.work {
+  flex: 0 0 min(300px, 80vw);
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  scroll-snap-align: start;
+  background: #222;
+}
+.work > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.work-t {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 72px 18px 18px;
+  color: #fff;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.82) 62%);
+}
+.work-t b {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.work-t span {
+  font-size: 15px;
+  line-height: 1.38;
+}
+/* the picture drifts a little inside its card as the row moves (where the browser can) */
+@supports (animation-timeline: view(inline)) {
+  .work > img {
+    animation: drift linear both;
+    animation-timeline: view(inline);
+  }
+  @keyframes drift {
+    from {
+      transform: scale(1.12) translateX(-4.5%);
+    }
+    to {
+      transform: scale(1.12) translateX(4.5%);
+    }
+  }
+}
+
+/* questions */
+.asks-g {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.asks h2 {
+  padding: 0 4px;
+}
+.ask {
+  display: block;
+  padding: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  animation: none;
+}
+.ask summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  padding: 14px 16px;
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ask summary::-webkit-details-marker {
+  display: none;
+}
+.ask h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.ask summary svg {
+  flex-shrink: 0;
+  color: #6e6e73;
+  rotate: 90deg;
+  transition: rotate 280ms var(--lk-ease);
+}
+.ask[open]:not(.closing) summary svg {
+  rotate: 270deg;
+}
+.ask summary:active {
+  background: rgba(0, 0, 0, 0.05);
+}
+.ask-a {
+  padding: 0 16px 16px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #3c3c43;
+}
+.ask-a p {
+  margin: 0;
+  text-wrap: pretty;
+}
+.ask-a ul {
+  margin: 4px 0 8px;
+  padding-left: 22px;
+}
+
+/* one job */
+.job .lk-in {
+  gap: 16px;
+}
+.job-g {
+  display: grid;
+  gap: 16px;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 18px 0 12px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--lk-hair);
+  font-size: 17px;
+  font-weight: 600;
+  transition: transform 290ms var(--lk-ease);
+}
+.back:active {
+  transform: scale(0.97);
+  transition-duration: 90ms;
+}
+.job-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 20px;
+  background: #d4d4d4;
+  object-fit: cover;
+  view-transition-name: job-photo;
+}
+.job-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.job-side h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.job-side > p {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.job-side > .job-car {
+  font-weight: 600;
+  color: var(--hm-grey);
+}
+.did {
+  gap: 12px;
+}
+.did h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.29;
+}
+.did .lk-facts {
+  margin: 0;
+}
+.did .lk-facts svg {
+  color: var(--lk-orange);
+}
+.duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.duo .lk-t {
+  aspect-ratio: auto;
+  min-height: 168px;
+  border-radius: 24px;
+}
+.duo .lk-web {
+  container-type: inline-size;
+  justify-content: space-between;
+  gap: 0;
+}
+.duo .lk-over {
+  min-height: 0;
+  max-width: none;
+}
+.duo .lk-web-t {
+  font: 700 min(28px, 14cqi) / 1.3 var(--font-body);
+  white-space: nowrap;
+}
+.duo .lk-go {
+  position: static;
+  align-self: flex-start;
+}
+.lost {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 15vh 24px;
+}
+.lost .back {
+  padding: 0 18px;
+}
+
+.lang a:focus-visible,
+.arrow:focus-visible,
+.rail:focus-visible,
+.back:focus-visible {
+  outline: 3px solid var(--hm-blue);
+  outline-offset: 2px;
+}
+.lang a:focus-visible {
+  border-radius: 999px;
+}
+.ask summary:focus-visible {
+  outline: 3px solid var(--hm-blue);
+  outline-offset: -3px;
+  border-radius: 20px;
+}
+
+@media (max-width: 379px) {
+  .lk-sq .lk-big {
+    font-size: 24px;
+  }
+  .plate h2 {
+    font-size: 23px;
+  }
+  .brands > span {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 350px) {
+  .lk-sq .lk-big {
+    font-size: 22px;
+  }
+  .brands > span {
+    padding: 0 5px;
+    font-size: 12px;
+  }
+}
+@media (min-width: 720px) {
+  .lang {
+    top: 40px;
+    right: 32px;
+  }
+  .lang-w:has(+ .job) {
+    max-width: 1064px;
+  }
+  .years {
+    font-size: 24px;
+  }
+  .plate {
+    max-width: 420px;
+    margin: 12px 0 0;
+  }
+  .lk-grid {
+    gap: 16px;
+  }
+  .lk-grid > .lk-span {
+    grid-column: auto;
+  }
+  .lk-grid > .lk-map {
+    aspect-ratio: auto;
+    min-height: 184px;
+  }
+  .lk-grid > .lk-sq {
+    aspect-ratio: auto;
+    min-height: 116px;
+  }
+  .works-h,
+  .asks h2 {
+    padding: 0;
+  }
+  .arrows {
+    display: flex;
+  }
+  .rail {
+    margin: 0;
+    padding: 4px 0 12px;
+    scroll-padding: 0;
+  }
+  .asks-g {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: 16px;
+  }
+  .ask summary {
+    min-height: 74px;
+  }
+  .job .lk-in {
+    display: block;
+    max-width: 1064px;
+    min-height: 0;
+    padding: 40px 32px;
+  }
+  .job-g {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: 32px;
+    margin-top: 20px;
+  }
+  .job-side h1 {
+    font-size: 34px;
+  }
+  .duo {
+    gap: 16px;
+  }
+  .duo .lk-web {
+    animation: lk-rise 0.5s var(--lk-ease) backwards;
+    animation-delay: 170ms;
+  }
+}
+@media (min-width: 1240px) {
+  .lk-in {
+    grid-template-rows: auto 1fr;
+  }
+  .lk-head {
+    align-self: start;
+  }
+  .lk-grid {
+    align-self: start;
+    padding-top: 44px;
+  }
+}
+
+/* ── from page to page: the old one fades, the new one rises, the tapped picture grows ───────── */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+::view-transition-old(root) {
+  animation: page-out 160ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+::view-transition-new(root) {
+  animation: page-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) 60ms both;
+}
+::view-transition-group(job-photo) {
+  z-index: 1;
+  overflow: clip;
+  border-radius: 20px;
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.wait {
+  opacity: 0;
+}
+/* the entrance plays once per visit, not on every page */
+.seen .lk-t,
+.seen .lk-giant,
+.seen .lk-facts path {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+    transition: none !important;
+  }
+}

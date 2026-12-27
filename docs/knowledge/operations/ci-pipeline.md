@@ -12,16 +12,17 @@ sources: [.github/workflows/ci.yml, kira-office-deploy-paths.md, kira-storefront
 
 ## What it is
 
-`.github/workflows/ci.yml` runs on push to `main` and on all PRs. Permissions `contents: read`, Node 22. Four jobs:
+`.github/workflows/ci.yml` runs on push to `main` and on all PRs. Permissions `contents: read`, Node 22. Five jobs:
 
 1. **`build`** (the PR check): `npm ci` → `npm run lint` → `npm run typecheck` → `npm test`.
 2. **`deploy`** — API worker `teampit-api` (`kiraoffice` until 18 Nov 2026), `npm run deploy -- --env=""` from root. Push-to-main only, `needs: build`.
 3. **`deploy-storefront`** — `airplus-storefront`, `npm run deploy -w @l-shopee/storefront`. Push-to-main only, `needs: build`. **Added only in PR #125 (squash 559b506, 4 Aug 2026)** — see below.
 4. **`deploy-app`** — `teampit-app` (named `kiraoffice-app` until 18 Nov 2026) → **`teampit.formulal.cc`** (Den Air's address since 19 Nov 2026, owner pick B) and **`admin.airplusauto.com`** (only forwards to the new one, from the app itself), the Expo back office as a static website (`apps/mobile/wrangler.jsonc`): `EXPO_NO_DOTENV=1 npx expo export --platform web`, then `npx wrangler deploy`, then a check that BOTH addresses answer with THIS app. A deploy replaces the Worker's address list with the one in `wrangler.jsonc` (wrangler sends `override_scope`), so an address added only in the dashboard is taken off on the next merge. Push-to-main only, `needs: build`. Added 4 Nov 2026 (owner: "Publish first", "A: PIN every open", then "i want to swap for the old one").
+5. **`deploy-denair`** — `denair-site` → **`denair.formulal.cc`**, Den Air's own public page (`apps/denair`, plain files: no server code, database or secret). Builds, runs `npx wrangler deploy`, then fails unless the address answers with this page. If wrangler could not attach the address (wart (b)), add it once in the dashboard: Workers & Pages → denair-site → Settings → Domains & Routes. Push-to-main only, `needs: build`. Added 27 Dec 2026 (owner: "go for denair.formulal.cc").
 
 **`deploy-admin` was removed on 4 Nov 2026**, and the old Next.js admin itself on 18 Nov 2026 (plan 1.5–1.6): the `kiraoffice-admin` Worker is deleted and `apps/admin` lives on only in the git tag `old-back-office-final`.
 
-All three deploy jobs share the single `CLOUDFLARE_API_TOKEN` repo secret (a GoGoCash-account Workers+DNS-edit token; account `187ab61ed9dbc6e616cb23e6b95aa8f1`). GHA **never** builds Next apps outside the deploy jobs and **never** runs D1 migrations — see [d1-migration-discipline](d1-migration-discipline.md).
+All four deploy jobs share the single `CLOUDFLARE_API_TOKEN` repo secret (a GoGoCash-account Workers+DNS-edit token; account `187ab61ed9dbc6e616cb23e6b95aa8f1`). GHA **never** builds Next apps outside the deploy jobs and **never** runs D1 migrations — see [d1-migration-discipline](d1-migration-discipline.md).
 
 ## The shared failure contract (why it is this strict)
 
@@ -52,7 +53,7 @@ Root `package.json` (name `teampit`, npm workspaces `packages/*` + `apps/*`, Nod
 | script | what it does |
 |---|---|
 | `test` | `vitest run` (also `test:watch`, `test:coverage`) |
-| `typecheck` | `tsc -b packages/core` && `tsc --noEmit` on apps/api, apps/storefront |
+| `typecheck` | `tsc -b packages/core` && `tsc --noEmit` on apps/api, apps/storefront, apps/denair |
 | `lint` | `prettier --check "{packages,apps}/**/src/**/*.{ts,tsx}"` && `lint:es` (ESLint in apps/storefront) |
 | `format` | `prettier --write` |
 | `deploy` | `wrangler deploy` (API, from root) |
