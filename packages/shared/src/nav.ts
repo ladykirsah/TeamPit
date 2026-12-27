@@ -144,8 +144,11 @@ const HIDDEN_FROM: Record<StaffRole, ReadonlySet<string>> = {
   // an admin could read the traffic half, the fix is to split the page, not to open this one.
   admin: new Set(["/sales", "/settings/staff", "/insights"]),
   // A mechanic gets the counter and the stock they touch. No catalogue editing (Add product,
-  // Barcodes), no marketing, no settings, no money.
+  // Barcodes), no marketing, no settings, no money; no AirPlus orders and no stock history either
+  // (owner, 27 Dec 2026: "cut off").
   mechanic: new Set([
+    "/orders",
+    "/stock",
     "/products/new",
     "/insights",
     "/barcodes",

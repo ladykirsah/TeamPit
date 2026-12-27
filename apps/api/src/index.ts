@@ -94,7 +94,9 @@ import {
   canReviewPaymentRole,
   canViewSlips,
   canEditPrice,
+  canOpenOrders,
   canSeeProfit,
+  isOrdersOrHistoryPath,
   sellingPricesChanged,
   type SellingPriceFields,
   type StaffRole,
@@ -8880,6 +8882,12 @@ const worker = {
     // numbers only (listSales).
     if (url.pathname === "/insights" || url.pathname === "/sales/export.csv") {
       const gate = await requireRole(request, env, canViewFinance, "super_admin_only");
+      if (gate instanceof Response) return gate;
+    }
+
+    // ออเดอร์ AirPlus (with its claims) and ประวัติซื้อขาย are closed to a ช่าง (owner, 27 Dec 2026).
+    if (isOrdersOrHistoryPath(url.pathname)) {
+      const gate = await requireRole(request, env, canOpenOrders, "not_for_mechanics");
       if (gate instanceof Response) return gate;
     }
 
