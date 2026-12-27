@@ -13,6 +13,20 @@ export function pinProblem(pin: string): Phrase | null {
   return /^\d{6}$/.test(pin) ? null : { th: "ใส่รหัสให้ครบ 6 หลัก", en: "Enter all 6 digits" };
 }
 
+/**
+ * The sixth digit just went in: check the PIN at once, with no button (owner, 27 Dec 2026: "make it
+ * completely filled > detect to pass or not immediately"). Only the change that fills the last box
+ * counts, so the same PIN is not sent twice.
+ */
+export function pinJustFilled(before: string, after: string): boolean {
+  return before !== after && pinProblem(after) === null;
+}
+
+/** A wrong PIN empties the boxes for the next try; any other refusal keeps it to send again. */
+export function clearPinAfter(failure: string): boolean {
+  return failure === "invalid";
+}
+
 /** Under the email card, once เข้าใช้งาน was tapped: one line per box still empty. */
 export function mailProblems(email: string, password: string): Phrase[] {
   return [

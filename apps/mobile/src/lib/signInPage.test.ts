@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { forgotLabel, keyProblem, langSwitchLabel, mailProblems, pinProblem } from "./signInPage";
+import {
+  clearPinAfter,
+  forgotLabel,
+  keyProblem,
+  pinJustFilled,
+  langSwitchLabel,
+  mailProblems,
+  pinProblem,
+} from "./signInPage";
 import { signInMessage } from "./signInMessage";
 
 /** The เข้าใช้งาน page as drawn on the canvas (LoginPhone, v328, 3 Nov 2026). */
@@ -39,5 +47,23 @@ describe("signInPage", () => {
     expect(signInMessage("password", "needs_reset").th).toBe(
       "บัญชีนี้ต้องตั้งรหัสใหม่ ให้เจ้าของร้านตั้งให้ใหม่",
     );
+  });
+});
+
+describe("PIN checks itself when the sixth box fills", () => {
+  it("sends when the sixth digit goes in", () => {
+    expect(pinJustFilled("12345", "123456")).toBe(true);
+    expect(pinJustFilled("", "123456")).toBe(true); // pasted or autofilled whole
+  });
+  it("waits while boxes are still empty", () => {
+    expect(pinJustFilled("1234", "12345")).toBe(false);
+  });
+  it("does not send the same PIN twice", () => {
+    expect(pinJustFilled("123456", "123456")).toBe(false);
+  });
+  it("clears the boxes only after a wrong PIN", () => {
+    expect(clearPinAfter("invalid")).toBe(true);
+    expect(clearPinAfter("unreachable")).toBe(false);
+    expect(clearPinAfter("locked")).toBe(false);
   });
 });

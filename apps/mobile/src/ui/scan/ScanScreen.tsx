@@ -45,7 +45,7 @@ export function ScanScreen() {
   };
   useHandheldScanner(onCode, !typing && !s.sheet);
 
-  const footer: ChromeButton[] = s.notFound
+  const main: ChromeButton[] = s.notFound
     ? [{ label: t({ th: "เพิ่มสินค้า", en: "Add product" }), onPress: s.addProduct }]
     : s.cards.length === 0
       ? []
@@ -59,6 +59,11 @@ export function ScanScreen() {
               onPress: s.save,
             },
           ];
+  // ล้าง, grey under the red button, empties the scanned list (owner, 27 Dec 2026).
+  const footer: ChromeButton[] =
+    s.cards.length === 0
+      ? main
+      : [...main, { label: t({ th: "ล้าง", en: "Clear" }), kind: "grey", onPress: s.clear }];
   useScreenChrome(
     // A computer types into its scan box, so it has no "type a code" button (DeskScan board).
     wide

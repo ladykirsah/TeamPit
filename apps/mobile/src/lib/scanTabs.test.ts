@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addScan,
+  carryParts,
   afterSale,
   cartKey,
   keepAfterSave,
@@ -287,5 +288,31 @@ describe("deskStockWords (the computer scan card, owner 5 Nov 2026)", () => {
   it("given งานนอก > then the same: what the number is, then the stock now", () => {
     expect(deskStockWords(clutch, "away").label.th).toBe("อยู่งานนอก");
     expect(deskStockWords(clutch, "away").sub.th).toBe("พร้อมขาย 3 · งานนอก 2");
+  });
+});
+
+describe("carryParts: the scanned list follows the tab", () => {
+  const sold = { part: part(), value: 2 };
+  it("shows a part scanned on ขาย on จัดการสต็อก at its count as it is, so nothing is saved", () => {
+    const by = carryParts({ sell: [sold], away: [], stock: [] }, "stock");
+    expect(by.stock).toEqual([{ part: part(), value: 4 }]);
+    expect(changedCards(by.stock, "stock")).toEqual([]);
+    expect(by.sell).toEqual([sold]); // ขาย keeps its own number
+  });
+
+  it("shows a part scanned on จัดการสต็อก on ขาย as one to sell", () => {
+    const by = carryParts({ sell: [], away: [], stock: [{ part: clutch, value: 9 }] }, "sell");
+    expect(by.sell).toEqual([{ part: clutch, value: 1 }]);
+  });
+
+  it("keeps the tab's own cards and numbers first and adds each part once", () => {
+    const by = carryParts(
+      { sell: [sold], away: [{ part: clutch, value: 1 }], stock: [{ part: clutch, value: 3 }] },
+      "away",
+    );
+    expect(by.away).toEqual([
+      { part: clutch, value: 1 },
+      { part: part(), value: 0 },
+    ]);
   });
 });

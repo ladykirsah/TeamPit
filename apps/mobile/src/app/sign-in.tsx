@@ -23,6 +23,8 @@ import {
   langSwitchLabel,
   mailProblems,
   pinProblem,
+  pinJustFilled,
+  clearPinAfter,
   type SignInTab,
 } from "@/lib/signInPage";
 import { useAuth, useLang, useTheme } from "@/ui/AppProviders";
@@ -98,13 +100,30 @@ export default function SignIn() {
     setError(null);
     const result = await auth.signInWith(c);
     busy.current = false;
-    if (!result.ok) setError({ door, text: t(signInMessage(c.kind, result.failure)) });
+    if (!result.ok) {
+      setError({ door, text: t(signInMessage(c.kind, result.failure)) });
+      // A wrong PIN empties the boxes for the next try; the line under them stays until typing.
+      if (c.kind === "pin" && clearPinAfter(result.failure)) {
+        setPin("");
+        setTried(false);
+      }
+    }
   }
 
   // Typing again takes the server's answer away; the empty-box lines follow what is typed.
   const typed = (set: (v: string) => void) => (v: string) => {
     set(v);
     setError(null);
+  };
+
+  // The sixth digit checks the PIN at once; เข้าใช้งาน and Enter still work as before.
+  const typePin = (v: string) => {
+    const before = pin;
+    typed(setPin)(v);
+    if (pinJustFilled(before, v)) {
+      setTried(true);
+      void attempt("form", { kind: "pin", pin: v });
+    }
   };
 
   function signIn() {
@@ -203,7 +222,7 @@ export default function SignIn() {
         {/* In the computer's white card the boxes take the page grey, so they still show. */}
         <PinBoxes
           value={pin}
-          onChange={typed(setPin)}
+          onChange={typePin}
           onSubmit={signIn}
           fill={wide ? theme.bg : theme.surface}
         />

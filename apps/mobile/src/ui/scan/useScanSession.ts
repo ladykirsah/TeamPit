@@ -29,6 +29,7 @@ import { overSold, saleLines, saleTotal, type Buyer } from "@/lib/scanSale";
 import {
   addScan,
   afterSale,
+  carryParts,
   cartKey,
   changedCards,
   holdMoves,
@@ -187,6 +188,8 @@ export function useScanSession() {
   const setTab = (next: ScanTab) => {
     tabNow.current = next;
     setTabState(next);
+    // The scanned list follows to the new tab at that tab's starting numbers; nothing is saved.
+    setCardsBy((prev) => carryParts(prev, next));
     void writePref(TAB_KEY, next);
     setNotice(null);
     setNotFound(null);
@@ -482,6 +485,14 @@ export function useScanSession() {
     },
     save,
     pay,
+    /** ล้าง: empties the scanned list on every tab. Not while saving or paying. */
+    clear: () => {
+      if (saving || sheet) return;
+      setCardsBy(NO_CARDS);
+      setRefusedBy(NO_REFUSALS);
+      setNotFound(null);
+      setNotice(null);
+    },
     sheetGo,
     setBuyer: (buyer: Buyer) => {
       if (!sheet?.busy) editSheet({ buyer, problem: null });
