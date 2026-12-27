@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  carPicked,
   daysOffLine,
   EMPTY_FIND,
   homePayMonths,
@@ -62,6 +63,13 @@ describe("quickResults", () => {
     expect(ids(quickResults(ROWS, { q: "", filters: { ...f, car: VIOS } }))).toEqual(["comp"]);
   });
 
+  it("given only a part name or only a car > then those, no system needed", () => {
+    const only = (over: Partial<typeof NO_FILTERS>) =>
+      ids(quickResults(ROWS, { q: "", filters: { ...NO_FILTERS, ...over } }));
+    expect(only({ type: "Pump" })).toEqual(["pump"]);
+    expect(only({ car: VIOS })?.sort()).toEqual(["comp", "pump"]);
+  });
+
   it("given a code nobody has > then an empty list, not null", () => {
     expect(quickResults(ROWS, { ...EMPTY_FIND, q: "zzz" })).toEqual([]);
   });
@@ -77,6 +85,12 @@ describe("withSystem", () => {
 
   it("inSystem > given a system > then only its products", () => {
     expect(ids(inSystem(ROWS, "Cooling"))).toEqual(["pump"]);
+    expect(ids(inSystem(ROWS, null))).toEqual(["comp", "named", "pump"]);
+  });
+
+  it("carPicked > given a car > then its make and model; none > null", () => {
+    expect(carPicked(VIOS)).toBe("Toyota Vios");
+    expect(carPicked(null)).toBeNull();
   });
 });
 
