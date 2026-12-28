@@ -28,6 +28,8 @@ export function useCustomerList() {
   const seesAll = auth.status === "signed-in" && canSeeAirplus(auth.staff.role);
   const [side, setSide] = useState<Side>("shop");
   const [q, setQ] = useState("");
+  /** A ช่าง's list by month ("2026-11"); "" is every month. */
+  const [month, setMonth] = useState("");
   const [cars, setCars] = useState<CarRow[] | null>(null);
   const [accounts, setAccounts] = useState<AccountRow[] | null>(null);
   const [summary, setSummary] = useState<Record<Side, CustomerSummary | null>>({
@@ -73,7 +75,11 @@ export function useCustomerList() {
       };
       const failed = () => setFailed(true);
       if (which === "shop") {
-        await newest(() => fetchCarList(fetch, API_BASE, token, text), answered(setCars), failed);
+        await newest(
+          () => fetchCarList(fetch, API_BASE, token, text, month),
+          answered(setCars),
+          failed,
+        );
       } else {
         await newest(
           () => fetchAccounts(fetch, API_BASE, token, text),
@@ -82,7 +88,7 @@ export function useCustomerList() {
         );
       }
     },
-    [token, newest],
+    [token, newest, month],
   );
 
   useEffect(() => {
@@ -98,6 +104,18 @@ export function useCustomerList() {
   const switchSide = (next: Side) => {
     setSide(next);
     setQ("");
+  };
+
+  /** Typing looks through every car, so it leaves the month; picking a month clears the typing. */
+  const search = (text: string) => {
+    setQ(text);
+    if (text.trim() !== "") setMonth("");
+  };
+  const pickMonth = (next: string) => {
+    if (next === month) return;
+    setCars(null);
+    setQ("");
+    setMonth(next);
   };
 
   const reload = useCallback(async () => {
@@ -131,7 +149,9 @@ export function useCustomerList() {
     side,
     switchSide,
     q,
-    setQ,
+    setQ: search,
+    month,
+    pickMonth,
     cars,
     accounts,
     summary: summary[side],

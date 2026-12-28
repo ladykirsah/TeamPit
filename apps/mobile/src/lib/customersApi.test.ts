@@ -31,6 +31,12 @@ describe("customersApi", () => {
     expect(calls[0]?.url).toBe("http://api/customers?q=Altis");
   });
 
+  it("fetchCarList > given a month > then asks for that month's cars", async () => {
+    const { calls, fetchFn } = recording(async () => Response.json({ customers: [] }));
+    await fetchCarList(fetchFn, "http://api", "tok", "", "2026-11");
+    expect(calls[0]?.url).toBe("http://api/customers?q=&month=2026-11");
+  });
+
   it("fetchCarDetail > given a plate and its province > then loads that one car (plan 13.11)", async () => {
     const { calls, fetchFn } = recording(async () => Response.json({ customer: null }));
     await fetchCarDetail(fetchFn, "http://api", "tok", "1กก 1234", "เชียงใหม่");

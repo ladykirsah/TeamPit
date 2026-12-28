@@ -251,6 +251,50 @@ describe("a car is its plate and its province (plan 13.11)", () => {
     ]);
   });
 
+  describe("searchCustomers > given a month", () => {
+    const visit = (db: D1Database, plate: string, at: string) =>
+      db
+        .prepare(
+          `INSERT INTO customer_history_entries
+             (id, license_plate, plate_province, happened_at, description, created_at)
+           VALUES (?, ?, ?, ?, 'ล้างแอร์', 1)`,
+        )
+        .bind(`${plate}-${at}`, plate, BKK, Date.parse(at))
+        .run();
+    const list = async (db: D1Database, month: string) =>
+      (await searchCustomers(db, "", month)) as {
+        licensePlate: string;
+        lastVisitAt: number;
+        billCount: number;
+      }[];
+
+    it("then only the cars that came in that Bangkok month, with that month's visit", async () => {
+      const { db } = fresh();
+      await visit(db, "1กก 1", "2026-10-31T23:59:59+07:00");
+      await visit(db, "1กก 2", "2026-11-01T00:00:00+07:00");
+      await visit(db, "1กก 2", "2026-12-20T10:00:00+07:00");
+      await visit(db, "1กก 3", "2026-11-30T23:59:59+07:00");
+      await visit(db, "1กก 4", "2026-12-01T00:00:00+07:00");
+      expect(
+        (await list(db, "2026-11")).map((r) => [r.licensePlate, r.lastVisitAt, r.billCount]),
+      ).toEqual([
+        ["1กก 3", Date.parse("2026-11-30T23:59:59+07:00"), 1],
+        ["1กก 2", Date.parse("2026-11-01T00:00:00+07:00"), 1],
+      ]);
+    });
+
+    it("then a car billed in that month is in, and one with no visit is out", async () => {
+      const { db } = fresh();
+      await bill(db, "b-now", "1กก 1234", BKK);
+      await upsertCustomerByPlate(db, { licensePlate: "2ขข 1", plateProvince: BKK });
+      const { created_at } = (await db
+        .prepare("SELECT created_at FROM onsite_sales WHERE license_plate = '1กก 1234'")
+        .first<{ created_at: number }>())!;
+      const month = new Date(created_at + 7 * 3600_000).toISOString().slice(0, 7);
+      expect((await list(db, month)).map((r) => r.licensePlate)).toEqual(["1กก 1234"]);
+    });
+  });
+
   it("customerSummary > given the same plate from two provinces > then two cars are counted", async () => {
     const { db } = fresh();
     await bill(db, "b-bkk", "1กก 1234", BKK);
