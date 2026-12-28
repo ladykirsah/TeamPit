@@ -2,15 +2,11 @@ import type { JobStatus } from "@l-shopee/core";
 import type { Phrase } from "@l-shopee/shared/lang";
 import type { JobCounts } from "./repairApi";
 import { JOB_TABS, STATUS_LABEL } from "./repairPage";
-import type { StaffRole } from "./signIn";
 
 /**
- * The owner's หน้าหลัก also says how many cars are at each stage of repair at เด่นแอร์ (owner,
- * 28 Dec 2026), on the same page as online selling. Words and rules only, no screen code.
+ * หน้าหลัก says how many cars are at each stage of repair, for every role (owner, 28 Dec 2026).
+ * Words and rules only, no screen code.
  */
-
-/** The owner only: other roles keep their หน้าหลัก. */
-export const showsJobStages = (role: StaffRole): boolean => role === "super_admin";
 
 export type JobStage = "checking" | "repairing" | "done";
 

@@ -31,7 +31,7 @@ interface DeskHomeProps {
   tile: (tab: OrderTab, inCard: boolean) => React.ReactNode;
   onCopied: (said: Phrase) => void;
   offline: React.ReactNode;
-  /** The owner's งานซ่อม counts; null for other roles. */
+  /** งานซ่อม's counts. */
   jobs: React.ReactNode;
   nothing: React.ReactNode;
 }

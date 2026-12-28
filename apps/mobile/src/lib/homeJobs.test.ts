@@ -1,17 +1,6 @@
 import { JOB_STATUSES, isClosedJob } from "@l-shopee/core";
 import { describe, expect, it } from "vitest";
-import { JOB_STAGES, showsJobStages, stageCount, stageRoute } from "./homeJobs";
-
-describe("showsJobStages", () => {
-  it("given the owner > then the car counts show", () => {
-    expect(showsJobStages("super_admin")).toBe(true);
-  });
-
-  it("given an admin or a ช่าง > then their หน้าหลัก stays as it was", () => {
-    expect(showsJobStages("admin")).toBe(false);
-    expect(showsJobStages("mechanic")).toBe(false);
-  });
-});
+import { JOB_STAGES, stageCount, stageRoute } from "./homeJobs";
 
 describe("JOB_STAGES", () => {
   it("given the owner's order > then checking, repairing, done", () => {
