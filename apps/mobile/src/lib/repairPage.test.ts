@@ -28,6 +28,7 @@ import {
   partName,
   partToAdd,
   waitingLines,
+  withFullPlate,
   withPlate,
   pathStep,
   searchAllParts,
@@ -196,6 +197,8 @@ describe("the list", () => {
     expect(searchJobs(all, "1กก1234").map((j) => j.id)).toEqual(["a"]);
     expect(searchJobs(all, " ๕๖๗๘ ").map((j) => j.id)).toEqual(["b"]);
     expect(searchJobs(all, "jb9").map((j) => j.id)).toEqual(["b"]);
+    const { licensePlate, plateProvince } = all[1]!;
+    expect(searchJobs(all, `${licensePlate} ${plateProvince}`).map((j) => j.id)).toEqual(["b"]);
     expect(searchJobs(all, "  ")).toEqual([]);
     expect(searchJobs(all, "zzz")).toEqual([]);
   });
@@ -266,6 +269,12 @@ describe("เปิดงาน", () => {
       car: "City",
     });
     expect(withPlate({ ...found, phone: "099" }, "2กก 2").phone).toBe("099");
+  });
+
+  it("given the whole plate typed in ทะเบียน > then the province goes to its own box", () => {
+    const f = { ...emptyOpenForm([]), plate: "1กก1234 กทม" };
+    expect(withFullPlate(f)).toEqual({ ...f, plate: "1กก 1234", province: "กรุงเทพมหานคร" });
+    expect(withFullPlate({ ...f, plate: "1กก 1234" }).province).toBe("");
   });
 
   it("given the plate changed while looking > then nothing fills", () => {

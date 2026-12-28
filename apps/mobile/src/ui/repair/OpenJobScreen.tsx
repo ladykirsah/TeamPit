@@ -11,6 +11,7 @@ import {
   jobTrouble,
   openBody,
   openProblems,
+  withFullPlate,
   withPlate,
   type OpenForm,
 } from "@/lib/repairPage";
@@ -51,11 +52,12 @@ export function OpenJobScreen() {
   const leave = () => (router.canGoBack() ? router.back() : router.replace("/jobs" as never));
 
   const lookUp = async () => {
-    const plate = form.plate;
+    const { plate, province: typed } = withFullPlate(form);
     if (!plate.trim()) return;
+    setForm((f) => (f.plate === form.plate ? withFullPlate(f) : f));
     try {
       const province =
-        form.province.trim() ||
+        typed.trim() ||
         onlyCarProvince(await fetchCarList(fetch, API_BASE, token, plate.trim()), plate);
       if (!province) return;
       const car = customerSummary(await fetchCustomer(fetch, API_BASE, token, plate, province));

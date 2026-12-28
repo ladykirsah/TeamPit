@@ -1,3 +1,4 @@
+import { splitFullPlate } from "@l-shopee/core";
 import type { Phrase } from "@l-shopee/shared/lang";
 import * as Crypto from "expo-crypto";
 import { router } from "expo-router";
@@ -252,19 +253,22 @@ export function usePosSession() {
    * The car on the bill: a car is its plate AND its province (plan 13.11). With only the plate
    * typed, a car the shop knows fills its province in when it is the only car with that plate;
    * otherwise the lookup waits for staff to type the province. Another car first takes away what
-   * the last one filled in, and only the newest lookup may answer.
+   * the last one filled in, and only the newest lookup may answer. The whole plate typed at once
+   * ("1กก 1234 กทม") goes to its two boxes first.
    */
   const lookupPlate = useCallback(
     async (plate: string, province = "") => {
       const mine = ++lookups.current;
-      const p = plate.trim();
-      let typed = province.trim();
+      const full = splitFullPlate(plate);
+      const p = full?.plate ?? plate.trim();
+      let typed = full?.province ?? province.trim();
       const was = fill.current;
       if (was && otherCar(was, p, typed)) {
-        if (typed === was.boxes.province) typed = "";
+        if (!full && typed === was.boxes.province) typed = "";
         fill.current = null;
         putBill((b) => clearCar(b, was));
       }
+      if (full) putBill((b) => (b.plate.trim() === plate.trim() ? { ...b, ...full } : b));
       if (!p || !token) {
         setLookup({ ...NO_LOOKUP, plate: p, province: typed });
         return;

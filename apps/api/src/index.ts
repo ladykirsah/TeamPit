@@ -118,6 +118,7 @@ import {
   type CouponScope,
   unknownTermsFields,
   canonicalPlate,
+  platePieces,
   canonicalProvince,
   carProblem,
   plateKey,
@@ -5512,6 +5513,7 @@ async function carsByListName(db: D1Database, q: string): Promise<string[]> {
 export async function searchCustomers(db: D1Database, q: string): Promise<unknown[]> {
   const term = q.trim();
   const cars = JSON.stringify(await carsByListName(db, q));
+  const pieces = JSON.stringify(platePieces(term));
   // instr, not LIKE: D1 refuses a LIKE pattern over 50 bytes, about 16 Thai letters.
   const rows = await db
     .prepare(
@@ -5552,16 +5554,28 @@ export async function searchCustomers(db: D1Database, q: string): Promise<unknow
                          WHERE instr(lower(c.car_model) || ' ', lower(said.value) || ' ') = 1
                             OR instr(lower(b.vehicle) || ' ', lower(said.value) || ' ') = 1)
               OR instr(x.plate_province, ?1)
+              -- Letters, numbers and province, each on its own; the car must match every one.
+              -- (rtrim leaves the letters, so what follows them is the numbers.)
+              OR (?4 <> '[]' AND NOT EXISTS (
+                    SELECT 1 FROM json_each(?4) piece WHERE NOT (
+                      COALESCE(instr(rtrim(REPLACE(REPLACE(lower(x.license_plate), ' ', ''), '-', ''),
+                                           '0123456789'), piece.value ->> 'letters'), 0) > 0
+                      OR COALESCE(instr(substr(REPLACE(REPLACE(x.license_plate, ' ', ''), '-', ''),
+                                    1 + length(rtrim(REPLACE(REPLACE(x.license_plate, ' ', ''), '-', ''),
+                                                     '0123456789'))), piece.value ->> 'numbers'), 0) > 0
+                      OR COALESCE(instr(x.plate_province, piece.value ->> 'province'), 0) > 0)))
               OR EXISTS (SELECT 1 FROM onsite_sales os
                          WHERE os.license_plate = x.license_plate
                                AND os.plate_province = x.plate_province AND os.stage = 'bill'
                                AND instr(lower(os.sale_number), lower(?1))))
-       ORDER BY MAX(COALESCE(b.lastVisitAt, 0), COALESCE(h.lastLegacyAt, 0)) DESC, x.license_plate,
+       -- What was typed standing in the plate itself comes first: "กร" before every กรุงเทพ car.
+       ORDER BY instr(REPLACE(REPLACE(lower(x.license_plate), ' ', ''), '-', ''), lower(?3)) > 0 DESC,
+                MAX(COALESCE(b.lastVisitAt, 0), COALESCE(h.lastLegacyAt, 0)) DESC, x.license_plate,
                 x.plate_province
        LIMIT ${LIST_LIMIT}`,
     )
     // A plate typed with no space or a dash still finds it (plan 8.5).
-    .bind(term, cars, plateKey(term))
+    .bind(term, cars, plateKey(term), pieces)
     .all();
   return rows.results ?? [];
 }
