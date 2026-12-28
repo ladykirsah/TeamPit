@@ -104,20 +104,19 @@ export function PaySheet(props: PaySheetProps) {
               </Text>
             </Pressable>
           </View>
-          <ScrollView
-            contentContainerStyle={{ paddingBottom: BUTTON_BOTTOM + 50 + SPACE.xl + insets.bottom }}
-          >
+          <ScrollView contentContainerStyle={{ paddingBottom: BUTTON_BOTTOM + insets.bottom }}>
             {sheet.stage === "list" && <ListStage {...props} />}
             {sheet.stage === "qr" && <QrStage cards={cards} account={props.account} />}
             {sheet.stage === "bill" && sheet.bill && <BillCard bill={sheet.bill} />}
             {sheet.warning && <NoticeCard notice={{ tone: "problem", text: sheet.warning }} />}
             {sheet.problem && <NoticeCard notice={{ tone: "problem", text: sheet.problem }} />}
+            {/* The button ends the list and scrolls with it (owner, 28 Dec 2026). */}
+            {sheet.stage !== "bill" && (
+              <View style={styles.go}>
+                <BigButton label={goLabel} onPress={props.onGo} />
+              </View>
+            )}
           </ScrollView>
-          {sheet.stage !== "bill" && (
-            <View style={[styles.go, { bottom: BUTTON_BOTTOM + insets.bottom }]}>
-              <BigButton label={goLabel} onPress={props.onGo} />
-            </View>
-          )}
         </View>
       </View>
     </MenuModal>
@@ -410,5 +409,5 @@ const styles = StyleSheet.create({
   owner: { alignItems: "center", marginTop: SPACE.s },
   qr: { marginTop: SPACE.m },
   qrMissing: { marginTop: SPACE.m, textAlign: "center" },
-  go: { position: "absolute", left: SPACE.l, right: SPACE.l },
+  go: { marginTop: SPACE.xxl },
 });

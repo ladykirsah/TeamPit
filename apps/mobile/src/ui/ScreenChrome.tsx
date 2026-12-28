@@ -31,7 +31,7 @@ export interface HeaderButton {
   main?: boolean;
 }
 
-/** A choice pinned just above the bottom button, e.g. why a count went down. */
+/** A choice just above the main button, e.g. why a count went down. */
 export interface ChromeChoice {
   label: string;
   options: { value: string; label: string }[];
@@ -78,7 +78,7 @@ export interface Chrome {
   /** On a computer: one centred column (settings, forms) or the full width (a list with a table). */
   layout: PageLayout;
   /**
-   * The page draws its whole screen itself — head, pinned button and all (a form on the phone
+   * The page draws its whole screen itself — head, main button and all (a form on the phone
    * website, whose page scrolls whole): the frame adds no title, back link, tab bar or padding.
    */
   bare: boolean;
@@ -114,7 +114,7 @@ interface Above {
 }
 
 /**
- * Puts a screen's header button(s), its title and back link, its pinned bottom buttons (with an
+ * Puts a screen's header button(s), its title and back link, its main buttons (with an
  * optional choice and message above them) and its search bar into the frame. Only what is shown
  * decides when the frame redraws; each tap calls the screen's latest handler, so a screen may pass
  * fresh functions on every render without the two redrawing each other in a loop.

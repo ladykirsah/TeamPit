@@ -2,9 +2,9 @@ import { createContext, useContext, useEffect, useId, useRef } from "react";
 import type { ChromeButton } from "../ScreenChrome";
 
 /**
- * The stage's main action is pinned at the bottom of the order page, never inside the job box
+ * The stage's main action sits at the end of the order page, never inside the job box
  * (owner approved the Shopee-style drawing, 29 Oct 2026). A job box keeps its facts and its
- * pickers; it hands its buttons up here and the page passes them to the frame's pinned bar.
+ * pickers; it hands its buttons up here and the page passes them to the frame (PageButtons).
  */
 type SetPins = (owner: string, buttons: ChromeButton[] | null) => void;
 

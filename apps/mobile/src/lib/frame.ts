@@ -1,7 +1,8 @@
 /**
- * Where the phone frame puts its bottom bar and the pinned buttons (owner, 29 Oct 2026, from Apple
+ * Where the phone frame puts its bottom bar and a passing message (owner, 29 Oct 2026, from Apple
  * and Shopee): the tab bar belongs to the main pages only. A page with a back link sits under
- * another one, so it has no bar and its main action drops to just above the home bar.
+ * another one, so it has no bar. The main buttons sit in the page and scroll with it; only the bar
+ * floats (owner, 28 Dec 2026: "make the CTA to stay still on the page only nav bar can move").
  * No screen code here.
  */
 
@@ -11,12 +12,14 @@ export type BottomBar = "tabs" | "search" | "none";
 const BAR_GAP = 22;
 const BAR_HEIGHT = 62;
 const BAR_CLEARANCE = 110;
-/** Pinned buttons above the bar sit 16 over it. */
+/** A message above the bar sits 16 over it. */
 const OVER_BAR = 16;
-/** With no bar, the drawing puts the pinned buttons 34 from the bottom edge (the home bar). */
+/** With no bar, a message sits 34 from the bottom edge (the home bar). */
 const HOME = 34;
-/** The last card stops this far above the pinned buttons. */
-const ABOVE_PINNED = 16;
+/** With no bar, the page ends this far above the home bar. */
+const PAGE_END = 16;
+/** Room under the page's main buttons, so a message at the end of the scroll does not cover them. */
+export const MESSAGE_ROOM = 64;
 
 export function bottomBar(chrome: { back: unknown; search: unknown; bare?: boolean }): BottomBar {
   if (chrome.bare) return "none";
@@ -31,37 +34,46 @@ export function barBottom(insetBottom: number): number {
 }
 
 /**
- * `footer`: from the bottom edge to the pinned buttons. `content`: the room the page leaves under
- * its last card. `pinned` is how much the pinned stack covers (PinnedFooter's pinnedHeight).
+ * `message`: from the bottom edge to a passing message. `content`: the room the page leaves under
+ * its last part. `buttons`: the page ends in its main buttons.
  */
-export function phoneBottoms(input: { bar: BottomBar; insetBottom: number; pinned: number }): {
-  footer: number;
+export function phoneBottoms(input: { bar: BottomBar; insetBottom: number; buttons: boolean }): {
+  message: number;
   content: number;
 } {
+  const room = input.buttons ? MESSAGE_ROOM : 0;
   if (input.bar === "none") {
-    const footer = Math.max(HOME, input.insetBottom);
-    return { footer, content: footer + input.pinned + ABOVE_PINNED };
+    const message = Math.max(HOME, input.insetBottom);
+    return { message, content: message + PAGE_END + room };
   }
   return {
-    footer: barBottom(input.insetBottom) + BAR_HEIGHT + OVER_BAR,
-    content: BAR_CLEARANCE + input.pinned + input.insetBottom,
+    message: barBottom(input.insetBottom) + BAR_HEIGHT + OVER_BAR,
+    content: BAR_CLEARANCE + room + input.insetBottom,
   };
 }
 
-/** The pinned band stays solid this far above the pinned stack, then fades out over BAND_FADE. */
-export const BAND_SOLID_ABOVE = 20;
-export const BAND_FADE = 28;
+/** The band behind a message stays solid this far above its foot, then fades out over BAND_FADE. */
+const BAND_SOLID_ABOVE = 20;
+const BAND_FADE = 28;
 
 /**
- * How far the pinned band reaches above the pinned stack. A page whose last line must stay readable
- * at the end of the scroll (หน้าหลัก's ทำแล้ว · ล้างที่ทำแล้ว, owner 4 Nov 2026) leaves this much more room.
+ * How tall the band of page colour at the foot of the screen is; 0 for none. Under the tab bar of a
+ * page that ends in its main buttons it covers the bar's height, so a button scrolling past does not
+ * show through the glass. Elsewhere it only backs a passing message (`shown`).
  */
-export function bandOverhang(hasPinned: boolean): number {
-  return hasPinned ? BAND_SOLID_ABOVE + BAND_FADE : 0;
+export function bandHeight(input: {
+  bar: BottomBar;
+  /** phoneBottoms' `message`. */
+  message: number;
+  buttons: boolean;
+  shown: boolean;
+}): number {
+  if (input.buttons) return input.bar === "tabs" ? input.message - OVER_BAR + BAND_FADE : 0;
+  return input.shown ? input.message + BAND_SOLID_ABOVE + BAND_FADE : 0;
 }
 
 /**
- * The colour stops of the pinned band, top to bottom. `edgeFade` > 0 melts its bottom away, for the
+ * The colour stops of that band, top to bottom. `edgeFade` > 0 melts its bottom away, for the
  * website, where the page shows on under Safari's bar.
  */
 export function bandStops(band: number, edgeFade: number): { offset: number; opacity: number }[] {

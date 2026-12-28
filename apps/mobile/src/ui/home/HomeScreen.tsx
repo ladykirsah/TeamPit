@@ -2,7 +2,6 @@ import type { Phrase } from "@l-shopee/shared/lang";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { bandOverhang } from "@/lib/frame";
 import { RISE_SETTLED_MS } from "@/lib/motion";
 import type { ShopeeWorkItem } from "@/lib/homeApi";
 import {
@@ -101,7 +100,7 @@ function ShopHome() {
   const insightLabel = t({ th: "ดูภาพรวม AirPlus", en: "AirPlus overview" });
   const openInsight = () => router.push("/insights" as never);
   useScreenChrome(
-    // A computer puts ดูภาพรวม AirPlus beside the title (DeskHome board); a phone pins it at the foot.
+    // A computer puts ดูภาพรวม AirPlus beside the title (DeskHome board); a phone has it at the page's end.
     wide && insight ? { label: insightLabel, icon: CHART, onPress: openInsight } : null,
     !wide && insight
       ? [{ label: insightLabel, kind: "dark", icon: CHART, onPress: openInsight }]
@@ -145,8 +144,7 @@ function ShopHome() {
   }
 
   return (
-    // The last line (ทำแล้ว · ล้างที่ทำแล้ว) must clear the pinned button's band at the end of the scroll.
-    <View style={{ paddingBottom: bandOverhang(insight) }}>
+    <View>
       <Text style={[TYPE.subhead, styles.date, { color: theme.textMuted }]}>
         {t(todayLine(Date.now()))}
       </Text>

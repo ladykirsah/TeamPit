@@ -40,7 +40,7 @@ export function ClaimJob({ ctx }: { ctx: JobContext }) {
       { title: t(title), detail: ctx.detail.order.externalOrderId },
     );
   };
-  // The step's action is pinned at the bottom of the page (owner, 29 Oct); a refund pins its own
+  // The step's action sits at the end of the page (owner, 29 Oct); a refund pins its own
   // confirm from SlipConfirm, beside the slip it needs.
   usePin(
     !allowed || !step

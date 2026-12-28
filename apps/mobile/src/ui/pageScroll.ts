@@ -9,7 +9,7 @@ const PAGE_SCROLL_CLASS = "page-scroll";
 export const PHONE_PAGE_SCROLLS = scrollsWithPage(Platform.OS, true);
 
 /**
- * Holds a part (tab bar, pinned buttons, search field) to the screen while the page scrolls under
+ * Holds a part (tab bar, search field, message) to the screen while the page scrolls under
  * it. React Native's types know no "fixed"; react-native-web hands it to the page as it is.
  */
 export const PINNED_TO_SCREEN = { position: pinnedPosition(Platform.OS) } as unknown as ViewStyle;

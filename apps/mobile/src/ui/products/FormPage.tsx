@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ComponentRef, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { WEB_EDGE_FADE } from "@/lib/frame";
+import { MESSAGE_ROOM } from "@/lib/frame";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
@@ -18,8 +18,8 @@ const HEAD = 44;
 
 /**
  * A whole-screen form, as แก้ไขสินค้า is drawn (canvas v194): the ยกเลิก pill and the centred title on
- * top — the built sheet's head — the form scrolling under, and the red บันทึก pinned at the bottom
- * on a band that fades upward, with any message just above it. เพิ่มสินค้า's pill says ปิด, and a
+ * top — the built sheet's head — the form scrolling under, and the red บันทึก at the end of the form,
+ * scrolling with it (owner, 28 Dec 2026); a message floats at the bottom until it goes away. เพิ่มสินค้า's pill says ปิด, and a
  * background save that failed says so in a small note under the head (canvas v196).
  */
 export interface FormPageProps {
@@ -62,7 +62,7 @@ function LayerFormPage(props: FormPageProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const bottom = Math.max(HOME, insets.bottom);
-  const pinned = props.save ? 50 : 0;
+  const room = props.save ? MESSAGE_ROOM : 0;
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     if (props.scrollKey) scroller.current?.scrollTo({ y: 0, animated: true });
@@ -79,15 +79,16 @@ function LayerFormPage(props: FormPageProps) {
           contentContainerStyle={[
             styles.column,
             styles.body,
-            { paddingBottom: bottom + pinned + SPACE.xxxl },
+            { paddingBottom: bottom + room + SPACE.l },
           ]}
           keyboardShouldPersistTaps="handled"
         >
           {props.children}
+          <FormSave {...props} />
         </ScrollView>
-        {(props.save || props.toast) && (
-          <View style={styles.footer} pointerEvents="box-none">
-            <FormFooter {...props} bottom={bottom} edgeFade={0} />
+        {props.toast && (
+          <View style={[styles.message, { bottom }]} pointerEvents="none">
+            <FormMessage toast={props.toast} />
           </View>
         )}
       </View>
@@ -97,13 +98,13 @@ function LayerFormPage(props: FormPageProps) {
 
 /**
  * The website's form on a phone: the page itself scrolls, under iPhone Safari's clock and bottom
- * bar, while ยกเลิก and the title stay pinned on top and บันทึก at the bottom, as drawn.
+ * bar, while ยกเลิก and the title stay pinned on top.
  */
 function PageFormPage(props: FormPageProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const bottom = Math.max(HOME, insets.bottom);
-  const pinned = props.save ? 50 : 0;
+  const room = props.save ? MESSAGE_ROOM : 0;
   const headTop = insets.top + SPACE.m;
   useScreenChrome(null, [], { bare: true });
   useEffect(() => {
@@ -115,10 +116,11 @@ function PageFormPage(props: FormPageProps) {
         style={[
           styles.column,
           styles.body,
-          { paddingTop: headTop + HEAD + SPACE.s, paddingBottom: bottom + pinned + SPACE.xxxl },
+          { paddingTop: headTop + HEAD + SPACE.s, paddingBottom: bottom + room + SPACE.l },
         ]}
       >
         {props.children}
+        <FormSave {...props} />
       </View>
       <View style={[styles.pageHead, PINNED_TO_SCREEN]} pointerEvents="box-none">
         <View style={[styles.column, { paddingTop: headTop, backgroundColor: theme.bg }]}>
@@ -135,9 +137,9 @@ function PageFormPage(props: FormPageProps) {
           <Rect x="0" y="0" width="100%" height={FADE} fill="url(#formHeadFade)" />
         </Svg>
       </View>
-      {(props.save || props.toast) && (
-        <View style={[styles.footer, PINNED_TO_SCREEN]} pointerEvents="box-none">
-          <FormFooter {...props} bottom={bottom} edgeFade={WEB_EDGE_FADE} />
+      {props.toast && (
+        <View style={[styles.message, PINNED_TO_SCREEN, { bottom }]} pointerEvents="none">
+          <FormMessage toast={props.toast} />
         </View>
       )}
     </View>
@@ -188,56 +190,25 @@ function FormHead(props: FormPageProps) {
   );
 }
 
-/**
- * The red บันทึก and any message above it, on a band of the page colour that fades in upward. On
- * the website (`edgeFade`) the band also melts away at the bottom, where the page shows on under
- * Safari's bar.
- */
-function FormFooter(props: FormPageProps & { bottom: number; edgeFade: number }) {
-  const { theme } = useTheme();
+/** The red บันทึก at the end of the form. */
+function FormSave({ save }: FormPageProps) {
+  if (!save) return null;
   return (
-    <>
-      {/* A short fade, then the page colour solid to the bottom edge, so cards scroll under. */}
-      <Svg width="100%" height={FADE} pointerEvents="none">
-        <Defs>
-          <LinearGradient id="formFade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={theme.bg} stopOpacity={0} />
-            <Stop offset="1" stopColor={theme.bg} stopOpacity={1} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100%" height={FADE} fill="url(#formFade)" />
-      </Svg>
-      <View
-        style={{
-          backgroundColor: theme.bg,
-          paddingTop: SPACE.s,
-          paddingBottom: props.bottom - props.edgeFade,
-        }}
-      >
-        <View style={[styles.column, styles.footerInner]}>
-          {props.toast && (
-            <View style={styles.toast} accessibilityRole="alert" accessibilityLiveRegion="polite">
-              <Text style={styles.toastTitle}>{props.toast.title}</Text>
-              {props.toast.detail ? (
-                <Text style={styles.toastDetail}>{props.toast.detail}</Text>
-              ) : null}
-            </View>
-          )}
-          {props.save && <BigButton label={props.save.label} onPress={props.save.onPress} />}
-        </View>
+    <View style={styles.save}>
+      <BigButton label={save.label} onPress={save.onPress} />
+    </View>
+  );
+}
+
+/** A short message at the bottom of the screen that goes away on its own. */
+function FormMessage({ toast }: { toast: { title: string; detail: string } }) {
+  return (
+    <View style={styles.column}>
+      <View style={styles.toast} accessibilityRole="alert" accessibilityLiveRegion="polite">
+        <Text style={styles.toastTitle}>{toast.title}</Text>
+        {toast.detail ? <Text style={styles.toastDetail}>{toast.detail}</Text> : null}
       </View>
-      {props.edgeFade > 0 && (
-        <Svg width="100%" height={props.edgeFade} pointerEvents="none">
-          <Defs>
-            <LinearGradient id="formEdgeFade" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={theme.bg} stopOpacity={1} />
-              <Stop offset="1" stopColor={theme.bg} stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100%" height={props.edgeFade} fill="url(#formEdgeFade)" />
-        </Svg>
-      )}
-    </>
+    </View>
   );
 }
 
@@ -278,9 +249,9 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
   },
   body: { paddingTop: SPACE.s },
-  footer: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  message: { position: "absolute", left: 0, right: 0 },
   pageHead: { position: "absolute", left: 0, right: 0, top: 0, zIndex: 2 },
-  footerInner: { gap: SPACE.s },
+  save: { marginTop: SPACE.xxl },
   toast: {
     alignSelf: "center",
     maxWidth: "100%",

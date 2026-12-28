@@ -67,7 +67,7 @@ const PATH: Phrase[] = [
 
 /**
  * One AirPlus order, Shopee's way (owner approved the drawing, 2026-10-29): its number, status and
- * progress; the one job waiting on the shop at the top, its main action pinned at the bottom; then
+ * progress; the one job waiting on the shop at the top, its main action at the end of the page; then
  * short blocks with › to pages of their own. A sub-page of the Orders list, so no tab bar.
  */
 export function OrderScreen({ id }: { id: string }) {

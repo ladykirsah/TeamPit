@@ -314,9 +314,9 @@ again before saying a build matches.** The owner's words are quoted where they s
 
 - **The phone website fills the whole screen.** Every page scrolls under iPhone Safari's clock and its
   bottom bar, and the bar shrinks as you scroll; the nav stays where it was — ‹ back / แก้ไข on top, the
-  tab bar and red buttons just above Safari's bar: *"make the website fill all the way up and down the
+  tab bar just above Safari's bar: *"make the website fill all the way up and down the
   screen? but nav bar in the position that working fine"* → *"B · Full slide-under"* (7 Nov). Forms
-  too: ยกเลิก + title pinned on top, บันทึก pinned at the bottom, the form scrolling under both. A
+  too: ยกเลิก + title pinned on top, the form scrolling under them with บันทึก at its end. A
   sheet or the ☰ menu dims only the page area (Safari keeps its own strips).
 - **The colour at the top reaches behind the clock.** On AirPlus home the strip behind the iPhone clock
   was grey above the red top: *"make sure to fill up the background"* (14 Nov). iPhone Safari paints that
@@ -365,8 +365,12 @@ again before saying a build matches.** The owner's words are quoted where they s
   - Any page with a ‹ back link has no tab bar. *"Nav bar only appear on Main page."*
   - Sheets cover the bar.
   - In the app, `lib/frame.ts` does this (tested).
-- **The main action is pinned at the bottom of every stage**: red, with a grey second choice
-  under it. It never sits inside a card. *"button at the bottom of the page > fix."*
+- **The main action sits still in the page; only the nav bar floats** (owner, 28 Dec 2026: *"make the
+  CTA to stay still on the page only nav bar can move. it is difficult to work"* → *"fix all moving
+  CTA"*). This replaces the pinned button of 29 Oct. On a phone it ends the page or form, red, with a
+  grey second choice under it, and scrolls with it (`ui/PageButtons.tsx`, `FormPage`); on a long list
+  (สินค้า, การชำระเงิน) it sits above the list. It never sits inside a card. *"button at the bottom of
+  the page > fix."* `ui/stillButtons.test.ts` keeps it so. The computer's bar is unchanged.
 - **A red button keeps its full size**: full width, 50 tall. The owner said *"fix the red button
   size"* three times when drawn buttons squashed.
 - **The top card holds only what you need to decide.** Details sit behind › on their own pages.

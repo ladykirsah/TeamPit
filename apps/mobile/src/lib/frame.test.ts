@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bandOverhang,
+  bandHeight,
   bandStops,
   bottomBar,
   deskColumns,
@@ -29,34 +29,43 @@ describe("bottomBar", () => {
 });
 
 describe("phoneBottoms", () => {
-  it("given the tab bar > then the pinned buttons sit 16 above it", () => {
-    expect(phoneBottoms({ bar: "tabs", insetBottom: 0, pinned: 60 }).footer).toBe(22 + 62 + 16);
+  it("given the tab bar > then a message sits 16 above it", () => {
+    expect(phoneBottoms({ bar: "tabs", insetBottom: 0, buttons: true }).message).toBe(22 + 62 + 16);
   });
 
-  it("given no bar on a phone without a home bar > then the pinned buttons sit 34 from the edge, as drawn", () => {
-    expect(phoneBottoms({ bar: "none", insetBottom: 0, pinned: 60 }).footer).toBe(34);
+  it("given no bar on a phone without a home bar > then a message sits 34 from the edge, as drawn", () => {
+    expect(phoneBottoms({ bar: "none", insetBottom: 0, buttons: true }).message).toBe(34);
   });
 
-  it("given no bar on a phone with a taller home bar > then the buttons clear it", () => {
-    expect(phoneBottoms({ bar: "none", insetBottom: 40, pinned: 60 }).footer).toBe(40);
+  it("given no bar on a phone with a taller home bar > then a message clears it", () => {
+    expect(phoneBottoms({ bar: "none", insetBottom: 40, buttons: true }).message).toBe(40);
   });
 
-  it("given the tab bar > then the page leaves room for the bar and the buttons", () => {
-    expect(phoneBottoms({ bar: "tabs", insetBottom: 0, pinned: 60 }).content).toBe(110 + 60);
+  it("given a page with no main button > then its last card only clears the bar", () => {
+    expect(phoneBottoms({ bar: "tabs", insetBottom: 0, buttons: false }).content).toBe(110);
+    expect(phoneBottoms({ bar: "none", insetBottom: 0, buttons: false }).content).toBe(34 + 16);
   });
 
-  it("given no bar > then the last card stops 16 above the pinned buttons", () => {
-    expect(phoneBottoms({ bar: "none", insetBottom: 0, pinned: 120 }).content).toBe(34 + 120 + 16);
+  // Owner, 28 Dec 2026: "make the CTA to stay still on the page only nav bar can move".
+  it("given main buttons at the page's end > then a message fits under them at the end of the scroll", () => {
+    expect(phoneBottoms({ bar: "tabs", insetBottom: 0, buttons: true }).content).toBe(110 + 64);
+    expect(phoneBottoms({ bar: "none", insetBottom: 0, buttons: true }).content).toBe(34 + 16 + 64);
   });
 });
 
-describe("bandOverhang", () => {
-  it("given pinned buttons > then the last line needs room for the band's solid part and its fade (20 + 28)", () => {
-    expect(bandOverhang(true)).toBe(48);
+describe("bandHeight", () => {
+  it("given a page that ends in its main buttons, under the tab bar > then the band covers the bar, so a button never shows through it", () => {
+    expect(bandHeight({ bar: "tabs", message: 100, buttons: true, shown: false })).toBe(84 + 28);
+    expect(bandHeight({ bar: "tabs", message: 100, buttons: true, shown: true })).toBe(84 + 28);
   });
 
-  it("given no pinned buttons > then no band, no extra room", () => {
-    expect(bandOverhang(false)).toBe(0);
+  it("given main buttons and no bar > then there is no band", () => {
+    expect(bandHeight({ bar: "none", message: 34, buttons: true, shown: true })).toBe(0);
+  });
+
+  it("given a message on a page with no main button > then the band reaches 20 over its foot, then fades", () => {
+    expect(bandHeight({ bar: "tabs", message: 100, buttons: false, shown: true })).toBe(148);
+    expect(bandHeight({ bar: "tabs", message: 100, buttons: false, shown: false })).toBe(0);
   });
 });
 

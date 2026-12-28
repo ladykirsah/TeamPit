@@ -24,7 +24,8 @@ import { useAuth, useLang, useTheme } from "./AppProviders";
 import { BigButton } from "./BigButton";
 import { useBrandFont } from "./brandFont";
 import { LineIcon } from "./LineIcon";
-import { PinnedFooter, pinnedHeight } from "./PinnedFooter";
+import { PageButtons } from "./PageButtons";
+import { PinnedMessage } from "./PinnedMessage";
 import {
   ChromeProvider,
   NO_CHROME,
@@ -200,7 +201,11 @@ function PhoneShell({ children, closed }: { children: ReactNode; closed: ClosedF
   // The tab bar is for main pages only; a page with a back link has none (owner, 29 Oct).
   const bar = bottomBar(chrome);
   const barBottom = barBottomFor(insets.bottom);
-  const bottoms = phoneBottoms({ bar, insetBottom: insets.bottom, pinned: pinnedHeight(chrome) });
+  const bottoms = phoneBottoms({
+    bar,
+    insetBottom: insets.bottom,
+    buttons: chrome.footer.length > 0,
+  });
   usePhonePageScroll(path);
   const goAndClose = (href: string) => {
     setOpen(false);
@@ -258,9 +263,10 @@ function PhoneShell({ children, closed }: { children: ReactNode; closed: ClosedF
         <PageOrClosed closed={closed} setChrome={setChrome}>
           {children}
         </PageOrClosed>
+        <PageButtons chrome={chrome} />
       </PhonePage>
 
-      <PinnedFooter chrome={chrome} bottom={bottoms.footer} />
+      <PinnedMessage chrome={chrome} bar={bar} bottom={bottoms.message} />
 
       {chrome.search ? (
         <SearchRow search={chrome.search} bottom={barBottom} />
