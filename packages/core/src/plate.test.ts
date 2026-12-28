@@ -5,6 +5,7 @@ import {
   carProblem,
   plateKey,
   plateMatches,
+  platePieces,
   PROVINCES,
   splitFullPlate,
 } from "./plate";
@@ -115,9 +116,53 @@ describe("plateMatches (owner, 28 Dec 2026: the whole plate finds the car)", () 
     expect(plateMatches(car, "  ")).toBe(false);
   });
 
-  it("given a plate still being typed > then its letters are not taken for a province", () => {
-    expect(plateMatches(car, "1กร")).toBe(false);
-    expect(plateMatches(car, "12ก")).toBe(false);
+  it("given any one piece, or any mix of them > then each is matched on its own", () => {
+    for (const typed of [
+      "กก",
+      "1กก",
+      "1234",
+      "กทม",
+      "กรุงเทพ",
+      "1กก กรุงเทพ",
+      "กก กทม",
+      "กก กรุง",
+      "1234 กรุงเทพ",
+      "กรุงเทพ 1234",
+      "กทม 1กก 1234",
+      "กรุงเทพ มหานคร 1234",
+      "1234 จังหวัด กทม",
+      "๑กก ๑๒๓๔ กทม",
+    ]) {
+      expect(plateMatches(car, typed), typed).toBe(true);
+    }
+  });
+
+  it("given several pieces > then the car must match every one", () => {
+    for (const typed of ["2กก กทม", "กข 1234", "1กก 9999", "5678 กทม", "กก ตาก", "กก 1234 ตาก"]) {
+      expect(plateMatches(car, typed), typed).toBe(false);
+    }
+  });
+
+  it("given letters a province also has > then letters before the numbers are the plate's", () => {
+    expect(plateMatches(car, "กร 1234")).toBe(false);
+    expect(plateMatches({ plate: "2กร 1234", province: "ตาก" }, "กร 1234")).toBe(true);
+  });
+
+  it("given the number in front of the letters > then it is not looked for in the last numbers", () => {
+    expect(plateMatches(car, "2 กก 1234")).toBe(false);
+    expect(plateMatches({ plate: "1กก 9999", province: "ตาก" }, "กก 1 ตาก")).toBe(false);
+  });
+});
+
+describe("platePieces", () => {
+  it("given letters, numbers and a province > then three pieces", () => {
+    expect(platePieces("1 กก-1234 กทม")).toEqual([
+      { letters: "1กก" },
+      { numbers: "1234" },
+      { letters: "กทม", province: "กรุงเทพมหานคร" },
+    ]);
+    expect(platePieces("70-1234")).toEqual([{ numbers: "701234" }]);
+    expect(platePieces(" - ")).toEqual([]);
   });
 });
 

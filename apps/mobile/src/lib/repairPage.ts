@@ -185,7 +185,7 @@ export function jobSections(
 
 const squash = (text: string) => plainDigits(text).replace(/\s/g, "").toLowerCase();
 
-/** By plate (its province may follow) or job number; spaces and Thai digits don't matter. */
+/** By letters, numbers or province, in any mix, or by job number; spaces and Thai digits don't matter. */
 export function searchJobs(jobs: readonly JobSummary[], typed: string): JobSummary[] {
   const q = squash(typed);
   if (!q) return [];
