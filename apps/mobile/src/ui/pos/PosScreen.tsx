@@ -30,7 +30,7 @@ const PANE_MIN = 560;
 
 /**
  * ทำบิล (owner approved the drawing, canvas v131, 30 Oct 2026): one page from the plate to the
- * total, pinned ชำระเงิน (a bill) or บันทึกใบเสนอราคา (a quotation). The tray holds drafts and
+ * total, ending in ชำระเงิน (a bill) or บันทึกใบเสนอราคา (a quotation). The tray holds drafts and
  * quotations; a bill made with no internet waits on this phone and shows at the top.
  */
 export function PosScreen() {
@@ -212,7 +212,7 @@ function QuoteNote() {
 }
 
 /**
- * The bill's foot on a computer (DeskPos board): the total, ดูบิล, and the phone's pinned main
+ * The bill's foot on a computer (DeskPos board): the total, ดูบิล, and the phone's main
  * button — ชำระเงิน, or บันทึกใบเสนอราคา on a quotation. A message shows in the total's place.
  */
 function BillFoot({ main }: { main: ChromeButton }) {

@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatBaht } from "@/lib/money";
 import { SHOP_INFO_ROUTE } from "@/lib/appRoutes";
@@ -14,6 +14,7 @@ import {
   type PaymentRow,
 } from "@/lib/paymentPage";
 import { useLang, useTheme } from "../AppProviders";
+import { BigButton } from "../BigButton";
 import { useWide } from "../desk/useWide";
 import { LineIcon } from "../LineIcon";
 import { ICON } from "../orders/icons";
@@ -39,9 +40,10 @@ export function PaymentScreen() {
   const take = ready && !noAccount;
   const qr = { label: t({ th: "สร้าง QR รับเงิน", en: "Make a QR" }), icon: ICON.qr };
   useScreenChrome(
-    // A computer puts the red สร้าง QR รับเงิน beside the title (DeskPayment board); a phone pins it.
+    // A computer puts the red สร้าง QR รับเงิน beside the title (DeskPayment board); a phone has it
+    // under today's total, above the list.
     wide && take ? { ...qr, onPress: () => page.startTake(), main: true } : null,
-    !wide && take ? [{ ...qr, onPress: page.startTake }] : [],
+    [],
     {
       toast: page.toast ? { title: t(page.toast.title), detail: t(page.toast.detail) } : null,
       // A computer shows the payments as one full-width table (DeskPayment board).
@@ -66,7 +68,12 @@ export function PaymentScreen() {
       {noAccount ? (
         <NoAccount />
       ) : (
-        ready && (wide ? <PaymentTable page={page} /> : <PaymentList page={page} />)
+        ready &&
+        (wide ? (
+          <PaymentTable page={page} />
+        ) : (
+          <PaymentList page={page} take={<BigButton {...qr} onPress={page.startTake} />} />
+        ))
       )}
       <PaymentSheets page={page} />
     </View>
@@ -116,7 +123,7 @@ function NoAccount() {
 }
 
 /** Today's card, then the payments by day; ล้าง sits on the first day's heading, owner only. */
-function PaymentList({ page }: { page: PaymentPage }) {
+function PaymentList({ page, take }: { page: PaymentPage; take: ReactNode }) {
   const { t } = useLang();
   const { theme } = useTheme();
   const now = Date.now();
@@ -140,6 +147,7 @@ function PaymentList({ page }: { page: PaymentPage }) {
         <Text style={[styles.big, { color: theme.text }]}>{formatBaht(today.totalSatang)}</Text>
         <Text style={[TYPE.subhead, { color: theme.textMuted }]}>{t(summaryLine(today))}</Text>
       </View>
+      <View style={styles.take}>{take}</View>
       {days.map((day, i) => (
         <Fragment key={day.title.en}>
           <View style={styles.dayHead}>
@@ -218,6 +226,7 @@ function PayRow({ row, page, last }: { row: PaymentRow; page: PaymentPage; last:
 }
 
 const styles = StyleSheet.create({
+  take: { marginTop: SPACE.l },
   subtitle: { marginTop: -SPACE.xs, marginHorizontal: 2 },
   retry: { flexDirection: "row", alignItems: "center", gap: SPACE.s, marginTop: SPACE.m },
   empty: { marginTop: 72, alignItems: "center", gap: SPACE.s, paddingHorizontal: 24 },

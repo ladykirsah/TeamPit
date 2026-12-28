@@ -54,7 +54,7 @@ export function PayJob({ ctx }: { ctx: JobContext }) {
   const allowed = canDo("pay", ctx.detail.viewerRole);
   // Drawing 6, row 3: the slip came after the shop cancelled — confirming it means a full refund.
   const cancelled = order.orderStatus === "cancelled";
-  // The decision is pinned at the bottom of the page, red over grey (Shopee; owner, 29 Oct).
+  // The decision sits at the end of the page, red over grey (Shopee; owner, 29 Oct).
   usePin(
     order.slipImageKey && allowed
       ? [

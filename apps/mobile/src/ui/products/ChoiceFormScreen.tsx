@@ -43,7 +43,7 @@ export function NewChoiceScreen() {
 /**
  * The choice's form (board ChoicesGroup row 1, "แตะ แก้ไข → ฟอร์มของขนาด · รูปเดียว"): its one photo
  * with the camera mark, ชื่อตัวเลือก and รหัสสินค้า (type or scan), the price list as แก้ไขสินค้า draws
- * it, ขายได้ / งานนอก, and 🗑 เอาตัวเลือกนี้ออก for one never sold. บันทึก is pinned at the bottom.
+ * it, ขายได้ / งานนอก, and 🗑 เอาตัวเลือกนี้ออก for one never sold. บันทึก ends the form.
  */
 function ChoiceFormScreen({
   productId,

@@ -30,8 +30,8 @@ const WHERE = { th: "อยู่ในแอปไฟล์ › ดาวน์
 
 /**
  * ออกบาร์โค้ด (owner approved the drawing, canvas v219, 31 Oct 2026): the paper and file choices,
- * the labels waiting on the sheet (บนแผ่น) as cards with the label on the left, and the pinned
- * บันทึก with ดูตัวอย่าง under it. Labels are added by search or by scanning the box (＋ or the
+ * the labels waiting on the sheet (บนแผ่น) as cards with the label on the left, and at the
+ * end บันทึก with ดูตัวอย่าง under it. Labels are added by search or by scanning the box (＋ or the
  * empty page's red button). The sheet stays on the phone until the page is left.
  */
 export function BarcodesScreen() {

@@ -20,7 +20,7 @@ import { useCarFitment } from "./useCarFitment";
 
 /**
  * One car model (canvas row รุ่นรถ 3): its service info for answering customers. แก้ไข turns the
- * same page into the form (ยกเลิก · แก้รุ่นรถ · บันทึก pinned at the bottom), as ข้อมูลร้าน does.
+ * same page into the form (ยกเลิก · แก้รุ่นรถ · บันทึก at the end), as ข้อมูลร้าน does.
  */
 export function CarModelScreen({ brandId, modelId }: { brandId: string; modelId: string }) {
   const { t } = useLang();
