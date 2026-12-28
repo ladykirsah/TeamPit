@@ -1,28 +1,16 @@
 import type { JobStatus } from "@l-shopee/core";
 import type { Phrase } from "@l-shopee/shared/lang";
-import type { ShopReach } from "@l-shopee/shared/nav";
 import type { JobCounts } from "./repairApi";
 import { JOB_TABS, STATUS_LABEL } from "./repairPage";
 import type { StaffRole } from "./signIn";
 
 /**
- * The owner's หน้าหลัก has two modes (owner, 28 Dec 2026): เด่นแอร์, how many cars are at each stage
- * of repair, and ขายออนไลน์, the page as it was. Words and rules only, no screen code.
+ * The owner's หน้าหลัก also says how many cars are at each stage of repair at เด่นแอร์ (owner,
+ * 28 Dec 2026), on the same page as online selling. Words and rules only, no screen code.
  */
-export type HomeMode = "shop" | "online";
 
-export const HOME_MODES: readonly { value: HomeMode; label: Phrase }[] = [
-  { value: "shop", label: { th: "เด่นแอร์", en: "Den Air" } },
-  { value: "online", label: { th: "ขายออนไลน์", en: "Online selling" } },
-];
-
-/** The owner only, and only at a shop that sells online (the AirPlus website). */
-export const showsModes = (role: StaffRole, shop?: ShopReach): boolean =>
-  role === "super_admin" && shop?.airplus !== false;
-
-/** The mode in the address, so ‹ back finds it again. */
-export const homeMode = (param: string | undefined): HomeMode =>
-  param === "online" ? "online" : "shop";
+/** The owner only: other roles keep their หน้าหลัก. */
+export const showsJobStages = (role: StaffRole): boolean => role === "super_admin";
 
 export type JobStage = "checking" | "repairing" | "done";
 

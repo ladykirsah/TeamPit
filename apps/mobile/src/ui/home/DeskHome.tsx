@@ -31,6 +31,8 @@ interface DeskHomeProps {
   tile: (tab: OrderTab, inCard: boolean) => React.ReactNode;
   onCopied: (said: Phrase) => void;
   offline: React.ReactNode;
+  /** The owner's งานซ่อม counts; null for other roles. */
+  jobs: React.ReactNode;
   nothing: React.ReactNode;
 }
 
@@ -48,6 +50,7 @@ export function DeskHome(props: DeskHomeProps) {
     <View style={styles.page}>
       <QuickRow role={props.role} />
       {props.offline}
+      {props.jobs}
       <View style={[styles.cards, !two && styles.cardsStacked]}>
         <DeskCard
           title={t({ th: "ต้องจัดการ", en: "To do" })}

@@ -1,37 +1,15 @@
 import { JOB_STATUSES, isClosedJob } from "@l-shopee/core";
 import { describe, expect, it } from "vitest";
-import { HOME_MODES, JOB_STAGES, homeMode, showsModes, stageCount, stageRoute } from "./homeModes";
+import { JOB_STAGES, showsJobStages, stageCount, stageRoute } from "./homeJobs";
 
-describe("HOME_MODES", () => {
-  it("given the owner's two modes > then เด่นแอร์ first, ขายออนไลน์ second", () => {
-    expect(HOME_MODES.map((m) => m.label.th)).toEqual(["เด่นแอร์", "ขายออนไลน์"]);
-  });
-});
-
-describe("showsModes", () => {
-  it("given the owner > then the switch shows", () => {
-    expect(showsModes("super_admin")).toBe(true);
-    expect(showsModes("super_admin", { airplus: true })).toBe(true);
+describe("showsJobStages", () => {
+  it("given the owner > then the car counts show", () => {
+    expect(showsJobStages("super_admin")).toBe(true);
   });
 
-  it("given an admin or a ช่าง > then their หน้าหลัก has no switch", () => {
-    expect(showsModes("admin")).toBe(false);
-    expect(showsModes("mechanic")).toBe(false);
-  });
-
-  it("given a shop without the AirPlus website > then no switch", () => {
-    expect(showsModes("super_admin", { airplus: false })).toBe(false);
-  });
-});
-
-describe("homeMode", () => {
-  it("given no mode in the address, or an unknown one > then เด่นแอร์", () => {
-    expect(homeMode(undefined)).toBe("shop");
-    expect(homeMode("x")).toBe("shop");
-  });
-
-  it("given ?mode=online > then ขายออนไลน์", () => {
-    expect(homeMode("online")).toBe("online");
+  it("given an admin or a ช่าง > then their หน้าหลัก stays as it was", () => {
+    expect(showsJobStages("admin")).toBe(false);
+    expect(showsJobStages("mechanic")).toBe(false);
   });
 });
 
