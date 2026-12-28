@@ -23,14 +23,14 @@ import { useWide } from "../desk/useWide";
 import { useScreenChrome } from "../ScreenChrome";
 import { SectionHeading } from "../SectionHeading";
 import { CopyIcon } from "../staff/parts";
-import { RADIUS, SPACE, TYPE, type Theme } from "../theme";
+import { SPACE, TYPE, type Theme } from "../theme";
 import { DeskHome } from "./DeskHome";
 import { MechanicHome } from "./MechanicHome";
 import { useHome } from "./useHome";
+import { useStageCounts } from "./useStageCounts";
+import { JobStages } from "./JobStages";
+import { Offline, Tile } from "./parts";
 import { useTodayMoney } from "./useTodayMoney";
-import { APP_FONT_STYLE } from "@/ui/appFont";
-import { PressScale, riseStyle } from "@/ui/motion";
-import { useReducedMotion } from "react-native-reanimated";
 import { useShopReach } from "@/ui/ShopReach";
 
 const TOAST_MS = 3500;
@@ -74,6 +74,8 @@ function ShopHome() {
   const token = auth.status === "signed-in" ? auth.token : null;
   const role = auth.status === "signed-in" ? auth.staff.role : "mechanic";
   const home = useHome(token);
+  const stages = useStageCounts(token);
+  const offline = home.offline || stages.offline;
   const reach = useShopReach();
   const wide = useWide();
   const showsToday = wide && seesMoney(role);
@@ -109,6 +111,8 @@ function ShopHome() {
     { toast: toast && { title: t(toast), detail: "" }, layout: "full" },
   );
 
+  const jobs = <JobStages counts={stages.counts} play={rise} />;
+
   if (wide) {
     return (
       <View>
@@ -121,7 +125,8 @@ function ShopHome() {
           today={today}
           showsToday={showsToday}
           onCopied={showToast}
-          offline={home.offline ? <Offline /> : null}
+          offline={offline ? <Offline /> : null}
+          jobs={jobs}
           nothing={<NothingWaiting bare />}
           tile={(tab, inCard) => {
             const tile = HOME_TILES.find((x) => x.tab === tab)!;
@@ -149,7 +154,9 @@ function ShopHome() {
         {t(todayLine(Date.now()))}
       </Text>
 
-      {home.offline && <Offline />}
+      {offline && <Offline />}
+
+      {jobs}
 
       <SectionHeading
         title={t({ th: "ต้องจัดการ", en: "To do" })}
@@ -190,74 +197,6 @@ function ShopHome() {
         </>
       )}
     </View>
-  );
-}
-
-function Tile(props: {
-  label: string;
-  count: number | null;
-  icon: string;
-  colour: string;
-  /** Inside a computer card: a soft grey tile, no line of its own (DeskHome board). */
-  inCard?: boolean;
-  /** Its place in the row, for the rise-in wave, and whether the wave plays (first visit). */
-  rise: number;
-  play: boolean;
-  onPress: () => void;
-}) {
-  const { theme } = useTheme();
-  const reduced = useReducedMotion();
-  const enter = riseStyle(props.rise, props.play, reduced);
-  const idle = props.count == null || props.count === 0;
-  if (props.inCard)
-    // Computer card: the GGC guide's small summary frame (white, hairline, icon + label over number).
-    return (
-      <PressScale
-        onPress={props.onPress}
-        accessibilityRole="button"
-        accessibilityLabel={`${props.label} ${props.count ?? "—"}`}
-        style={[styles.frame, { backgroundColor: theme.surface, borderColor: theme.border }, enter]}
-      >
-        <View style={[styles.frameDot, { backgroundColor: idle ? theme.textFaint : props.colour }]}>
-          <LineIcon d={props.icon} color="#FFFFFF" size={14} strokeWidth={2.4} />
-        </View>
-        <View style={styles.frameText}>
-          <Text style={[TYPE.subhead, { color: theme.textMuted }]} numberOfLines={1}>
-            {props.label}
-          </Text>
-          <Text style={[styles.frameCount, { color: theme.text }]}>{props.count ?? "—"}</Text>
-        </View>
-      </PressScale>
-    );
-  return (
-    <PressScale
-      onPress={props.onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${props.label} ${props.count ?? "—"}`}
-      style={[
-        styles.tile,
-        props.inCard
-          ? [styles.tileInCard, { backgroundColor: theme.bg }]
-          : {
-              backgroundColor: theme.surface,
-              borderWidth: theme.cardLine,
-              borderColor: theme.border,
-            },
-        enter,
-      ]}
-    >
-      <View style={styles.tileTop}>
-        <View style={[styles.dot, { backgroundColor: idle ? theme.textFaint : props.colour }]}>
-          <LineIcon d={props.icon} color="#FFFFFF" size={16} strokeWidth={2.4} />
-        </View>
-        <Text style={[styles.count, { color: idle ? theme.textFaint : theme.text }]}>
-          {props.count ?? "—"}
-        </Text>
-      </View>
-      <Text style={[TYPE.subhead, { color: theme.text }]} numberOfLines={1}>
-        {props.label}
-      </Text>
-    </PressScale>
   );
 }
 
@@ -369,68 +308,10 @@ function NothingWaiting({ bare }: { bare?: boolean }) {
   return bare ? note : <Group>{note}</Group>;
 }
 
-function Offline() {
-  const { t } = useLang();
-  const { theme } = useTheme();
-  return (
-    <View style={styles.offline}>
-      <Group>
-        <View style={[styles.note, styles.top]} accessibilityRole="alert">
-          <View style={[styles.bang, { backgroundColor: theme.danger }]}>
-            <Text style={styles.bangText}>!</Text>
-          </View>
-          <Text style={[TYPE.body, styles.grow, { color: theme.text }]}>
-            {t({
-              th: "ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่",
-              en: "Can't reach the server. Check the connection and try again.",
-            })}
-          </Text>
-        </View>
-      </Group>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   date: { marginTop: -SPACE.s, paddingHorizontal: 2 },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.s },
-  tile: {
-    flexBasis: "47%",
-    flexGrow: 1,
-    height: 84,
-    borderRadius: RADIUS.card,
-    paddingVertical: SPACE.m,
-    paddingHorizontal: 14,
-    justifyContent: "space-between",
-  },
-  tileInCard: { borderRadius: 14 },
-  frame: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: SPACE.m,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingVertical: SPACE.m,
-    paddingHorizontal: SPACE.l,
-  },
-  frameDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  frameText: { flex: 1, minWidth: 0, gap: 2 },
-  frameCount: {
-    ...APP_FONT_STYLE,
-    fontSize: 20,
-    lineHeight: 28,
-    fontWeight: "700",
-    fontVariant: ["tabular-nums"],
-  },
-  tileTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
   dot: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-  count: { ...APP_FONT_STYLE, fontSize: 28, lineHeight: 31, fontVariant: ["tabular-nums"] },
   row: { flexDirection: "row", alignItems: "center", gap: SPACE.m, paddingLeft: SPACE.l },
   /** The text and the tick; its hairline starts after the photo, as on the drawing. */
   rowBody: {
@@ -458,8 +339,4 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: SPACE.l,
   },
-  top: { alignItems: "flex-start" },
-  offline: { marginTop: SPACE.l },
-  bang: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
-  bangText: { ...APP_FONT_STYLE, color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
 });

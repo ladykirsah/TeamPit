@@ -37,6 +37,9 @@ import { SectionHeading } from "../SectionHeading";
 import { Chevron, LoadingRow, ValueRow } from "../staff/parts";
 import { usePayments } from "../staff/useStaffData";
 import { SPACE, TYPE } from "../theme";
+import { JobStages } from "./JobStages";
+import { Offline } from "./parts";
+import { useStageCounts } from "./useStageCounts";
 
 const MINE: Phrase = { th: "วันหยุดและเงินเดือน", en: "Days off and pay" };
 const FIND: Phrase = { th: "ค้นหาสินค้า", en: "Find a product" };
@@ -48,12 +51,16 @@ const CAR: Phrase = { th: "รถ", en: "Car" };
 
 /**
  * หน้าหลัก for a ช่าง (owner, 27 Dec 2026): *"Their days off and pay · quick search on product"* —
- * by รหัสสินค้า, or ระบบ then ชื่ออะไหล่ or รถ. Nothing of the shop's own to-do list.
+ * by รหัสสินค้า, or ระบบ then ชื่ออะไหล่ or รถ — under งานซ่อม's car counts (owner, 28 Dec 2026).
+ * Nothing of the shop's orders.
  */
 export function MechanicHome() {
   const { t } = useLang();
   const { theme } = useTheme();
   const wide = useWide();
+  const auth = useAuth();
+  const stages = useStageCounts(auth.status === "signed-in" ? auth.token : null);
+  const jobs = <JobStages counts={stages.counts} play={false} />;
   useScreenChrome(null, [], { layout: "full" });
   const date = (
     <Text style={[TYPE.subhead, styles.date, { color: theme.textMuted }]}>
@@ -65,6 +72,8 @@ export function MechanicHome() {
       <View>
         {date}
         <View style={styles.page}>
+          {stages.offline && <Offline />}
+          {jobs}
           <DeskCard title={t(MINE)} pad={4}>
             <OwnRows />
           </DeskCard>
@@ -77,6 +86,8 @@ export function MechanicHome() {
   return (
     <View>
       {date}
+      {stages.offline && <Offline />}
+      {jobs}
       <SectionHeading title={t(MINE)} />
       <Group>
         <OwnRows />

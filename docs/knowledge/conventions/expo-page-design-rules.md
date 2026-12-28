@@ -795,6 +795,10 @@ again before saying a build matches.** The owner's words are quoted where they s
 - **ลูกค้า's list has a month filter for every role.** ทุกเดือน ▾ beside รถทั้งหมด, the last six months: *"i want
   it to have some list provided like the one on mine version with month filter"*, then *"put month filter to
   admin and super admin too"*. A ช่าง still gets no summary card (ลูกค้า, 28 Dec).
+- **หน้าหลัก opens with งานซ่อม's car counts for every role**: ตรวจเช็ค (new cars too) · กำลังซ่อม (parts waited
+  for too) · ซ่อมเสร็จ (ready to collect, not paid), and รับงานใหม่ opens the new job form. I first put them
+  behind a two-way switch: *"since it is not much info put them in the same page please"*, then *"add
+  งานซ่อม to admin and mechanic version too"* (หน้าหลัก, 28 Dec).
 - **A record shows its day, not its clock time.** The ledger keeps the time, but ประวัติซื้อขาย shows
   วันนี้ / เมื่อวาน / 27 ต.ค. only: *"we did not collect time only date"* (1 Nov).
   - **I broke this and the plate rule again on การเงิน** — the drawn bill rows showed a clock time
