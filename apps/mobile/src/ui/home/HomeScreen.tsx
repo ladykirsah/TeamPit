@@ -1,5 +1,5 @@
 import type { Phrase } from "@l-shopee/shared/lang";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { RISE_SETTLED_MS } from "@/lib/motion";
@@ -12,6 +12,15 @@ import {
   showsInsightButton,
   todayLine,
 } from "@/lib/homePage";
+import {
+  HOME_MODES,
+  JOB_STAGES,
+  homeMode,
+  showsModes,
+  stageCount,
+  stageRoute,
+  type JobStage,
+} from "@/lib/homeModes";
 import type { OrderTab } from "@/lib/orderList";
 import { useAuth, useLang, useTheme } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
@@ -19,14 +28,18 @@ import { Group } from "../orders/parts";
 import { ICON, STEP_ICON } from "../orders/icons";
 import { Photo } from "../products/parts";
 import { seesMoney } from "@/lib/homeToday";
+import { DeskCard } from "../desk/DeskCard";
 import { useWide } from "../desk/useWide";
+import { JOB_ICON } from "../repair/parts";
 import { useScreenChrome } from "../ScreenChrome";
 import { SectionHeading } from "../SectionHeading";
+import { Segmented } from "../Segmented";
 import { CopyIcon } from "../staff/parts";
 import { RADIUS, SPACE, TYPE, type Theme } from "../theme";
 import { DeskHome } from "./DeskHome";
 import { MechanicHome } from "./MechanicHome";
 import { useHome } from "./useHome";
+import { useStageCounts } from "./useStageCounts";
 import { useTodayMoney } from "./useTodayMoney";
 import { APP_FONT_STYLE } from "@/ui/appFont";
 import { PressScale, riseStyle } from "@/ui/motion";
@@ -45,6 +58,16 @@ const TILE_ICON: Record<OrderTab, string> = {
   refundclaim: STEP_ICON.back,
 };
 
+const STAGE_ICON: Record<JobStage, string> = {
+  checking: ICON.search,
+  repairing: JOB_ICON.wrench,
+  done: ICON.check,
+};
+
+/** The step dots' own colours on งานซ่อม. */
+const stageColour = (stage: JobStage, theme: Theme) =>
+  stage === "done" ? theme.success : stage === "repairing" ? theme.toShip : theme.primary;
+
 /** Amber for a payment decision, blue for parcels to pack, grey for the rest (canvas v331). */
 const tileColour = (tab: OrderTab, theme: Theme) =>
   tab === "pending" ? theme.waiting : tab === "toship" ? theme.toShip : theme.textMuted;
@@ -62,7 +85,85 @@ export function HomeScreen() {
   return auth.status === "signed-in" && auth.staff.role === "mechanic" ? (
     <MechanicHome />
   ) : (
-    <ShopHome />
+    <ModeHome />
+  );
+}
+
+/** The date, and for the owner the two modes (28 Dec 2026); everyone else has only the page itself. */
+function ModeHome() {
+  const auth = useAuth();
+  const router = useRouter();
+  const { t } = useLang();
+  const { theme } = useTheme();
+  const wide = useWide();
+  const reach = useShopReach();
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const modes = auth.status === "signed-in" && showsModes(auth.staff.role, reach);
+  const mode = modes ? homeMode(params.mode) : "online";
+  return (
+    <View>
+      <Text style={[TYPE.subhead, styles.date, { color: theme.textMuted }]}>
+        {t(todayLine(Date.now()))}
+      </Text>
+      {modes && (
+        <View style={[styles.modes, wide && styles.modesWide]}>
+          <Segmented
+            label={t({ th: "โหมดหน้าหลัก", en: "Home mode" })}
+            options={HOME_MODES.map((m) => ({ value: m.value, label: t(m.label) }))}
+            value={mode}
+            onChange={(next) => router.setParams({ mode: next })}
+          />
+        </View>
+      )}
+      {mode === "shop" ? <DenAirHome /> : <ShopHome />}
+    </View>
+  );
+}
+
+/** เด่นแอร์: how many cars are being checked, being repaired, and done. */
+function DenAirHome() {
+  const auth = useAuth();
+  const router = useRouter();
+  const { t } = useLang();
+  const { theme } = useTheme();
+  const wide = useWide();
+  const { counts, offline } = useStageCounts(auth.status === "signed-in" ? auth.token : null);
+  useScreenChrome(null, [], { layout: "full" });
+
+  const title = t({ th: "งานซ่อม", en: "Repair jobs" });
+  const more = {
+    label: t({ th: "ดูงานซ่อม", en: "See repair jobs" }),
+    onPress: () => router.push("/jobs" as never),
+  };
+  const tiles = JOB_STAGES.map((stage, i) => (
+    <Tile
+      key={stage.key}
+      label={t(stage.label)}
+      count={counts && stageCount(stage.key, counts)}
+      icon={STAGE_ICON[stage.key]}
+      colour={stageColour(stage.key, theme)}
+      inCard={wide}
+      third
+      rise={i}
+      play={false}
+      onPress={() => router.push(stageRoute(stage.key, counts) as never)}
+    />
+  ));
+  if (wide)
+    return (
+      <View style={styles.deskStages}>
+        {offline && <Offline />}
+        <DeskCard title={title} action={more}>
+          <View style={styles.stagesWide}>{tiles}</View>
+        </DeskCard>
+      </View>
+    );
+  return (
+    <View>
+      {offline && <Offline />}
+      <SectionHeading title={title} more={more} />
+      <View style={styles.tiles}>{tiles}</View>
+    </View>
   );
 }
 
@@ -112,9 +213,6 @@ function ShopHome() {
   if (wide) {
     return (
       <View>
-        <Text style={[TYPE.subhead, styles.date, { color: theme.textMuted }]}>
-          {t(todayLine(Date.now()))}
-        </Text>
         <DeskHome
           home={home}
           role={role}
@@ -145,10 +243,6 @@ function ShopHome() {
 
   return (
     <View>
-      <Text style={[TYPE.subhead, styles.date, { color: theme.textMuted }]}>
-        {t(todayLine(Date.now()))}
-      </Text>
-
       {home.offline && <Offline />}
 
       <SectionHeading
@@ -200,6 +294,8 @@ function Tile(props: {
   colour: string;
   /** Inside a computer card: a soft grey tile, no line of its own (DeskHome board). */
   inCard?: boolean;
+  /** One of three across. */
+  third?: boolean;
   /** Its place in the row, for the rise-in wave, and whether the wave plays (first visit). */
   rise: number;
   play: boolean;
@@ -216,7 +312,12 @@ function Tile(props: {
         onPress={props.onPress}
         accessibilityRole="button"
         accessibilityLabel={`${props.label} ${props.count ?? "—"}`}
-        style={[styles.frame, { backgroundColor: theme.surface, borderColor: theme.border }, enter]}
+        style={[
+          styles.frame,
+          props.third && styles.third,
+          { backgroundColor: theme.surface, borderColor: theme.border },
+          enter,
+        ]}
       >
         <View style={[styles.frameDot, { backgroundColor: idle ? theme.textFaint : props.colour }]}>
           <LineIcon d={props.icon} color="#FFFFFF" size={14} strokeWidth={2.4} />
@@ -236,6 +337,7 @@ function Tile(props: {
       accessibilityLabel={`${props.label} ${props.count ?? "—"}`}
       style={[
         styles.tile,
+        props.third && styles.third,
         props.inCard
           ? [styles.tileInCard, { backgroundColor: theme.bg }]
           : {
@@ -393,6 +495,11 @@ function Offline() {
 
 const styles = StyleSheet.create({
   date: { marginTop: -SPACE.s, paddingHorizontal: 2 },
+  modes: { marginTop: SPACE.l },
+  modesWide: { width: 320 },
+  deskStages: { gap: SPACE.xl, marginTop: SPACE.xl },
+  stagesWide: { flexDirection: "row", gap: SPACE.m },
+  third: { flexBasis: 0, flexGrow: 1, minWidth: 0 },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.s },
   tile: {
     flexBasis: "47%",
