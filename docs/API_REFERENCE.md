@@ -116,7 +116,7 @@ car_brand, car_model}`.
 
 | Method | Path | Client fn | Notes |
 | --- | --- | --- | --- |
-| `GET` | `/customers?q=` | `fetchCarList()` (mobile) | Newest 100 cars (directory ∪ billed plates ∪ transcribed history). Each row has `plateProvince`. `q` matches plate, phone, name, vehicle, car model or a bill number. |
+| `GET` | `/customers?q=` | `fetchCarList()` (mobile) | Newest 5,000 cars (directory ∪ billed plates ∪ transcribed history). Each row has `plateProvince`. `q` matches plate, phone, name, vehicle, car model or a bill number. `month=YYYY-MM` (Bangkok, optional; else 400) keeps the cars that came in that month, with that month's visits. |
 | `GET` | `/customers/summary` | `fetchSummary("shop")` | `{total, activeThisMonth, newThisMonth, months: {month: "YYYY-MM", count}[6]}`, Bangkok months, oldest first. A visit = a bill or a transcribed visit; new = the car's first visit is this month. Matched before `/customers/:plate`. |
 | `GET` | `/customers/:plate` | `fetchCarDetail()` | `{customer, vehicle, history, quotations, legacy, lastMileage}`. Each sale has `paymentMethod` (`"cash"`/`"promptpay"`/`null`); each line has `brandName` (the product's brand; `null` for services). A line's `discountSatang` is its share of the bill's discount, so show `unitPriceSatang × quantity` per line and the bill's `discountTotalSatang` once. |
 | `PUT` | `/customers/by-plate` | `saveCustomer()` | Upsert by plate; omitted fields are left alone. Several phones share `phone`, comma-separated (ทำบิล and ลูกค้า both write it that way). |
