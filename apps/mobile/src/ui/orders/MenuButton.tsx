@@ -9,6 +9,7 @@ import { MenuModal } from "../motion";
 
 const DOWN = "M7 10l5 5 5-5";
 const MENU_WIDTH = 250;
+const ITEM_HEIGHT = 44;
 
 interface MenuButtonProps<K extends string> {
   /** What the button says: the current choice. */
@@ -29,15 +30,18 @@ interface MenuButtonProps<K extends string> {
 export function MenuButton<K extends string>(props: MenuButtonProps<K>) {
   const { theme } = useTheme();
   const { t } = useLang();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const anchor = useRef<ComponentRef<typeof View>>(null);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const fg = props.on ? theme.primary : theme.text;
   const current = props.options.find((o) => o.key === props.value);
 
+  // Low on a short phone the menu moves up, so its last choice is never off the screen.
+  const lowest = Math.max(SPACE.l, height - props.options.length * ITEM_HEIGHT - SPACE.l);
+
   const open = () =>
     anchor.current?.measureInWindow((x, y, _w, h) =>
-      setAt({ x: Math.min(x, width - MENU_WIDTH - SPACE.l), y: y + h + 6 }),
+      setAt({ x: Math.min(x, width - MENU_WIDTH - SPACE.l), y: Math.min(y + h + 6, lowest) }),
     );
 
   return (
@@ -130,7 +134,7 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   item: {
-    minHeight: 44,
+    minHeight: ITEM_HEIGHT,
     paddingHorizontal: SPACE.l,
     flexDirection: "row",
     alignItems: "center",

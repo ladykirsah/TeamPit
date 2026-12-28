@@ -28,7 +28,7 @@ export function useCustomerList() {
   const seesAll = auth.status === "signed-in" && canSeeAirplus(auth.staff.role);
   const [side, setSide] = useState<Side>("shop");
   const [q, setQ] = useState("");
-  /** A ช่าง's list by month ("2026-11"); "" is every month. */
+  /** The car list by month ("2026-11"); "" is every month. */
   const [month, setMonth] = useState("");
   const [cars, setCars] = useState<CarRow[] | null>(null);
   const [accounts, setAccounts] = useState<AccountRow[] | null>(null);
@@ -104,6 +104,7 @@ export function useCustomerList() {
   const switchSide = (next: Side) => {
     setSide(next);
     setQ("");
+    setMonth("");
   };
 
   /** Typing looks through every car, so it leaves the month; picking a month clears the typing. */

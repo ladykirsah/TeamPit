@@ -18,7 +18,7 @@ import { useCustomerList, type CustomerList } from "./useCustomerList";
 import { useFirstRows } from "./useFirstRows";
 
 const NO_CARS: CarRow[] = [];
-/** The same six months as the owner's summary card. */
+/** The same six months as the summary card. */
 const MONTHS_SHOWN = 6;
 
 /** A person with a question mark: nothing found (owner picked icon D, canvas v146). */
@@ -91,7 +91,7 @@ export function CustomersScreen() {
         <View style={styles.filters}>
           {sides && <View style={styles.sides}>{sides}</View>}
           <SearchField value={list.q} onChange={list.setQ} placeholder={placeholder} inline />
-          {!list.seesAll && <MonthMenu list={list} />}
+          {list.side === "shop" && <MonthMenu list={list} />}
         </View>
         {list.q.trim() === "" && list.summary && <Summary list={list} />}
         {retry}
@@ -147,7 +147,7 @@ function Summary({ list }: { list: CustomerList }) {
   );
 }
 
-/** ทุกเดือน ▾: a ช่าง's cars by the month they came in (owner, 28 Dec 2026). */
+/** ทุกเดือน ▾: เด่นแอร์'s cars by the month they came in, for every role (owner, 28 Dec 2026). */
 function MonthMenu({ list }: { list: CustomerList }) {
   const { t } = useLang();
   const every = { th: "ทุกเดือน", en: "Every month" };
@@ -244,16 +244,12 @@ function Cars({ list, wide = false }: { list: CustomerList; wide?: boolean }) {
   }
   return (
     <>
-      {list.seesAll ? (
+      <View style={styles.headRow}>
         <ListHead {...head} />
-      ) : (
-        <View style={styles.headRow}>
-          <ListHead {...head} />
-          <View style={styles.headMenu}>
-            <MonthMenu list={list} />
-          </View>
+        <View style={styles.headMenu}>
+          <MonthMenu list={list} />
         </View>
-      )}
+      </View>
       {list.cars.length > 0 && (
         <Group>
           {rows.map((c, i) => (
