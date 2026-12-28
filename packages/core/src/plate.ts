@@ -60,8 +60,12 @@ export function canonicalProvince(raw: string): string {
   return PROVINCE_ALIASES[tidy.toLowerCase()] ?? tidy;
 }
 
-/** Text that ends its numbers and then goes on: "1กก 1234 กรุงเทพ", "1234กทม". */
-const PLATE_THEN_WORDS = /^(.*\d)[\s-]*(\D+)$/;
+/** Cut after the last number: "1กก 1234 กรุงเทพ" is "1กก 1234" and "กรุงเทพ". */
+function cutAfterNumbers(typed: string): { plate: string; words: string } {
+  let end = typed.length;
+  while (end > 0 && !/\d/.test(typed[end - 1]!)) end--;
+  return { plate: typed.slice(0, end), words: typed.slice(end).replace(/^[\s-]+/, "") };
+}
 
 /**
  * What a search for a whole plate asks for (owner, 28 Dec 2026: plate and province typed together
@@ -70,11 +74,10 @@ const PLATE_THEN_WORDS = /^(.*\d)[\s-]*(\D+)$/;
  * numbers come before the letters, which is a plate still being typed ("1กก").
  */
 export function fullPlateSearch(typed: string): { plate: string; province: string } | null {
-  const parts = PLATE_THEN_WORDS.exec(typed.trim());
-  if (!parts) return null;
-  const plate = plateKey(parts[1]!).toLowerCase();
-  const province = canonicalProvince(parts[2]!);
-  return province && !/^\d{1,2}$/.test(plate) ? { plate, province } : null;
+  const { plate: numbers, words } = cutAfterNumbers(typed);
+  const plate = plateKey(numbers).toLowerCase();
+  const province = canonicalProvince(words);
+  return plate && province && !/^\d{1,2}$/.test(plate) ? { plate, province } : null;
 }
 
 /** Whether a car is what was typed: part of its plate, or its plate and then its province. */
@@ -99,10 +102,9 @@ export function plateMatches(
  * กรุงเทพมหานคร. Null unless it is a complete plate and one of the 77 provinces.
  */
 export function splitFullPlate(typed: string): { plate: string; province: string } | null {
-  const parts = PLATE_THEN_WORDS.exec(typed.trim());
-  if (!parts) return null;
-  const plate = canonicalPlate(parts[1]!);
-  const province = canonicalProvince(parts[2]!);
+  const { plate: numbers, words } = cutAfterNumbers(typed);
+  const plate = canonicalPlate(numbers);
+  const province = canonicalProvince(words);
   return (CAR.test(plate) || TRUCK.test(plate)) && OFFICIAL.has(province)
     ? { plate, province }
     : null;
