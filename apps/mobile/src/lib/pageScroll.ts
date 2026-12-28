@@ -8,6 +8,6 @@
 /** The website on a phone scrolls as one page; the computer (sidebar) and the app keep their own. */
 export const scrollsWithPage = (os: string, phone: boolean): boolean => os === "web" && phone;
 
-/** What holds the tab bar and pinned buttons in place while the page scrolls under them. */
+/** What holds the tab bar in place while the page scrolls under them. */
 export const pinnedPosition = (os: string): "fixed" | "absolute" =>
   os === "web" ? "fixed" : "absolute";

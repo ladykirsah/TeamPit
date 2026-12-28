@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-na
 import { listSubtitle, PRODUCT_SORTS, PRODUCT_TABS, sortLabel } from "@/lib/productList";
 import { useLang, useTheme } from "../AppProviders";
 import { Empty } from "../customers/parts";
+import { BigButton } from "../BigButton";
 import { useWide } from "../desk/useWide";
 import { LineIcon } from "../LineIcon";
 import { ICON } from "../orders/icons";
@@ -19,7 +20,7 @@ import { MenuModal } from "../motion";
 
 /**
  * สินค้า (the owner asked to build the drawing, canvas v194, 31 Oct 2026): count tabs, one search
- * with scan and sort beside it, three filters, then a card per product. The pinned เพิ่มสินค้า still
+ * with scan and sort beside it, three filters, then a card per product. The เพิ่มสินค้า still
  * opens the old back office until that page is rebuilt.
  */
 export function ProductsScreen() {
@@ -37,9 +38,10 @@ export function ProductsScreen() {
     onPress: () => list.addProduct(notFound ? typed : ""),
   };
   useScreenChrome(
-    // A computer puts the red เพิ่มสินค้า beside the title (DeskProducts board); a phone pins it.
+    // A computer puts the red เพิ่มสินค้า beside the title (DeskProducts board); a phone has it
+    // above the list, which is too long to end in it.
     wide && list.rights.edits ? { ...addButton, icon: ICON.plus, main: true } : null,
-    !wide && list.rights.edits ? [addButton] : [],
+    [],
     {
       toast: list.toast ? { title: t(list.toast.title), detail: t(list.toast.detail) } : null,
       // A computer shows the catalogue as one full-width table (DeskProducts board).
@@ -108,6 +110,11 @@ export function ProductsScreen() {
             />
           )}
           <Chips list={list} />
+          {list.rights.edits && (
+            <View style={styles.add}>
+              <BigButton {...addButton} />
+            </View>
+          )}
         </>
       )}
       {list.failed && (
@@ -302,6 +309,7 @@ function SortMenu({ list, pill }: { list: ProductList; pill?: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  add: { marginTop: SPACE.l },
   subtitle: { marginTop: -SPACE.xs, marginHorizontal: 2 },
   searchRow: { flexDirection: "row", alignItems: "center", gap: SPACE.s, marginTop: SPACE.m },
   chips: { flexDirection: "row", gap: SPACE.s, marginTop: SPACE.m, flexWrap: "wrap" },

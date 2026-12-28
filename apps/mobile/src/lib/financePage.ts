@@ -3,6 +3,7 @@ import {
   moneyMovedOrders,
   operationalStatus,
   orderTotals as coreOrderTotals,
+  plateMatches,
 } from "@l-shopee/core";
 import type { Phrase } from "@l-shopee/shared/lang";
 import { bahtText } from "./flashPage";
@@ -160,14 +161,16 @@ const matches = (q: string, fields: readonly (string | null | undefined)[]) =>
 /** The search box: what a row shows — plate and province, bill number, buyer — or the amount. */
 export function searchBills(bills: readonly Bill[], query: string): Bill[] {
   const q = searchText(query);
-  return bills.filter((b) =>
-    matches(q, [
-      b.licensePlate,
-      b.plateProvince,
-      b.saleNumber,
-      b.buyerName,
-      String(b.grandTotalSatang / 100),
-    ]),
+  return bills.filter(
+    (b) =>
+      plateMatches({ plate: b.licensePlate, province: b.plateProvince }, query) ||
+      matches(q, [
+        b.licensePlate,
+        b.plateProvince,
+        b.saleNumber,
+        b.buyerName,
+        String(b.grandTotalSatang / 100),
+      ]),
   );
 }
 

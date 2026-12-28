@@ -35,7 +35,7 @@ import { WideButton } from "@/ui/desk/WideTools";
 import { Group } from "@/ui/orders/parts";
 import { Sheet } from "@/ui/orders/Sheet";
 import { StepRow } from "@/ui/partsSetup/parts";
-import { PinnedFooter, pinnedHeight } from "@/ui/PinnedFooter";
+import { PageButtons } from "@/ui/PageButtons";
 import { FieldError } from "@/ui/pos/fields";
 import { InputRow } from "@/ui/products/parts";
 import { NO_CHROME, type Chrome } from "@/ui/ScreenChrome";
@@ -46,7 +46,7 @@ import { APP_FONT_STYLE } from "@/ui/appFont";
 
 /**
  * เข้าใช้งาน as drawn (canvas LoginPhone v328, 3 Nov 2026): the name, a รหัส 6 หลัก | อีเมล switch,
- * the red เข้าใช้งาน pinned at the bottom with ลืมรหัส? under it, the emergency key behind ลืมรหัส?,
+ * the red เข้าใช้งาน under the boxes with ลืมรหัส? under it, the emergency key behind ลืมรหัส?,
  * and — on a practice copy only — the no-password door. Each door answers in its own place.
  */
 const PRACTICE = isLocalApi(API_BASE);
@@ -148,7 +148,7 @@ export default function SignIn() {
   const bottoms = phoneBottoms({
     bar: "none",
     insetBottom: insets.bottom,
-    pinned: pinnedHeight(chrome),
+    buttons: false,
   });
 
   const practiceBanner = PRACTICE && (
@@ -323,9 +323,9 @@ export default function SignIn() {
         {middle}
 
         {practiceDoor}
-      </ScrollView>
 
-      <PinnedFooter chrome={chrome} bottom={bottoms.footer} />
+        <PageButtons chrome={chrome} />
+      </ScrollView>
 
       {forgotSheet}
     </KeyboardAvoidingView>

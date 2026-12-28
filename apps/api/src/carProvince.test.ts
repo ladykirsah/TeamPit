@@ -231,6 +231,52 @@ describe("a car is its plate and its province (plan 13.11)", () => {
     expect(cnx.history).toHaveLength(2);
   });
 
+  it("searchCustomers > given the plate and its province typed together > then only that car", async () => {
+    const { db } = fresh();
+    await bill(db, "b-bkk", "1กก 1234", BKK);
+    await bill(db, "b-cnx", "1กก 1234", CNX);
+    const found = async (typed: string) =>
+      ((await searchCustomers(db, typed)) as { plateProvince: string }[]).map(
+        (r) => r.plateProvince,
+      );
+    for (const typed of [`1กก 1234 ${BKK}`, `1กก1234${BKK}`, "1กก 1234 กทม", "1234 กรุงเทพ"]) {
+      expect(await found(typed), typed).toEqual([BKK]);
+    }
+    expect(await found(`1กก 1234 ${CNX}`)).toEqual([CNX]);
+    expect(await found("1กก 1234 ตาก")).toEqual([]);
+    expect(await found("1234")).toHaveLength(2);
+  });
+
+  it("searchCustomers > given letters, numbers and province in any mix > then the cars that match every piece", async () => {
+    const { db } = fresh();
+    await bill(db, "a", "1กก 1234", BKK);
+    await bill(db, "b", "1กก 1234", CNX);
+    await bill(db, "c", "2ขข 1234", BKK);
+    await bill(db, "d", "1กก 5678", BKK);
+    await bill(db, "e", "3กร 9999", CNX);
+    await bill(db, "f", "70-1234", CNX);
+    const found = async (typed: string) =>
+      ((await searchCustomers(db, typed)) as { licensePlate: string; plateProvince: string }[])
+        .map((r) => `${r.licensePlate} ${r.plateProvince === BKK ? "B" : "C"}`)
+        .sort();
+    const same = async (typed: string, cars: string[]) =>
+      expect(await found(typed), typed).toEqual(cars.sort());
+    await same("กก", ["1กก 1234 B", "1กก 1234 C", "1กก 5678 B"]);
+    await same("1234", ["1กก 1234 B", "1กก 1234 C", "2ขข 1234 B", "70-1234 C"]);
+    for (const bangkok of ["กทม", "กรุงเทพ"]) {
+      await same(bangkok, ["1กก 1234 B", "2ขข 1234 B", "1กก 5678 B"]);
+    }
+    await same("กก กทม", ["1กก 1234 B", "1กก 5678 B"]);
+    await same("1234 กรุงเทพ", ["1กก 1234 B", "2ขข 1234 B"]);
+    await same("กรุงเทพ 1234", ["1กก 1234 B", "2ขข 1234 B"]);
+    await same("กก 1234", ["1กก 1234 B", "1กก 1234 C"]);
+    await same("กก 1234 กทม", ["1กก 1234 B"]);
+    await same("70-1234 เชียงใหม่", ["70-1234 C"]);
+    await same("กร 1234", []);
+    const letters = (await searchCustomers(db, "กร")) as { licensePlate: string }[];
+    expect(letters[0]?.licensePlate).toBe("3กร 9999");
+  });
+
   it("searchCustomers > given two cars with the same plate > then two rows, each with its own visits", async () => {
     const { db } = fresh();
     await bill(db, "b-bkk", "1กก 1234", BKK);

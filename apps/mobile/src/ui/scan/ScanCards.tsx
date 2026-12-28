@@ -10,7 +10,7 @@ import { APP_FONT_STYLE } from "@/ui/appFont";
 const SEARCH_ICON = "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-3.5-3.5";
 const CHECK_ICON = "M5 12.5l4.5 4.5L19 7.5";
 
-/** No product has the scanned code; the pinned เพิ่มสินค้า button is the next step. */
+/** No product has the scanned code; the เพิ่มสินค้า button is the next step. */
 export function NotFoundCard({ code }: { code: string }) {
   const { theme } = useTheme();
   const { t } = useLang();

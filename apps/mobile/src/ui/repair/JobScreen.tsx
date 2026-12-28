@@ -159,8 +159,6 @@ export function JobScreen() {
           />
         )}
       </View>
-      {/* The last button keeps clear of the pinned one. */}
-      <View style={{ height: 40 }} />
       <OpenSheet page={page} job={job} car={car} open={open} onOpen={setOpen} />
     </View>
   );

@@ -13,7 +13,7 @@ import { ProductFields } from "./ProductFields";
 import { useProductAdd, type ProductAdd } from "./useProductAdd";
 
 /**
- * เพิ่มสินค้า (canvas v196): the edit form, started empty, under ปิด and the pinned บันทึก. After
+ * เพิ่มสินค้า (canvas v196): the edit form, started empty, under ปิด, with บันทึก at its end. After
  * บันทึก it starts again for the next product with ยกมาจากชิ้นก่อน on top; ล้าง empties that.
  * A code searched on สินค้า and not found arrives filled in. A computer opens it inside the frame
  * under ‹ สินค้า, in two columns (DeskAddProduct board).

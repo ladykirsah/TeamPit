@@ -13,7 +13,7 @@ import { useProductEdit } from "./useProductEdit";
 
 /**
  * แก้ไขสินค้า (canvas v194): everything on one page — photos, name and code, cost and prices, stock,
- * cars, the part's details, the description and where it is sold — saved by the pinned บันทึก.
+ * cars, the part's details, the description and where it is sold — saved by the บันทึก at its end.
  * Sell prices and the two shop switches are the owner's; others see them as plain values. A
  * computer opens it inside the frame under ‹ สินค้า, in two columns (DeskAddProduct board).
  */
