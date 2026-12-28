@@ -792,6 +792,9 @@ again before saying a build matches.** The owner's words are quoted where they s
 - **Tabs of one page match each other.** The AirPlus tab got the same summary card as หน้าร้าน,
   and its rows show the customer ID, not a phone. *"need the same graph as the other page, also
   keep just main point to show"* · *"replace phone no. with user ID"* (ลูกค้า, 30 Oct).
+- **ลูกค้า's list has a month filter for every role.** ทุกเดือน ▾ beside รถทั้งหมด, the last six months: *"i want
+  it to have some list provided like the one on mine version with month filter"*, then *"put month filter to
+  admin and super admin too"*. A ช่าง still gets no summary card (ลูกค้า, 28 Dec).
 - **A record shows its day, not its clock time.** The ledger keeps the time, but ประวัติซื้อขาย shows
   วันนี้ / เมื่อวาน / 27 ต.ค. only: *"we did not collect time only date"* (1 Nov).
   - **I broke this and the plate rule again on การเงิน** — the drawn bill rows showed a clock time

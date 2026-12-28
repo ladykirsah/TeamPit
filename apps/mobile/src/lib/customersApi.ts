@@ -139,11 +139,18 @@ async function post(
 
 const query = (q: string) => encodeURIComponent(q.trim());
 
-export const fetchCarList = async (fetchFn: FetchFn, base: string, token: string, q: string) =>
+/** The cars that match `q`; with a month ("2026-11"), only the cars that came in it. */
+export const fetchCarList = async (
+  fetchFn: FetchFn,
+  base: string,
+  token: string,
+  q: string,
+  month = "",
+) =>
   (
     await getJson<{ customers: CarRow[] }>(
       fetchFn,
-      `${base}/customers?q=${query(q)}`,
+      `${base}/customers?q=${query(q)}${month && `&month=${month}`}`,
       token,
       "Customers failed to load",
     )

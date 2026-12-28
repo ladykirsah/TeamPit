@@ -5509,9 +5509,11 @@ async function carsByListName(db: D1Database, q: string): Promise<string[]> {
  * row). Bill stats come from a grouped LEFT JOIN; directory-only rows get billCount 0 and sort
  * after recently billed cars. `q` matches plate, province, phone, name, vehicle, or car model
  * (empty = all). A car is its plate AND its province (plan 13.11): one plate can be two rows.
+ * `month` ("YYYY-MM", Bangkok) keeps the cars that came in that month, and counts only its visits.
  */
-export async function searchCustomers(db: D1Database, q: string): Promise<unknown[]> {
+export async function searchCustomers(db: D1Database, q: string, month = ""): Promise<unknown[]> {
   const term = q.trim();
+  const window = month ? monthWindow(month) : { start: 0, end: Number.MAX_SAFE_INTEGER };
   const cars = JSON.stringify(await carsByListName(db, q));
   const pieces = JSON.stringify(platePieces(term));
   // instr, not LIKE: D1 refuses a LIKE pattern over 50 bytes, about 16 Thai letters.
@@ -5536,7 +5538,9 @@ export async function searchCustomers(db: D1Database, q: string): Promise<unknow
        LEFT JOIN customers c
          ON c.license_plate = x.license_plate AND c.plate_province = x.plate_province
        LEFT JOIN (SELECT license_plate, plate_province, MAX(vehicle) AS vehicle,
-                         COUNT(*) AS billCount, MAX(created_at) AS lastVisitAt
+                         COUNT(*) FILTER (WHERE created_at >= ?5 AND created_at < ?6) AS billCount,
+                         MAX(created_at) FILTER (WHERE created_at >= ?5 AND created_at < ?6)
+                           AS lastVisitAt
                   FROM onsite_sales
                   WHERE stage = 'bill' AND license_plate IS NOT NULL AND license_plate <> ''
                   GROUP BY license_plate, plate_province) b
@@ -5544,9 +5548,11 @@ export async function searchCustomers(db: D1Database, q: string): Promise<unknow
        LEFT JOIN (SELECT license_plate, plate_province, COUNT(*) AS legacyCount,
                          MAX(happened_at) AS lastLegacyAt
                   FROM customer_history_entries
+                  WHERE happened_at >= ?5 AND happened_at < ?6
                   GROUP BY license_plate, plate_province) h
          ON h.license_plate = x.license_plate AND h.plate_province = x.plate_province
-       WHERE (?1 = '' OR instr(lower(x.license_plate), lower(?1))
+       WHERE (?5 = 0 OR b.lastVisitAt IS NOT NULL OR h.lastLegacyAt IS NOT NULL)
+         AND (?1 = '' OR instr(lower(x.license_plate), lower(?1))
               OR instr(REPLACE(REPLACE(lower(x.license_plate), ' ', ''), '-', ''), lower(?3))
               OR instr(c.phone, ?1) OR instr(lower(c.customer_name), lower(?1))
               OR instr(lower(b.vehicle), lower(?1)) OR instr(lower(c.car_model), lower(?1))
@@ -5575,7 +5581,7 @@ export async function searchCustomers(db: D1Database, q: string): Promise<unknow
        LIMIT ${LIST_LIMIT}`,
     )
     // A plate typed with no space or a dash still finds it (plan 8.5).
-    .bind(term, cars, plateKey(term), pieces)
+    .bind(term, cars, plateKey(term), pieces, window.start, window.end)
     .all();
   return rows.results ?? [];
 }
@@ -5799,6 +5805,14 @@ export interface CustomerSummary {
 }
 
 const SUMMARY_MONTHS = 6;
+
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** "2026-11" → that Bangkok calendar month: its first instant, and the next month's. */
+function monthWindow(month: string): { start: number; end: number } {
+  const inside = Date.parse(`${month}-15T00:00:00Z`);
+  return { start: bangkokMonthStart(inside), end: bangkokMonthStart(inside, -1) };
+}
 
 /**
  * The six Bangkok calendar months ending with the one `now` is in: their start instants (oldest
@@ -9151,7 +9165,11 @@ const worker = {
       return json({ sale: seesCost(viewerStaff) ? sale : withoutLineCost(sale) });
     }
     if (url.pathname === "/customers" && request.method === "GET") {
-      return json({ customers: await searchCustomers(env.DB, url.searchParams.get("q") ?? "") });
+      const month = url.searchParams.get("month") ?? "";
+      if (month && !MONTH.test(month)) return json({ error: "month must be YYYY-MM" }, 400);
+      return json({
+        customers: await searchCustomers(env.DB, url.searchParams.get("q") ?? "", month),
+      });
     }
     if (url.pathname === "/customers/by-plate" && request.method === "PUT") {
       const body = (await readJson<Partial<CustomerUpsert>>(request)) ?? {};

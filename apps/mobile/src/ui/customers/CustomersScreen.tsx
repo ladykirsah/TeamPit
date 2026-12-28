@@ -1,9 +1,11 @@
 import { router } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { accountName, carLine, carPath, plateLine, rowDate, sideLabel } from "@/lib/customerPage";
 import type { AccountRow, CarRow } from "@/lib/customersApi";
+import { monthLabel, recentMonths } from "@/lib/staffPage";
 import { useLang, useTheme } from "../AppProviders";
 import { useWide } from "../desk/useWide";
+import { MenuButton } from "../orders/MenuButton";
 import { Group, Row, SmallButton } from "../orders/parts";
 import { useCarWords } from "../pos/useCarWords";
 import { useScreenChrome } from "../ScreenChrome";
@@ -16,6 +18,8 @@ import { useCustomerList, type CustomerList } from "./useCustomerList";
 import { useFirstRows } from "./useFirstRows";
 
 const NO_CARS: CarRow[] = [];
+/** The same six months as the summary card. */
+const MONTHS_SHOWN = 6;
 
 /** A person with a question mark: nothing found (owner picked icon D, canvas v146). */
 /** Two arrows round: อัปเดตเครดิตทั้งหมด. */
@@ -87,6 +91,7 @@ export function CustomersScreen() {
         <View style={styles.filters}>
           {sides && <View style={styles.sides}>{sides}</View>}
           <SearchField value={list.q} onChange={list.setQ} placeholder={placeholder} inline />
+          {list.side === "shop" && <MonthMenu list={list} />}
         </View>
         {list.q.trim() === "" && list.summary && <Summary list={list} />}
         {retry}
@@ -142,6 +147,25 @@ function Summary({ list }: { list: CustomerList }) {
   );
 }
 
+/** ทุกเดือน ▾: เด่นแอร์'s cars by the month they came in, for every role (owner, 28 Dec 2026). */
+function MonthMenu({ list }: { list: CustomerList }) {
+  const { t } = useLang();
+  const every = { th: "ทุกเดือน", en: "Every month" };
+  return (
+    <MenuButton
+      name={t({ th: "เดือน", en: "Month" })}
+      label={t(list.month ? monthLabel(list.month) : every)}
+      on={list.month !== ""}
+      options={[
+        { key: "", label: every },
+        ...recentMonths(Date.now(), MONTHS_SHOWN).map((m) => ({ key: m, label: monthLabel(m) })),
+      ]}
+      value={list.month}
+      onPick={list.pickMonth}
+    />
+  );
+}
+
 interface HeadWords {
   searching: boolean;
   count: number;
@@ -169,7 +193,11 @@ function Cars({ list, wide = false }: { list: CustomerList; wide?: boolean }) {
   const { t } = useLang();
   const { theme } = useTheme();
   const { rows, left, more, end } = useFirstRows(list.cars ?? NO_CARS);
-  if (!list.cars) return null;
+  if (!list.cars) {
+    return list.failed ? null : (
+      <ActivityIndicator color={theme.textMuted} style={{ marginTop: SPACE.xxxl }} />
+    );
+  }
   const typed = list.q.trim();
   if (typed && list.cars.length === 0) {
     return (
@@ -196,7 +224,7 @@ function Cars({ list, wide = false }: { list: CustomerList; wide?: boolean }) {
   }
   const now = Date.now();
   const head: HeadWords = {
-    searching: typed !== "",
+    searching: typed !== "" || list.month !== "",
     count: list.cars.length,
     unit: { th: "คัน", en: "cars" },
     all: { th: "รถทั้งหมด", en: "All cars" },
@@ -216,7 +244,12 @@ function Cars({ list, wide = false }: { list: CustomerList; wide?: boolean }) {
   }
   return (
     <>
-      <ListHead {...head} />
+      <View style={styles.headRow}>
+        <ListHead {...head} />
+        <View style={styles.headMenu}>
+          <MonthMenu list={list} />
+        </View>
+      </View>
       {list.cars.length > 0 && (
         <Group>
           {rows.map((c, i) => (
@@ -318,6 +351,9 @@ const styles = StyleSheet.create({
   retry: { flexDirection: "row", alignItems: "center", gap: SPACE.s, marginTop: SPACE.m },
   grow: { flex: 1 },
   head: { marginTop: SPACE.xxl, marginBottom: SPACE.m, marginHorizontal: 2 },
+  headRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
+  // The button is 32 high beside a 28 high title: 2 lower keeps the two on one line.
+  headMenu: { marginBottom: SPACE.m - 2 },
   link: { marginTop: SPACE.s },
   note: { marginTop: SPACE.s, marginHorizontal: SPACE.l },
   filters: { marginTop: SPACE.l, flexDirection: "row", alignItems: "center", gap: SPACE.m },
