@@ -1,4 +1,11 @@
-import { JOB_STATUSES, isClosedJob, type JobStatus, type Warranty } from "@l-shopee/core";
+import {
+  JOB_STATUSES,
+  isClosedJob,
+  plateMatches,
+  splitFullPlate,
+  type JobStatus,
+  type Warranty,
+} from "@l-shopee/core";
 import type { Phrase } from "@l-shopee/shared/lang";
 import { plainDigits, typedNumber, typedSatang } from "./amount";
 import type { DocView } from "@/ui/pos/BillDoc";
@@ -178,11 +185,15 @@ export function jobSections(
 
 const squash = (text: string) => plainDigits(text).replace(/\s/g, "").toLowerCase();
 
-/** By plate or job number; spaces and Thai digits don't matter. */
+/** By plate (its province may follow) or job number; spaces and Thai digits don't matter. */
 export function searchJobs(jobs: readonly JobSummary[], typed: string): JobSummary[] {
   const q = squash(typed);
   if (!q) return [];
-  return jobs.filter((j) => squash(j.licensePlate).includes(q) || squash(j.jobNumber).includes(q));
+  return jobs.filter(
+    (j) =>
+      plateMatches({ plate: j.licensePlate, province: j.plateProvince }, plainDigits(typed)) ||
+      squash(j.jobNumber).includes(q),
+  );
 }
 
 // ── เปิดงาน ──────────────────────────────────────────────────────────────────
@@ -268,6 +279,12 @@ export function withPlate(f: OpenForm, plate: string): OpenForm {
     phone: kept("phone"),
     filled: NOTHING_FILLED,
   };
+}
+
+/** The whole plate typed in ทะเบียน goes to its two boxes; anything else stays as typed. */
+export function withFullPlate(f: OpenForm): OpenForm {
+  const full = splitFullPlate(f.plate);
+  return full ? { ...f, ...full } : f;
 }
 
 // ── รายการ ───────────────────────────────────────────────────────────────────

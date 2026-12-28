@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { canonicalPlate, canonicalProvince, carProblem, plateKey, PROVINCES } from "./plate";
+import {
+  canonicalPlate,
+  canonicalProvince,
+  carProblem,
+  plateKey,
+  plateMatches,
+  PROVINCES,
+  splitFullPlate,
+} from "./plate";
 
 describe("canonicalPlate", () => {
   it("given a car plate typed with no space, extra spaces or a dash > then letters, one space, numbers", () => {
@@ -72,6 +80,60 @@ describe("canonicalProvince (plan 13.11)", () => {
   it("has all 77 provinces, each once", () => {
     expect(PROVINCES).toHaveLength(77);
     expect(new Set(PROVINCES).size).toBe(77);
+  });
+});
+
+describe("plateMatches (owner, 28 Dec 2026: the whole plate finds the car)", () => {
+  const car = { plate: "1กก 1234", province: "กรุงเทพมหานคร" };
+
+  it("given the plate and its province typed together > then the car is found", () => {
+    for (const typed of [
+      "1กก 1234 กรุงเทพมหานคร",
+      "1กก1234กรุงเทพมหานคร",
+      " 1 กก - 1234   กรุงเทพ ",
+      "1กก 1234 กทม",
+      "1กก 1234 กรุง",
+      "กก 1234 กทม.",
+      "1234 กทม",
+    ]) {
+      expect(plateMatches(car, typed), typed).toBe(true);
+    }
+    expect(plateMatches({ plate: "70-1234", province: "ตาก" }, "701234 จ.ตาก")).toBe(true);
+  });
+
+  it("given only part of the plate > then the car is found, as before", () => {
+    for (const typed of ["1234", "1กก", "กก1234", "1กก 1234"]) {
+      expect(plateMatches(car, typed), typed).toBe(true);
+    }
+  });
+
+  it("given another province or another plate > then it is not this car", () => {
+    expect(plateMatches(car, "1กก 1234 ตาก")).toBe(false);
+    expect(plateMatches(car, "2กก 1234 กทม")).toBe(false);
+    expect(plateMatches({ plate: "1กก 1234", province: null }, "1กก 1234 กทม")).toBe(false);
+    expect(plateMatches({ plate: null, province: null }, "1234")).toBe(false);
+    expect(plateMatches(car, "  ")).toBe(false);
+  });
+
+  it("given a plate still being typed > then its letters are not taken for a province", () => {
+    expect(plateMatches(car, "1กร")).toBe(false);
+    expect(plateMatches(car, "12ก")).toBe(false);
+  });
+});
+
+describe("splitFullPlate", () => {
+  it("given a complete plate and a province > then the two boxes", () => {
+    expect(splitFullPlate("1กก1234 กทม")).toEqual({
+      plate: "1กก 1234",
+      province: "กรุงเทพมหานคร",
+    });
+    expect(splitFullPlate("70-1234 ตาก")).toEqual({ plate: "70-1234", province: "ตาก" });
+  });
+
+  it("given anything less > then nothing is split", () => {
+    for (const typed of ["1กก 1234", "1234 กทม", "1กก 1234 กรุง", "1กก", ""]) {
+      expect(splitFullPlate(typed), typed).toBeNull();
+    }
   });
 });
 

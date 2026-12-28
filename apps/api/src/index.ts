@@ -118,6 +118,7 @@ import {
   type CouponScope,
   unknownTermsFields,
   canonicalPlate,
+  fullPlateSearch,
   canonicalProvince,
   carProblem,
   plateKey,
@@ -5512,6 +5513,7 @@ async function carsByListName(db: D1Database, q: string): Promise<string[]> {
 export async function searchCustomers(db: D1Database, q: string): Promise<unknown[]> {
   const term = q.trim();
   const cars = JSON.stringify(await carsByListName(db, q));
+  const full = fullPlateSearch(term);
   // instr, not LIKE: D1 refuses a LIKE pattern over 50 bytes, about 16 Thai letters.
   const rows = await db
     .prepare(
@@ -5552,6 +5554,9 @@ export async function searchCustomers(db: D1Database, q: string): Promise<unknow
                          WHERE instr(lower(c.car_model) || ' ', lower(said.value) || ' ') = 1
                             OR instr(lower(b.vehicle) || ' ', lower(said.value) || ' ') = 1)
               OR instr(x.plate_province, ?1)
+              -- The whole plate typed at once: its number, then its province.
+              OR (?4 <> '' AND instr(x.plate_province, ?5) = 1
+                  AND instr(REPLACE(REPLACE(lower(x.license_plate), ' ', ''), '-', ''), ?4))
               OR EXISTS (SELECT 1 FROM onsite_sales os
                          WHERE os.license_plate = x.license_plate
                                AND os.plate_province = x.plate_province AND os.stage = 'bill'
@@ -5561,7 +5566,7 @@ export async function searchCustomers(db: D1Database, q: string): Promise<unknow
        LIMIT ${LIST_LIMIT}`,
     )
     // A plate typed with no space or a dash still finds it (plan 8.5).
-    .bind(term, cars, plateKey(term))
+    .bind(term, cars, plateKey(term), full?.plate ?? "", full?.province ?? "")
     .all();
   return rows.results ?? [];
 }

@@ -195,6 +195,8 @@ describe("Den Air Service bills", () => {
     expect(searchBills(rows, "29001").map((b) => b.id)).toEqual(["b"]);
     expect(searchBills(rows, "890").map((b) => b.id)).toEqual(["b"]);
     expect(searchBills(rows, "กรุงเทพ").map((b) => b.id)).toEqual(["a", "b"]);
+    expect(searchBills(rows, "2ขข 5678 กรุงเทพมหานคร").map((b) => b.id)).toEqual(["b"]);
+    expect(searchBills(rows, "2ขข5678 กทม").map((b) => b.id)).toEqual(["b"]);
     expect(searchBills(rows, "Vigo")).toEqual([]);
   });
 });

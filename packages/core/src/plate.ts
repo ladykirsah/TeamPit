@@ -60,6 +60,54 @@ export function canonicalProvince(raw: string): string {
   return PROVINCE_ALIASES[tidy.toLowerCase()] ?? tidy;
 }
 
+/** Text that ends its numbers and then goes on: "1กก 1234 กรุงเทพ", "1234กทม". */
+const PLATE_THEN_WORDS = /^(.*\d)[\s-]*(\D+)$/;
+
+/**
+ * What a search for a whole plate asks for (owner, 28 Dec 2026: plate and province typed together
+ * found nothing, because they are saved apart): the plate without its spaces, and its province,
+ * which may be only begun ("กรุง"). Null when nothing follows the numbers, or when only one or two
+ * numbers come before the letters, which is a plate still being typed ("1กก").
+ */
+export function fullPlateSearch(typed: string): { plate: string; province: string } | null {
+  const parts = PLATE_THEN_WORDS.exec(typed.trim());
+  if (!parts) return null;
+  const plate = plateKey(parts[1]!).toLowerCase();
+  const province = canonicalProvince(parts[2]!);
+  return province && !/^\d{1,2}$/.test(plate) ? { plate, province } : null;
+}
+
+/** Whether a car is what was typed: part of its plate, or its plate and then its province. */
+export function plateMatches(
+  car: { plate: string | null; province: string | null },
+  typed: string,
+): boolean {
+  const saved = plateKey(car.plate ?? "").toLowerCase();
+  const key = plateKey(typed).toLowerCase();
+  if (!saved || !key) return false;
+  if (saved.includes(key)) return true;
+  const full = fullPlateSearch(typed);
+  return (
+    full !== null &&
+    saved.includes(full.plate) &&
+    canonicalProvince(car.province ?? "").startsWith(full.province)
+  );
+}
+
+/**
+ * A whole plate typed in the ทะเบียน box, as its two boxes: "1กก1234 กทม" is 1กก 1234 and
+ * กรุงเทพมหานคร. Null unless it is a complete plate and one of the 77 provinces.
+ */
+export function splitFullPlate(typed: string): { plate: string; province: string } | null {
+  const parts = PLATE_THEN_WORDS.exec(typed.trim());
+  if (!parts) return null;
+  const plate = canonicalPlate(parts[1]!);
+  const province = canonicalProvince(parts[2]!);
+  return (CAR.test(plate) || TRUCK.test(plate)) && OFFICIAL.has(province)
+    ? { plate, province }
+    : null;
+}
+
 /**
  * A plate needs its province (owner's pick A, 21 Nov 2026), or one car could become two. No plate
  * at all is fine: a parts sale has no car.

@@ -231,6 +231,22 @@ describe("a car is its plate and its province (plan 13.11)", () => {
     expect(cnx.history).toHaveLength(2);
   });
 
+  it("searchCustomers > given the plate and its province typed together > then only that car", async () => {
+    const { db } = fresh();
+    await bill(db, "b-bkk", "1กก 1234", BKK);
+    await bill(db, "b-cnx", "1กก 1234", CNX);
+    const found = async (typed: string) =>
+      ((await searchCustomers(db, typed)) as { plateProvince: string }[]).map(
+        (r) => r.plateProvince,
+      );
+    for (const typed of [`1กก 1234 ${BKK}`, `1กก1234${BKK}`, "1กก 1234 กทม", "1234 กรุงเทพ"]) {
+      expect(await found(typed), typed).toEqual([BKK]);
+    }
+    expect(await found(`1กก 1234 ${CNX}`)).toEqual([CNX]);
+    expect(await found("1กก 1234 ตาก")).toEqual([]);
+    expect(await found("1234")).toHaveLength(2);
+  });
+
   it("searchCustomers > given two cars with the same plate > then two rows, each with its own visits", async () => {
     const { db } = fresh();
     await bill(db, "b-bkk", "1กก 1234", BKK);
