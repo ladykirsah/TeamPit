@@ -56,7 +56,7 @@ export function useBarcodes() {
   const [shop, setShop] = useState<LabelShop>({ name: "", phone: "" });
   const [failed, setFailed] = useState(false);
   const [items, setItems] = useState<SheetItem[]>([]);
-  const [paper, setPaper] = useState<Paper>("A4");
+  const [paper, setPaper] = useState<Paper>("roll");
   const [way, setWay] = useState<PaperWay>("portrait");
   const [file, setFile] = useState<FileKind>("pdf");
   const [sheet, setSheet] = useState<BarcodeSheet>(null);

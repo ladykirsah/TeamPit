@@ -3,12 +3,31 @@ type: feature
 title: Barcode & labels — owner-locked artwork, add-form flow, paper packing
 description: Label page (PRs #77/#78/#79) with owner-locked 2×2 artwork (Full·Minimal × L/S), per-label size, proportional-shrink A4 packing; two open items remain
 tags: [barcodes, labels, printing, pdf, admin]
-timestamp: 2026-10-31
+timestamp: 2026-12-29
 status: live
-sources: [kira-barcode-labels-flow-redesign.md, apps/admin/src/lib/labelForm.ts, apps/admin/src/lib/labelGrid.ts, apps/mobile/src/lib/barcodeLabel.ts, apps/mobile/src/lib/labelSheet.ts]
+sources: [kira-barcode-labels-flow-redesign.md, apps/admin/src/lib/labelForm.ts, apps/admin/src/lib/labelGrid.ts, apps/mobile/src/lib/barcodeLabel.ts, apps/mobile/src/lib/labelSheet.ts, apps/mobile/src/lib/rollLabel.ts]
 ---
 
 # Barcode & labels
+
+## NEWEST — the label printer's label, two versions (2026-12-29)
+
+The owner drew it themself; `ROLL` in apps/mobile/src/lib/rollLabel.ts holds every position in mm,
+measured from their file. `ui/barcodes/RollArt.tsx` draws it.
+
+- **เต็ม, 60 × 40 mm:** code, Code 128 bars, a line; product type and brand, the QR to Den Air's website
+  and the upright logo on the left; up to five car models (Thai name, no car brand) with years on the right.
+- **ไม่มีบาร์โค้ด, 60 × 22 mm:** the same drawing from the line down. It has no code, so Scan cannot find
+  the part from it. It goes on its own shorter roll (owner's pick).
+- **Paper "ม้วนป้าย"** (the default) makes every label a page of its own size, with no margin and no cut
+  line. Labels of two sizes save as two PDFs, because a printer holds one roll at a time. A4 and A5, and the
+  tall L and S labels, still work as before.
+- **Bars are whole dots of a 203 dpi printer:** 2 dots (0.25 mm) for the usual 15-letter code, 3 for short
+  ones. GS1 allows no thinner bar than 0.25 mm; the clear space each side is at least ten thin bars.
+- **Words too long for their room shrink** (`fitMm`), they are never cut.
+- **The logo is a plain `<img>` on the web** (`DenAirMark.web.tsx`): React Native's Image becomes a CSS
+  background, which html2canvas paints at screen size, so it saved blurred.
+- Not test-printed on paper yet.
 
 ## NEWEST — ออกบาร์โค้ด in the Expo app (2026-10-31), a new label that replaces the July artwork there
 

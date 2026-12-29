@@ -1,7 +1,8 @@
 import type { ComponentRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { LABEL_WIDTH_MM } from "@/lib/barcodeLabel";
+import { isRollSize } from "@/lib/barcodeLabel";
 import { cardLine, type SheetItem } from "@/lib/labelList";
+import { pageMm } from "@/lib/labelSheet";
 import { useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
 import { Empty } from "../customers/parts";
@@ -17,14 +18,19 @@ import { AddLabelSheet } from "./AddLabelSheet";
 import { BarcodesDesk } from "./BarcodesDesk";
 import { PaperChoices } from "./PaperChoices";
 import { LabelArt } from "./LabelArt";
-import { DOWNLOAD_ICON, LabelSheet, PreviewSheet, Printer } from "./LabelSheets";
+import {
+  cardScale,
+  CARD_LABEL_WIDTH,
+  DOWNLOAD_ICON,
+  LabelSheet,
+  PreviewSheet,
+  Printer,
+} from "./LabelSheets";
 import { saveOneLabel, savePages } from "./saveSheet";
 import { useBarcodes, type Barcodes } from "./useBarcodes";
 import { CodeCopy } from "../CodeCopy";
 import { rowSizeCode } from "@/lib/sizeLine";
 
-/** A card's label picture: one scale for all, so L shows wider than S as on paper (style B). */
-const CARD_PX_PER_MM = 2.6;
 const TAG_ICON = "M3 12V4h8l9 9-8 8-9-9zM7.5 7.5h.01";
 const WHERE = { th: "อยู่ในแอปไฟล์ › ดาวน์โหลด", en: "In Files › Downloads" };
 
@@ -87,7 +93,11 @@ export function BarcodesScreen() {
         list.showToast({ th: "บันทึกรูปแล้ว", en: "Picture saved" }, WHERE);
         return;
       }
-      await savePages(job.file, nodes, list.paper, list.way, `labels-${day}`);
+      const drawn = nodes.map((node, i) => ({
+        node,
+        ...pageMm(list.pages[i], list.paper, list.way),
+      }));
+      await savePages(job.file, drawn, `labels-${day}`);
       list.showToast(
         job.file === "pdf"
           ? { th: "บันทึก PDF แล้ว", en: "PDF saved" }
@@ -201,7 +211,7 @@ function LabelCard({ list, item }: { list: Barcodes; item: SheetItem }) {
         accessibilityLabel={said}
         style={styles.thumb}
       >
-        <LabelArt text={text} size={item.size} shop={list.shop} pxPerMm={CARD_PX_PER_MM} />
+        <LabelArt text={text} size={item.size} shop={list.shop} pxPerMm={cardScale(item.size)} />
       </Pressable>
       <View style={styles.cardText}>
         <Pressable
@@ -213,8 +223,8 @@ function LabelCard({ list, item }: { list: Barcodes; item: SheetItem }) {
           <Text style={[TYPE.body, { color: theme.text }]} numberOfLines={2}>
             {row.name}
           </Text>
-          {rowSizeCode(row).tag ? (
-            // A size: its tag and code, then the label size on its own line, so nothing is cut short.
+          {rowSizeCode(row).tag || isRollSize(item.size) ? (
+            // A size's tag, or a label printer's longer words: the label on its own line, never cut short.
             <>
               <CodeCopy
                 code={rowSizeCode(row).code ?? row.productRef}
@@ -293,7 +303,7 @@ const styles = StyleSheet.create({
   paperCard: { marginTop: SPACE.l },
   cards: { gap: SPACE.m },
   labelCard: { flexDirection: "row", gap: 14, padding: SPACE.l },
-  thumb: { width: LABEL_WIDTH_MM.L * CARD_PX_PER_MM, alignItems: "center" },
+  thumb: { width: CARD_LABEL_WIDTH, alignItems: "center" },
   cardText: { flex: 1, minWidth: 0 },
   words: { gap: SPACE.xs },
   stepper: { marginTop: "auto", paddingTop: 6, alignSelf: "flex-end" },

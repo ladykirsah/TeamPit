@@ -1,5 +1,5 @@
 import { appFontLoaded } from "@/ui/appFont";
-import { pageSize, type Paper, type PaperWay } from "@/lib/labelSheet";
+import { sameSizeRuns } from "@/lib/labelSheet";
 
 /** The page is drawn at 4 px per mm; ×4 gives 16 px per mm, about 400 dpi when printed. */
 const CAPTURE_SCALE = 4;
@@ -34,20 +34,26 @@ async function downloadPng(canvas: HTMLCanvasElement, fileName: string): Promise
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+/** A drawn page and its paper in mm. */
+interface DrawnPage {
+  node: unknown;
+  width: number;
+  height: number;
+}
+
 /**
  * The sheet as files (the web back office's way, with its same two tools, loaded only when a file is
  * asked for): the browser draws each page — Thai text and all — and that picture becomes one PDF
- * page at the paper's exact size, or one PNG per page.
+ * page at the paper's exact size, or one PNG per page. Labels of two sizes from a label printer make
+ * two PDFs, since each size needs its own roll.
  */
 export async function savePages(
   kind: "pdf" | "png",
-  pages: unknown[],
-  paper: Paper,
-  way: PaperWay,
+  pages: DrawnPage[],
   baseName: string,
 ): Promise<void> {
   const canvases: HTMLCanvasElement[] = [];
-  for (const page of pages) canvases.push(await picture(page));
+  for (const page of pages) canvases.push(await picture(page.node));
   if (kind === "png") {
     for (const [i, canvas] of canvases.entries()) {
       await downloadPng(canvas, pages.length > 1 ? `${baseName}-${i + 1}.png` : `${baseName}.png`);
@@ -55,13 +61,19 @@ export async function savePages(
     return;
   }
   const { jsPDF } = await import("jspdf");
-  const { width, height } = pageSize(paper, way);
-  const doc = new jsPDF({ unit: "mm", format: paper.toLowerCase(), orientation: way });
-  canvases.forEach((canvas, i) => {
-    if (i > 0) doc.addPage(paper.toLowerCase(), way);
-    doc.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, width, height, undefined, "FAST");
-  });
-  download(doc.output("bloburl").toString(), `${baseName}.pdf`);
+  const files = sameSizeRuns(pages);
+  for (const { width, height, pages: numbers } of files) {
+    const format: [number, number] = [width, height];
+    const way = width > height ? "landscape" : "portrait";
+    const doc = new jsPDF({ unit: "mm", format, orientation: way });
+    numbers.forEach((n, i) => {
+      if (i > 0) doc.addPage(format, way);
+      const png = canvases[n]!.toDataURL("image/png");
+      doc.addImage(png, "PNG", 0, 0, width, height, undefined, "FAST");
+    });
+    const size = files.length > 1 ? `-${Math.round(width)}x${Math.round(height)}` : "";
+    download(doc.output("bloburl").toString(), `${baseName}${size}.pdf`);
+  }
 }
 
 /** One label as a picture (บันทึกป้ายนี้เป็นรูป). */

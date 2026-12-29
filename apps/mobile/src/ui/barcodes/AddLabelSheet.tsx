@@ -16,11 +16,20 @@ import { useWide } from "../desk/useWide";
 import { LabelArt } from "./LabelArt";
 import { SHEET_PX_PER_MM, sizeWords } from "./LabelSheets";
 
-/** The label preview on a computer's panel: an L label (46 mm) is about 300 px wide. */
-const WIDE_PX_PER_MM = 6.5;
 import type { Barcodes } from "./useBarcodes";
 import { CodeCopy } from "../CodeCopy";
 import { rowSizeCode } from "@/lib/sizeLine";
+
+/** The label preview on a computer's panel: an L label (46 mm) is about 300 px wide. */
+const WIDE_PX_PER_MM = 6.5;
+
+/** The label printer's two versions first (owner, 29 Dec 2026), then the sheet's two widths. */
+const SIZES: { value: LabelSize; label: { th: string; en: string } }[] = [
+  { value: "full", label: { th: "เต็ม", en: "Full" } },
+  { value: "plain", label: { th: "ไม่มีบาร์โค้ด", en: "No barcode" } },
+  { value: "L", label: { th: "L", en: "L" } },
+  { value: "S", label: { th: "S", en: "S" } },
+];
 
 interface Start {
   productId?: string;
@@ -30,8 +39,7 @@ interface Start {
 
 /**
  * เพิ่มป้าย, two steps in one sheet (as drawn): เลือกสินค้า — search or scan the box; then
- * ตั้งแบบป้าย — the label as it will print, its size (by width) and how many, then เพิ่มลงแผ่น.
- * Every label has the QR of its product code, so there is no barcode switch.
+ * ตั้งแบบป้าย — the label as it will print, its kind (แบบป้าย) and how many, then เพิ่มลงแผ่น.
  */
 export function AddLabelSheet({ list, start }: { list: Barcodes; start: Start }) {
   const [picked, setPicked] = useState<string | null>(start.productId ?? null);
@@ -185,7 +193,7 @@ function SetLabel(props: {
   const { theme } = useTheme();
   const { list, row } = props;
   const wide = useWide();
-  const [size, setSize] = useState<LabelSize>("L");
+  const [size, setSize] = useState<LabelSize>("full");
   const [qty, setQty] = useState(1);
   const text = list.texts.get(row.id);
   const car = firstCar(row);
@@ -258,12 +266,15 @@ function SetLabel(props: {
         ]}
       >
         <Line
-          label={t({ th: "ขนาด", en: "Size" })}
+          label={t({ th: "แบบป้าย", en: "Label" })}
           right={
+            <Text style={[TYPE.subhead, { color: theme.textMuted }]}>{t(sizeWords(size))}</Text>
+          }
+          below={
             <View style={styles.sizes}>
               <Segmented
-                label={t({ th: "ขนาด", en: "Size" })}
-                options={(["L", "S"] as const).map((s) => ({ value: s, label: t(sizeWords(s)) }))}
+                label={t({ th: "แบบป้าย", en: "Label" })}
+                options={SIZES.map((s) => ({ value: s.value, label: t(s.label) }))}
                 value={size}
                 onChange={setSize}
               />
@@ -307,5 +318,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.l,
     alignItems: "center",
   },
-  sizes: { width: 236 },
+  // Closer to the card's edge than its words, so ไม่มีบาร์โค้ด fits whole on the smallest iPhone.
+  sizes: { paddingHorizontal: SPACE.s, paddingBottom: SPACE.m },
 });

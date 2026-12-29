@@ -54,8 +54,15 @@ export function labelCount(list: readonly SheetItem[]): number {
   return list.reduce((n, i) => n + i.qty, 0);
 }
 
+const SIZE_WORDS: Record<LabelSize, Phrase> = {
+  L: { th: "ป้าย L", en: "Label L" },
+  S: { th: "ป้าย S", en: "Label S" },
+  full: { th: "ป้ายเต็ม", en: "Full label" },
+  plain: { th: "ป้ายไม่มีบาร์โค้ด", en: "Label without barcode" },
+};
+
 /** A บนแผ่น card's grey line: "DI446610-19504W · ป้าย L" — the code tells alike names apart (4 Nov). */
 export function cardLine(code: string, size: LabelSize): Phrase {
   const withCode = (word: string) => [code.trim(), word].filter(Boolean).join(" · ");
-  return { th: withCode(`ป้าย ${size}`), en: withCode(`Label ${size}`) };
+  return { th: withCode(SIZE_WORDS[size].th), en: withCode(SIZE_WORDS[size].en) };
 }
