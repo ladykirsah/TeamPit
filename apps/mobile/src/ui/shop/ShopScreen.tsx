@@ -453,7 +453,7 @@ function ViewBody(props: {
         last={props.profile !== "denair"}
       />
       {props.profile === "denair" && (
-        <ValueLine
+        <ColumnValue
           label={t({ th: "หมายเหตุท้ายใบ", en: "Footer note" })}
           value={bill("quoteNote")}
           last
