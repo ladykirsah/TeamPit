@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { LABEL_WIDTH_MM, type LabelSize } from "@/lib/barcodeLabel";
-import { pageSize } from "@/lib/labelSheet";
+import { isRollSize, labelHeightMm, LABEL_WIDTH_MM, type LabelSize } from "@/lib/barcodeLabel";
+import { pageMm } from "@/lib/labelSheet";
 import { useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
 import { LineIcon } from "../LineIcon";
@@ -18,16 +18,26 @@ export const SHEET_PX_PER_MM = 4;
 /** Pages and labels are drawn at this size when they become a file. */
 const FILE_PX_PER_MM = 4;
 
+/** A บนแผ่น card's label: L and S share one scale, so L shows wider; the 60 mm ones fill its width. */
+const CARD_PX_PER_MM = 2.6;
+export const CARD_LABEL_WIDTH = LABEL_WIDTH_MM.L * CARD_PX_PER_MM;
+export const cardScale = (size: LabelSize) =>
+  Math.min(CARD_PX_PER_MM, CARD_LABEL_WIDTH / LABEL_WIDTH_MM[size]);
+
 export const DOWNLOAD_ICON = "M12 4v11M7 10l5 5 5-5M5 20h14";
 const PREV = "M15 5l-7 7 7 7";
 const NEXT = "M9 6l6 6-6 6";
 
-/** "L · กว้าง 46 มม." — the size is chosen by its width; the height follows the car lines. */
+/** "L · กว้าง 46 มม.": its height follows the car lines. The label printer's: "60 × 40 มม.". */
 export function sizeWords(size: LabelSize) {
-  return {
-    th: `${size} · กว้าง ${LABEL_WIDTH_MM[size]} มม.`,
-    en: `${size} · ${LABEL_WIDTH_MM[size]} mm wide`,
-  };
+  const width = LABEL_WIDTH_MM[size];
+  if (isRollSize(size)) {
+    const mm = `${width} × ${labelHeightMm(size, 0)}`;
+    return size === "full"
+      ? { th: `เต็ม · ${mm} มม.`, en: `Full · ${mm} mm` }
+      : { th: `ไม่มีบาร์โค้ด · ${mm} มม.`, en: `No barcode · ${mm} mm` };
+  }
+  return { th: `${size} · กว้าง ${width} มม.`, en: `${size} · ${width} mm wide` };
 }
 
 /** Tapping a card: the label large, its size, save it as a picture, or take it off the sheet. */
@@ -107,7 +117,7 @@ export function PreviewSheet({ list }: { list: Barcodes }) {
   const [area, setArea] = useState(0);
   const pages = list.pages;
   const page = Math.min(at, Math.max(0, pages.length - 1));
-  const { width } = pageSize(list.paper, list.way);
+  const { width } = pageMm(pages[page], list.paper, list.way);
   const pxPerMm = area > 0 ? (area - 2 * PREVIEW_PAD) / width : 0;
   const arrow = (d: string, said: string, to: number, can: boolean) => (
     <Pressable
@@ -193,6 +203,7 @@ export function Printer({ list, onReady }: { list: Barcodes; onReady: (nodes: No
           size={item.size}
           shop={list.shop}
           pxPerMm={FILE_PX_PER_MM * 2}
+          cutLine={!isRollSize(item.size)}
         />
       </View>
     );

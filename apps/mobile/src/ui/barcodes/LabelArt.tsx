@@ -10,9 +10,12 @@ import {
   labelQr,
   LABEL_WIDTH_MM,
   PICTURE,
+  isRollSize,
   type LabelSize,
   type LabelText,
+  type PictureSize,
 } from "@/lib/barcodeLabel";
+import { RollArt } from "./RollArt";
 
 /** The label's own colours (the owner's picture, a little darker so laser prints stay crisp). */
 const INK = "#000000";
@@ -32,6 +35,24 @@ interface LabelArtProps {
   shop: LabelShop;
   /** Screen px per mm: 2.6 on a card, 4 in a sheet, more when saving a file. */
   pxPerMm: number;
+  /** A label printer's roll is cut already: no line round the label. */
+  cutLine?: boolean;
+}
+
+/** One label at any size: the sheet's (S, L) or the label printer's (full, plain). */
+export const LabelArt = forwardRef<ComponentRef<typeof View>, LabelArtProps>(function LabelArt(
+  { size, cutLine = true, ...props },
+  ref,
+) {
+  return isRollSize(size) ? (
+    <RollArt ref={ref} text={props.text} size={size} pxPerMm={props.pxPerMm} cutLine={cutLine} />
+  ) : (
+    <PictureArt ref={ref} {...props} size={size} />
+  );
+});
+
+interface PictureArtProps extends Omit<LabelArtProps, "size" | "cutLine"> {
+  size: PictureSize;
 }
 
 /**
@@ -39,7 +60,7 @@ interface LabelArtProps {
  * the label's width (S 35 / L 46 mm), and the label is cut shorter for fewer car lines. The bars
  * run the hairline's width with the shop's line centred under them (owner's picture, 7 Nov 2026).
  */
-export const LabelArt = forwardRef<ComponentRef<typeof View>, LabelArtProps>(function LabelArt(
+const PictureArt = forwardRef<ComponentRef<typeof View>, PictureArtProps>(function PictureArt(
   { text, size, shop, pxPerMm },
   ref,
 ) {

@@ -57,6 +57,12 @@ const fit = (
 });
 
 describe("labelHeightMm", () => {
+  it("given the label printer's two versions > then 60 × 40 and 60 × 22 mm, whatever the cars", () => {
+    expect([LABEL_WIDTH_MM.full, LABEL_WIDTH_MM.plain]).toEqual([60, 60]);
+    expect([labelHeightMm("full", 1), labelHeightMm("full", 5)]).toEqual([40, 40]);
+    expect([labelHeightMm("plain", 1), labelHeightMm("plain", 5)]).toEqual([22, 22]);
+  });
+
   it("given S with 5 car lines > then the picture's shape at 35 mm wide (46.5 mm)", () => {
     expect(LABEL_WIDTH_MM.S).toBe(35);
     expect(labelHeightMm("S", 5)).toBeCloseTo(46.53, 1);

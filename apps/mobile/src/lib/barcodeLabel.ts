@@ -15,9 +15,15 @@ import type { Attributes, CarBrand } from "./productsApi";
  * label with fewer cars is cut shorter by the missing rows so no paper is wasted. No screen code here.
  */
 
-export type LabelSize = "S" | "L";
+export type PictureSize = "S" | "L";
+/** The label printer's label (owner, 29 Dec 2026), whole or without its barcode: `rollLabel.ts`. */
+export type RollSize = "full" | "plain";
+export type LabelSize = PictureSize | RollSize;
 
-export const LABEL_WIDTH_MM: Record<LabelSize, number> = { S: 35, L: 46 };
+export const LABEL_WIDTH_MM: Record<LabelSize, number> = { S: 35, L: 46, full: 60, plain: 60 };
+const ROLL_HEIGHT_MM: Record<RollSize, number> = { full: 40, plain: 22 };
+
+export const isRollSize = (size: LabelSize): size is RollSize => size in ROLL_HEIGHT_MM;
 
 /** "product list 5 line max" — and no "and N more" line. */
 export const MAX_CAR_LINES = 5;
@@ -85,8 +91,12 @@ export function cutFor(lines: number): number {
   return PICTURE.rowBase[MAX_CAR_LINES - 1]! - PICTURE.rowBase[n - 1]!;
 }
 
-/** The label's height in mm: the picture's shape at the size's width, shorter for fewer car lines. */
+/**
+ * The label's height in mm: the picture's shape at the size's width, shorter for fewer car lines.
+ * A label printer's roll is cut already, so those two never change.
+ */
 export function labelHeightMm(size: LabelSize, lines: number): number {
+  if (isRollSize(size)) return ROLL_HEIGHT_MM[size];
   return ((PICTURE.height - cutFor(lines)) * LABEL_WIDTH_MM[size]) / PICTURE.width;
 }
 

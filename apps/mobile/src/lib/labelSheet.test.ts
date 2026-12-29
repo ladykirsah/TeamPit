@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { labelHeightMm, type LabelSize } from "./barcodeLabel";
-import { pageSize, planLabelPages, sheetSummary, SHEET_MARGIN_MM } from "./labelSheet";
+import {
+  pageMm,
+  pageSize,
+  planLabelPages,
+  sameSizeRuns,
+  sheetSummary,
+  SHEET_MARGIN_MM,
+} from "./labelSheet";
 
 const many = (n: number, size: LabelSize, lines: number) =>
   Array.from({ length: n }, () => ({ size, lines }));
@@ -88,7 +95,51 @@ describe("planLabelPages", () => {
   });
 });
 
+describe("label printer paper", () => {
+  const mixed = [...many(2, "full", 5), ...many(1, "plain", 2), ...many(1, "full", 1)];
+
+  it("given labels > then one label a page, from the corner, no margin", () => {
+    const pages = planLabelPages(mixed, "roll", "portrait");
+    expect(pages.map((p) => p.length)).toEqual([1, 1, 1, 1]);
+    expect(pages.every((p) => p[0]!.x === 0 && p[0]!.y === 0)).toBe(true);
+    expect(pages.map((p) => p[0]!.index)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("given a page > then the paper is the label itself", () => {
+    const pages = planLabelPages(mixed, "roll", "landscape");
+    expect(pageMm(pages[0], "roll", "landscape")).toEqual({ width: 60, height: 40 });
+    expect(pageMm(pages[2], "roll", "portrait")).toEqual({ width: 60, height: 22 });
+    expect(pageMm(pages[0], "A5", "portrait")).toEqual(pageSize("A5", "portrait"));
+  });
+
+  it("given two label sizes > then a file for each, since each needs its own roll", () => {
+    const sizes = [
+      { width: 60, height: 40 },
+      { width: 60, height: 40 },
+      { width: 60, height: 22 },
+      { width: 60, height: 40 },
+    ];
+    expect(sameSizeRuns(sizes)).toEqual([
+      { width: 60, height: 40, pages: [0, 1, 3] },
+      { width: 60, height: 22, pages: [2] },
+    ]);
+  });
+
+  it("given the new labels on A4 > then they tile like the others, inside the margins", () => {
+    for (const page of planLabelPages(many(30, "full", 5), "A4", "portrait")) {
+      for (const p of page) {
+        expect(p.x + 60).toBeLessThanOrEqual(210 - SHEET_MARGIN_MM);
+        expect(p.y + 40).toBeLessThanOrEqual(297 - SHEET_MARGIN_MM);
+      }
+    }
+  });
+});
+
 describe("sheetSummary", () => {
+  it("given the label printer > then only the labels, a page is a label", () => {
+    expect(sheetSummary(3, 3, "roll")).toEqual({ th: "3 ป้าย", en: "3 labels" });
+  });
+
   it("given labels and pages > then '14 ป้าย · 1 หน้า A4'", () => {
     expect(sheetSummary(14, 1, "A4")).toEqual({
       th: "14 ป้าย · 1 หน้า A4",

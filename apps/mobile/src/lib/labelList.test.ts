@@ -79,6 +79,14 @@ describe("cardLine", () => {
     });
   });
 
+  it("given the label printer's versions > then their names, not a letter", () => {
+    expect(cardLine("A1", "full")).toEqual({ th: "A1 · ป้ายเต็ม", en: "A1 · Full label" });
+    expect(cardLine("A1", "plain")).toEqual({
+      th: "A1 · ป้ายไม่มีบาร์โค้ด",
+      en: "A1 · Label without barcode",
+    });
+  });
+
   it("given no code > then the size word alone, no stray dot", () => {
     expect(cardLine("  ", "S")).toEqual({ th: "ป้าย S", en: "Label S" });
   });

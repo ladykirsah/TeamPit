@@ -1,6 +1,6 @@
 import { forwardRef, type ComponentRef } from "react";
 import { StyleSheet, View } from "react-native";
-import { pageSize, type Paper, type PaperWay, type PlacedLabel } from "@/lib/labelSheet";
+import { pageMm, type Paper, type PaperWay, type PlacedLabel } from "@/lib/labelSheet";
 import { LabelArt } from "./LabelArt";
 import type { Barcodes } from "./useBarcodes";
 
@@ -20,7 +20,7 @@ export const PaperPage = forwardRef<ComponentRef<typeof View>, PaperPageProps>(f
   { list, page, paper, way, pxPerMm, shadow },
   ref,
 ) {
-  const { width, height } = pageSize(paper, way);
+  const { width, height } = pageMm(page, paper, way);
   return (
     <View
       ref={ref}
@@ -38,7 +38,13 @@ export const PaperPage = forwardRef<ComponentRef<typeof View>, PaperPageProps>(f
         if (!item || !text) return null;
         return (
           <View key={p.index} style={[styles.at, { left: p.x * pxPerMm, top: p.y * pxPerMm }]}>
-            <LabelArt text={text} size={item.size} shop={list.shop} pxPerMm={pxPerMm} />
+            <LabelArt
+              text={text}
+              size={item.size}
+              shop={list.shop}
+              pxPerMm={pxPerMm}
+              cutLine={paper !== "roll"}
+            />
           </View>
         );
       })}

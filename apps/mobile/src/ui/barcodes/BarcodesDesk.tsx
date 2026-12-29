@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { LABEL_WIDTH_MM } from "@/lib/barcodeLabel";
+import { isRollSize } from "@/lib/barcodeLabel";
 import { cardLine, type SheetItem } from "@/lib/labelList";
 import { useLang, useTheme } from "../AppProviders";
 import { Columns } from "../desk/Columns";
@@ -11,13 +11,11 @@ import { Stepper } from "../products/parts";
 import { SPACE, TYPE } from "../theme";
 import { PaperChoices } from "./PaperChoices";
 import { LabelArt } from "./LabelArt";
+import { cardScale, CARD_LABEL_WIDTH } from "./LabelSheets";
 import type { Barcodes } from "./useBarcodes";
 import { CodeCopy } from "../CodeCopy";
 import { rowSizeCode } from "@/lib/sizeLine";
 import { APP_FONT_STYLE } from "@/ui/appFont";
-
-/** The phone card's label scale: one for all, so L shows wider than S as on paper. */
-const CARD_PX_PER_MM = 2.6;
 
 /**
  * ออกบาร์โค้ด on a computer (DeskBarcodes board, 4 Nov 2026): บนแผ่น as one card of rows — the label
@@ -37,7 +35,7 @@ export function BarcodesDesk({ list }: { list: Barcodes }) {
     {
       key: "label",
       label: "",
-      width: LABEL_WIDTH_MM.L * CARD_PX_PER_MM,
+      width: CARD_LABEL_WIDTH,
       cell: (item) => (
         <Pressable
           onPress={opener(item)}
@@ -49,7 +47,7 @@ export function BarcodesDesk({ list }: { list: Barcodes }) {
             text={list.texts.get(item.productId)!}
             size={item.size}
             shop={list.shop}
-            pxPerMm={CARD_PX_PER_MM}
+            pxPerMm={cardScale(item.size)}
           />
         </Pressable>
       ),
@@ -69,8 +67,8 @@ export function BarcodesDesk({ list }: { list: Barcodes }) {
             <Text style={[styles.name, { color: theme.text }]} numberOfLines={2}>
               {row.name}
             </Text>
-            {rowSizeCode(row).tag ? (
-              // A size: its tag and code, then the label size on its own line, so nothing is cut short.
+            {rowSizeCode(row).tag || isRollSize(item.size) ? (
+              // A size's tag, or a label printer's longer words: the label on its own line, never cut short.
               <>
                 <CodeCopy
                   code={rowSizeCode(row).code ?? row.productRef}
