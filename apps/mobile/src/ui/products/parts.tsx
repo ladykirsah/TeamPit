@@ -210,7 +210,7 @@ export function Line(props: {
   const { theme } = useTheme();
   const body = (
     <View style={styles.line}>
-      <Text style={[TYPE.body, styles.grow, { color: theme.text }]}>{props.label}</Text>
+      <Text style={[TYPE.body, styles.lineLabel, { color: theme.text }]}>{props.label}</Text>
       {props.right}
     </View>
   );
@@ -443,6 +443,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: SPACE.s,
   },
+  // No minWidth 0: a long value on the right wraps instead of squeezing the label to one letter wide.
+  lineLabel: { flex: 1 },
   pickRight: { flexDirection: "row", alignItems: "center", gap: SPACE.s },
   count: { minWidth: 24, textAlign: "right", fontVariant: ["tabular-nums"] },
   tick: { width: 20, alignItems: "flex-end" },

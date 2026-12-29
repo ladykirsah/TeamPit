@@ -343,6 +343,9 @@ again before saying a build matches.** The owner's words are quoted where they s
   beside its label and squeezed the label to one letter per line. Name and address now sit under their
   labels (`ColumnValue` / `ColumnInput`); short values (เลขผู้เสียภาษี, สาขา) stay one row. Check every row
   with the longest real value before showing it (plan 10.2, 17 Nov — my miss, caught on the practice copy).
+  - **The bill's footer note too, and the shared row now protects its label** (*"please fix this layout bug"*,
+    29 Dec): หมายเหตุท้ายใบ is a `ColumnValue`, and `Line` never lets a value shrink a label below its
+    longest word (`ui/longValues.test.ts`).
 - **Computer product page = A2.** One card on top: the 1:1 photo (344) beside what describes the
   product — the full name, รหัส + copy, แก้ไขล่าสุด, ใช้ได้กับรถ, รายละเอียด. Under it three columns in this
   order: รายละเอียดอะไหล่ | สต็อก + ขายออนไลน์ | ราคา (+ ลบสินค้า). The owner picked A2 and moved the parts:
