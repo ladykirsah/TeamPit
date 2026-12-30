@@ -89,14 +89,14 @@ export function BillScreen() {
         <View style={styles.saves}>
           <View style={styles.half}>
             <BigButton
-              label={t({ th: "บันทึก PDF", en: "Save PDF" })}
+              label={t({ th: "บันทึกบิล PDF", en: "Save bill PDF" })}
               kind="grey"
               onPress={() => void save("pdf")}
             />
           </View>
           <View style={styles.half}>
             <BigButton
-              label={t({ th: "บันทึก PNG", en: "Save PNG" })}
+              label={t({ th: "บันทึกบิล PNG", en: "Save bill PNG" })}
               kind="grey"
               onPress={() => void save("png")}
             />
@@ -226,7 +226,8 @@ const styles = StyleSheet.create({
   title: { marginTop: SPACE.s, marginHorizontal: 2 },
   sub: { marginHorizontal: 2 },
   gone: { marginTop: SPACE.xxl, textAlign: "center" },
-  saves: { flexDirection: "row", gap: SPACE.s, marginTop: SPACE.xxl },
-  half: { flex: 1 },
+  /** Side by side; one under the other on a phone too narrow for both labels. */
+  saves: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.s, marginTop: SPACE.xxl },
+  half: { flexGrow: 1, flexBasis: 160 },
   offscreen: { position: "absolute", left: -10000, top: 0, width: 380 },
 });
