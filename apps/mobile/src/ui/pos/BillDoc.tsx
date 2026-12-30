@@ -84,6 +84,20 @@ function Logo({ logoKey, name }: { logoKey: string; name: string }) {
   return size ? <PaperImage uri={uri} {...size} label={name} /> : null;
 }
 
+/** The top of every paper: the shop's logo, what the paper is, and the shop's name. */
+function Head({ shop, lang, title }: { shop: BillShop; lang: "th" | "en"; title: string }) {
+  const { name } = shopWords(shop, lang);
+  return (
+    <>
+      <View style={styles.head}>
+        <View>{shop.logoKey ? <Logo logoKey={shop.logoKey} name={name} /> : null}</View>
+        <Text style={styles.grey13}>{title}</Text>
+      </View>
+      <Text style={styles.shop}>{name}</Text>
+    </>
+  );
+}
+
 /** The foot of the paper: QR ติดต่อ with its two lines and the shop's phone (owner, 30 Dec 2026). */
 function Contact({ shop, lang }: { shop: BillShop; lang: "th" | "en" }) {
   const { headline, subtitle, phone } = shopWords(shop, lang);
@@ -129,7 +143,6 @@ export function BillDoc({ doc, ref }: { doc: DocView; ref?: Ref<ComponentRef<typ
   const carLine = [car, carWords(b.car).line[doc.print.lang]].filter(Boolean).join(" · ");
   // The name alone: a customer's phone number is not printed (owner, 30 Dec 2026).
   const who = customer ? b.customerName.trim() : b.mechanicName.trim();
-  const { name } = shopWords(doc.shop, doc.print.lang);
   const paid =
     doc.kind === "bill" && doc.paymentMethod
       ? doc.paymentMethod === "cash"
@@ -138,11 +151,7 @@ export function BillDoc({ doc, ref }: { doc: DocView; ref?: Ref<ComponentRef<typ
       : "";
   return (
     <View ref={ref} style={styles.paper} collapsable={false}>
-      <View style={styles.head}>
-        <View>{doc.shop.logoKey ? <Logo logoKey={doc.shop.logoKey} name={name} /> : null}</View>
-        <Text style={styles.grey13}>{title}</Text>
-      </View>
-      <Text style={styles.shop}>{name}</Text>
+      <Head shop={doc.shop} lang={doc.print.lang} title={title} />
       <Text style={styles.grey13}>
         {`${w.number} ${doc.number ?? w.noNumber} · ${at.date} · ${at.time}`}
       </Text>
@@ -185,10 +194,10 @@ export function BillDoc({ doc, ref }: { doc: DocView; ref?: Ref<ComponentRef<typ
 export function OldBillDoc(props: {
   paper: OldVisitPaper;
   at: number;
-  /** Plate, province and car, then name and phones. */
   car: { plate: string; province: string; model: string };
+  /** The name alone, as on every bill. */
   who: string;
-  shopName: string;
+  shop: BillShop;
   lang: "th" | "en";
   ref?: Ref<ComponentRef<typeof View>>;
 }) {
@@ -199,10 +208,7 @@ export function OldBillDoc(props: {
   const carLine = [plate, carWords(car.model).line[lang]].filter(Boolean).join(" · ");
   return (
     <View ref={props.ref} style={styles.paper} collapsable={false}>
-      <View style={styles.head}>
-        <Text style={styles.shop}>{props.shopName}</Text>
-        <Text style={styles.grey13}>{w.oldBill}</Text>
-      </View>
+      <Head shop={props.shop} lang={lang} title={w.oldBill} />
       <Text style={styles.grey13}>{billDate(props.at, lang).date}</Text>
       {carLine ? <Text style={styles.text15}>{carLine}</Text> : null}
       {props.who ? <Text style={styles.grey15}>{props.who}</Text> : null}
@@ -228,6 +234,7 @@ export function OldBillDoc(props: {
           </View>
         </>
       )}
+      <Contact shop={props.shop} lang={lang} />
     </View>
   );
 }

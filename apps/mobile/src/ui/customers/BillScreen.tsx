@@ -2,8 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { oldVisitPaper, reprintBill } from "@/lib/billReprint";
-import { shopWords } from "@/lib/billShop";
-import { carPath, lineSub, longDate, oldVisitRows, payWord, phonesOf } from "@/lib/customerPage";
+import { carPath, lineSub, longDate, oldVisitRows, payWord } from "@/lib/customerPage";
 import { formatBaht } from "@/lib/money";
 import { useLang, useTheme } from "../AppProviders";
 import { BigButton } from "../BigButton";
@@ -135,10 +134,8 @@ export function BillScreen() {
               province: c?.plateProvince ?? province,
               model: c?.carModel ?? "",
             }}
-            who={[c?.customerName?.trim(), phonesOf(c?.phone ?? null).join(", ")]
-              .filter(Boolean)
-              .join(" · ")}
-            shopName={shopWords(pos.data.shop, lang).name}
+            who={c?.customerName?.trim() ?? ""}
+            shop={pos.data.shop}
             lang={lang}
             ref={node}
           />
