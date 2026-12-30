@@ -1,7 +1,8 @@
 import { CameraView, useCameraPermissions, type BarcodeType } from "expo-camera";
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { cameraBoxHeight } from "@/lib/cameraFit";
+import { inAppBrowser, openOutsideHref, type InAppBrowser } from "@/lib/inAppBrowser";
 import { sightCode, type Sighting } from "@/lib/wedge";
 import { useLang } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
@@ -56,9 +57,15 @@ export function CameraBox({ height, showHint, onCode }: CameraBoxProps) {
     latest.current = onCode;
   });
 
+  // Asked and refused: the web always says "can ask again", so the box says what to do instead.
+  const [refused, setRefused] = useState(false);
+  const ask = useCallback(async () => {
+    const answer = await requestPermission();
+    setRefused(!answer.granted);
+  }, [requestPermission]);
   useEffect(() => {
-    if (permission?.status === "undetermined" && permission.canAskAgain) void requestPermission();
-  }, [permission, requestPermission]);
+    if (permission?.status === "undetermined" && permission.canAskAgain) void ask();
+  }, [permission, ask]);
 
   const onScanned = useCallback(({ data }: { data: string }) => {
     const seen = sightCode(last.current, data, Date.now());
@@ -67,6 +74,7 @@ export function CameraBox({ height, showHint, onCode }: CameraBoxProps) {
   }, []);
 
   const live = permission?.granted === true && !failed;
+  const chatApp = useChatApp();
   // On the web (iPhone Safari) our own reader: the sharpest picture, read across the box.
   useWebScanner(box, live, torch, (data) => onScanned({ data }));
   // On the web the picture is a <video> that shrank to fit, leaving dark sides on an iPhone: make it
@@ -108,27 +116,42 @@ export function CameraBox({ height, showHint, onCode }: CameraBoxProps) {
         />
       ) : (
         <View style={styles.off}>
-          <Text style={styles.offText}>
-            {!permission
-              ? t({ th: "กำลังเปิดกล้อง…", en: "Opening the camera…" })
-              : permission.canAskAgain && !failed
-                ? t({
-                    th: "แตะเพื่อให้แอปใช้กล้องสแกนบาร์โค้ด",
-                    en: "Tap to let the app use the camera for barcodes",
-                  })
-                : t({
-                    th: "ใช้กล้องไม่ได้บนเครื่องนี้ · ใช้เครื่องสแกนมือ หรือแตะปุ่มแป้นพิมพ์ด้านบนเพื่อพิมพ์รหัส",
-                    en: "No camera here · use the handheld scanner, or the keyboard button above to type a code",
-                  })}
-          </Text>
-          {permission && permission.canAskAgain && !failed && (
-            <Pressable
-              onPress={() => void requestPermission()}
-              accessibilityRole="button"
-              style={styles.allow}
-            >
-              <Text style={styles.allowText}>{t({ th: "เปิดกล้อง", en: "Turn on camera" })}</Text>
-            </Pressable>
+          {chatApp ? (
+            <ChatAppNote kind={chatApp.kind} href={chatApp.href} />
+          ) : (
+            <>
+              <Text style={styles.offText}>
+                {!permission
+                  ? t({ th: "กำลังเปิดกล้อง…", en: "Opening the camera…" })
+                  : refused && !failed
+                    ? t({
+                        th: "เบราว์เซอร์ไม่ให้ใช้กล้อง · อนุญาตกล้องในการตั้งค่า แล้วลองอีกครั้ง",
+                        en: "The browser blocked the camera · allow it in settings, then try again",
+                      })
+                    : permission.canAskAgain && !failed
+                      ? t({
+                          th: "แตะเพื่อให้แอปใช้กล้องสแกนบาร์โค้ด",
+                          en: "Tap to let the app use the camera for barcodes",
+                        })
+                      : t({
+                          th: "ใช้กล้องไม่ได้บนเครื่องนี้ · ใช้เครื่องสแกนมือ หรือแตะปุ่มแป้นพิมพ์ด้านบนเพื่อพิมพ์รหัส",
+                          en: "No camera here · use the handheld scanner, or the keyboard button above to type a code",
+                        })}
+              </Text>
+              {permission && permission.canAskAgain && !failed && (
+                <Pressable
+                  onPress={() => void ask()}
+                  accessibilityRole="button"
+                  style={styles.allow}
+                >
+                  <Text style={styles.allowText}>
+                    {refused
+                      ? t({ th: "ลองอีกครั้ง", en: "Try again" })
+                      : t({ th: "เปิดกล้อง", en: "Turn on camera" })}
+                  </Text>
+                </Pressable>
+              )}
+            </>
           )}
         </View>
       )}
@@ -239,3 +262,54 @@ const styles = StyleSheet.create({
   },
   torchOn: { backgroundColor: "#FFFFFF" },
 });
+
+/** On the web inside LINE, Messenger and the like: which one, and the link that leaves it. */
+function useChatApp(): { kind: InAppBrowser; href: string | null } | null {
+  return useMemo(() => {
+    if (Platform.OS !== "web" || typeof navigator === "undefined") return null;
+    const ua = navigator.userAgent;
+    const kind = inAppBrowser(ua);
+    return kind ? { kind, href: openOutsideHref(kind, window.location.href, ua) } : null;
+  }, []);
+}
+
+/** The chat app's browser has no camera to give: say so, and open the page in Chrome. */
+function ChatAppNote({ kind, href }: { kind: InAppBrowser; href: string | null }) {
+  const { t } = useLang();
+  const app =
+    kind === "line"
+      ? "LINE"
+      : kind === "instagram"
+        ? "Instagram"
+        : kind === "facebook"
+          ? "Messenger"
+          : "แอปแชท";
+  return (
+    <>
+      <Text style={styles.offText}>
+        {t({
+          th: `หน้านี้เปิดอยู่ใน ${app} ซึ่งใช้กล้องไม่ได้ · เปิด TeamPit ใน Chrome เพื่อสแกน`,
+          en: `This page is open inside ${app === "แอปแชท" ? "a chat app" : app}, which can't use the camera · open TeamPit in Chrome to scan`,
+        })}
+      </Text>
+      {href ? (
+        <Pressable
+          onPress={() => {
+            window.location.href = href;
+          }}
+          accessibilityRole="link"
+          style={styles.allow}
+        >
+          <Text style={styles.allowText}>{t({ th: "เปิดใน Chrome", en: "Open in Chrome" })}</Text>
+        </Pressable>
+      ) : (
+        <Text style={styles.offText}>
+          {t({
+            th: "กด ⋯ มุมจอ แล้วเลือก เปิดในเบราว์เซอร์",
+            en: "Tap ⋯ in the corner, then Open in browser",
+          })}
+        </Text>
+      )}
+    </>
+  );
+}
