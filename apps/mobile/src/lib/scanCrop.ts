@@ -45,3 +45,18 @@ export function scanCrop(
     height: Math.round(height),
   };
 }
+
+/**
+ * The camera request with the sharp size added at the start (owner, 30 Dec 2026: the denser DENSO
+ * labels, "DI446610-23404W QTY 1PC", were not read). Asking for the size after the camera is already
+ * on can be ignored by iPhone Safari, which then keeps its small 640×480 picture; asking in the very
+ * first request is the way Safari honours it. A request that names its own size is left alone.
+ */
+export function withSharpVideo(
+  c: MediaStreamConstraints | undefined,
+): MediaStreamConstraints | undefined {
+  if (!c || !c.video) return c;
+  const video = c.video === true ? {} : c.video;
+  if (video.width !== undefined || video.height !== undefined) return c;
+  return { ...c, video: { ...video, ...SHARP_CAMERA } };
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { Platform } from "react-native";
-import { LOOK_EVERY_MS, SHARP_CAMERA, scanCrop } from "@/lib/scanCrop";
+import { LOOK_EVERY_MS, SHARP_CAMERA, scanCrop, withSharpVideo } from "@/lib/scanCrop";
 
 /** The barcodes on part boxes and shelf labels. No QR (owner, 18 Dec 2026: "read barcode only"). */
 const FORMATS = [
@@ -13,6 +13,19 @@ const FORMATS = [
   "code_93",
   "itf",
 ] as const;
+
+/**
+ * Every camera request on the web asks for the sharp picture from the start: the camera library
+ * asks for no size, and iPhone Safari may not grow the picture once the camera is on.
+ */
+function askSharpFromTheStart(): void {
+  const media = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
+  if (!media?.getUserMedia || (media as { sharp?: boolean }).sharp) return;
+  const ask = media.getUserMedia.bind(media);
+  media.getUserMedia = (c?: MediaStreamConstraints) => ask(withSharpVideo(c));
+  (media as { sharp?: boolean }).sharp = true;
+}
+if (Platform.OS === "web") askSharpFromTheStart();
 
 interface Detector {
   detect(source: ImageData): Promise<{ rawValue: string }[]>;
