@@ -8,6 +8,7 @@ import {
   lineSub,
   longDate,
   monthBars,
+  oldVisitRows,
   openQuote,
   payWord,
   phonesOf,
@@ -150,7 +151,6 @@ describe("visitCards", () => {
         key: "b1",
         at: day(2026, 8, 12),
         number: "DAS202608-12003",
-        billId: "b1",
         items: ["ล้างแอร์ทั้งระบบ", "น้ำยาแอร์ R134a"],
         refunded: false,
       },
@@ -158,7 +158,6 @@ describe("visitCards", () => {
         key: "h1",
         at: day(2025, 3, 31),
         number: null,
-        billId: null,
         items: ["ตู้แอร์ · DENSO", "F11 × 5 ขวด", "โอริง × 6"],
         // No price in the old file shows none, never ฿0.
         values: [null, "฿1,000", null],
@@ -176,6 +175,26 @@ describe("visitCards", () => {
     });
     const cards = visitCards([bill("a", "refunded"), bill("b", "completed"), bill("c")], []);
     expect(cards.map((c) => c.refunded)).toEqual([true, false, false]);
+  });
+});
+
+describe("oldVisitRows", () => {
+  it("given an old visit of more than 3 lines > then every line, with its amount and price", () => {
+    const rows = oldVisitRows([
+      { description: " ตู้แอร์ " },
+      { description: "  " },
+      { description: "F11", quantity: 5, unit: "ขวด", priceSatang: 1000_00 },
+      { description: "โอริง", quantity: 6 },
+      { description: "ไดเออร์" },
+      { description: "ราคารวม", priceSatang: 3800_00 },
+    ]);
+    expect(rows).toEqual([
+      { label: "ตู้แอร์" },
+      { label: "F11 × 5 ขวด", value: "฿1,000" },
+      { label: "โอริง × 6" },
+      { label: "ไดเออร์" },
+      { label: "ราคารวม", value: "฿3,800" },
+    ]);
   });
 });
 
