@@ -1,21 +1,22 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { reprintBill } from "@/lib/billReprint";
-import { carPath, lineSub, longDate, oldVisitRows, payWord } from "@/lib/customerPage";
+import { oldVisitPaper, reprintBill } from "@/lib/billReprint";
+import { carPath, lineSub, longDate, oldVisitRows, payWord, phonesOf } from "@/lib/customerPage";
 import { formatBaht } from "@/lib/money";
 import { useLang, useTheme } from "../AppProviders";
+import { BigButton } from "../BigButton";
 import { Group, Row, SectionTitle, SmallButton } from "../orders/parts";
-import { BillDoc } from "../pos/BillDoc";
+import { BillDoc, OldBillDoc } from "../pos/BillDoc";
 import { usePos } from "../pos/PosSessionProvider";
-import { shareDoc } from "../pos/saveDoc";
+import { saveDoc, shareDoc } from "../pos/saveDoc";
 import { useScreenChrome } from "../ScreenChrome";
 import { SPACE, TYPE } from "../theme";
 import { useCarPage } from "./useCarPage";
 
 /**
  * หน้าบิล (canvas v151): one visit's items with brand, price × quantity and total; พิมพ์ซ้ำ / ส่ง.
- * A visit from the old history has no bill: its date and every line, nothing to reprint or send.
+ * A visit from the old history: its date and every line, saved as a bill in PDF or PNG.
  */
 export function BillScreen() {
   const { t, lang } = useLang();
@@ -41,6 +42,24 @@ export function BillScreen() {
     );
   };
 
+  const saving = useRef(false);
+  const save = async (kind: "pdf" | "png") => {
+    if (saving.current || !node.current || !old) return; // two quick taps save one file
+    saving.current = true;
+    setToast(null);
+    const day = new Date(old.happenedAt).toLocaleDateString("en-CA");
+    try {
+      await saveDoc(kind, node.current, `${shownPlate} ${day}.${kind}`);
+    } catch {
+      setToast({
+        title: t({ th: "บันทึกไม่สำเร็จ", en: "Not saved" }),
+        detail: t({ th: "ลองอีกครั้ง", en: "Try again" }),
+      });
+    } finally {
+      saving.current = false;
+    }
+  };
+
   useScreenChrome(
     null,
     sale ? [{ label: t({ th: "พิมพ์ซ้ำ / ส่ง", en: "Reprint / send" }), onPress: send }] : [],
@@ -57,6 +76,7 @@ export function BillScreen() {
 
   if (old) {
     const rows = oldVisitRows(old.lines);
+    const c = page.detail!.customer;
     return (
       <View>
         <VisitTitle at={old.happenedAt} sub={t({ th: "ประวัติเก่า", en: "Old record" })} />
@@ -66,6 +86,39 @@ export function BillScreen() {
             <Row key={`${i}-${r.label}`} {...r} last={i === rows.length - 1} />
           ))}
         </Group>
+        <View style={styles.saves}>
+          <View style={styles.half}>
+            <BigButton
+              label={t({ th: "บันทึก PDF", en: "Save PDF" })}
+              kind="grey"
+              onPress={() => void save("pdf")}
+            />
+          </View>
+          <View style={styles.half}>
+            <BigButton
+              label={t({ th: "บันทึก PNG", en: "Save PNG" })}
+              kind="grey"
+              onPress={() => void save("png")}
+            />
+          </View>
+        </View>
+        <View style={styles.offscreen} pointerEvents="none" aria-hidden>
+          <OldBillDoc
+            paper={oldVisitPaper(old.lines)}
+            at={old.happenedAt}
+            car={{
+              plate: shownPlate,
+              province: c?.plateProvince ?? province,
+              model: c?.carModel ?? "",
+            }}
+            who={[c?.customerName?.trim(), phonesOf(c?.phone ?? null).join(", ")]
+              .filter(Boolean)
+              .join(" · ")}
+            shopName={pos.data.shopName}
+            lang={lang}
+            ref={node}
+          />
+        </View>
       </View>
     );
   }
@@ -173,5 +226,7 @@ const styles = StyleSheet.create({
   title: { marginTop: SPACE.s, marginHorizontal: 2 },
   sub: { marginHorizontal: 2 },
   gone: { marginTop: SPACE.xxl, textAlign: "center" },
+  saves: { flexDirection: "row", gap: SPACE.s, marginTop: SPACE.xxl },
+  half: { flex: 1 },
   offscreen: { position: "absolute", left: -10000, top: 0, width: 380 },
 });

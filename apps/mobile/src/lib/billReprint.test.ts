@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reprintBill } from "./billReprint";
+import { oldVisitPaper, reprintBill } from "./billReprint";
 import type { CarDetail, CarSale } from "./customersApi";
 
 const sale: CarSale = {
@@ -103,5 +103,40 @@ describe("reprintBill", () => {
       plate: "",
     });
     expect(doc.paymentMethod).toBeNull();
+  });
+});
+
+describe("oldVisitPaper", () => {
+  it("given an old visit with its own ราคารวม > then every line, and that price as the total", () => {
+    expect(
+      oldVisitPaper([
+        { description: " ไดเออร์ " },
+        { description: " " },
+        { description: "F11", quantity: 5, unit: "ขวด", priceSatang: 1000_00 },
+        { description: "ราคารวม", priceSatang: 3800_00 },
+      ]),
+    ).toEqual({
+      lines: [
+        { name: "ไดเออร์", amount: null, priceSatang: null },
+        { name: "F11", amount: "×5 ขวด", priceSatang: 1000_00 },
+      ],
+      totalSatang: 3800_00,
+    });
+  });
+  it("given a price on every line and no ราคารวม > then the total is their sum", () => {
+    const paper = oldVisitPaper([
+      { description: "ไดเออร์", quantity: 1, priceSatang: 850_00 },
+      { description: "โอริง", priceSatang: 50_00 },
+    ]);
+    expect(paper.totalSatang).toBe(900_00);
+  });
+  it("given a line without a price > then no total, never a part of one or ฿0", () => {
+    const some = oldVisitPaper([
+      { description: "ไดเออร์" },
+      { description: "โอริง", priceSatang: 50_00 },
+    ]);
+    expect(some.totalSatang).toBeNull();
+    expect(oldVisitPaper([{ description: "ตรวจเช็ค" }]).totalSatang).toBeNull();
+    expect(oldVisitPaper([]).totalSatang).toBeNull();
   });
 });

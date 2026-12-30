@@ -2,6 +2,7 @@ import { APP_FONT_STYLE } from "@/ui/appFont";
 import type { ComponentRef, Ref } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { formatBaht } from "@/lib/money";
+import type { OldVisitPaper } from "@/lib/billReprint";
 import { billPaperText, discountOf, lineTotal, subtotal, type BillState } from "@/lib/posBill";
 import { billDate } from "@/lib/scanSale";
 import { useCarWords } from "./useCarWords";
@@ -22,6 +23,7 @@ export interface DocView {
 const WORDS = {
   th: {
     bill: "บิลเงินสด",
+    oldBill: "บิล",
     invoice: "ใบแจ้งหนี้",
     quote: "ใบเสนอราคา",
     number: "เลขที่",
@@ -37,6 +39,7 @@ const WORDS = {
   },
   en: {
     bill: "Cash bill",
+    oldBill: "Bill",
     invoice: "Invoice",
     quote: "Quotation",
     number: "No.",
@@ -122,6 +125,57 @@ export function BillDoc({ doc, ref }: { doc: DocView; ref?: Ref<ComponentRef<typ
       </View>
       {paid ? <Text style={styles.grey13}>{paid}</Text> : null}
       {b.note.trim() ? <Text style={styles.grey13}>{`${w.note} — ${b.note.trim()}`}</Text> : null}
+    </View>
+  );
+}
+
+/**
+ * An old visit's bill, on the same paper. The old files kept no bill number, time or payment, so the
+ * paper names none; a line or a total without a price stays empty.
+ */
+export function OldBillDoc(props: {
+  paper: OldVisitPaper;
+  at: number;
+  /** Plate, province and car, then name and phones. */
+  car: { plate: string; province: string; model: string };
+  who: string;
+  shopName: string;
+  lang: "th" | "en";
+  ref?: Ref<ComponentRef<typeof View>>;
+}) {
+  const carWords = useCarWords();
+  const { paper, car, lang } = props;
+  const w = WORDS[lang];
+  const plate = [car.plate.trim(), car.province.trim()].filter(Boolean).join(" ");
+  const carLine = [plate, carWords(car.model).line[lang]].filter(Boolean).join(" · ");
+  return (
+    <View ref={props.ref} style={styles.paper} collapsable={false}>
+      <View style={styles.head}>
+        <Text style={styles.shop}>{props.shopName || "Den Air Service"}</Text>
+        <Text style={styles.grey13}>{w.oldBill}</Text>
+      </View>
+      <Text style={styles.grey13}>{billDate(props.at).date}</Text>
+      {carLine ? <Text style={styles.text15}>{carLine}</Text> : null}
+      {props.who ? <Text style={styles.grey15}>{props.who}</Text> : null}
+      <View style={styles.rule} />
+      {paper.lines.map((l, i) => (
+        <View key={`${i}-${l.name}`} style={styles.line}>
+          <Text style={[styles.text15, styles.grow]}>{l.name}</Text>
+          {l.amount ? <Text style={styles.grey15}>{l.amount}</Text> : null}
+          {l.priceSatang === null ? null : (
+            <Text style={[styles.text15, styles.amount]}>{plain(l.priceSatang)}</Text>
+          )}
+        </View>
+      ))}
+      {paper.totalSatang === null ? null : (
+        <>
+          <View style={styles.rule} />
+          <View style={styles.total}>
+            <Text style={styles.totalText}>{w.total}</Text>
+            <Text style={styles.totalText}>{formatBaht(paper.totalSatang)}</Text>
+          </View>
+        </>
+      )}
     </View>
   );
 }
