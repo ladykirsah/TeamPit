@@ -1,5 +1,5 @@
 import type { DocView } from "@/ui/pos/BillDoc";
-import { phonesOf } from "./customerPage";
+import { oldVisitLines, phonesOf } from "./customerPage";
 import type { CarDetail, CarSale, OldLineView } from "./customersApi";
 import type { PosLine } from "./posBill";
 
@@ -60,9 +60,6 @@ export function reprintBill(
   };
 }
 
-/** The line the old files' import wrote when a bill had one price for the whole visit. */
-const OLD_TOTAL = "ราคารวม";
-
 export interface OldVisitPaper {
   /** Null where the old bill wrote no amount or price: the paper leaves it empty, never ฿0. */
   lines: { name: string; code: string | null; amount: string | null; priceSatang: number | null }[];
@@ -74,10 +71,7 @@ export interface OldVisitPaper {
  * line has a price; with a price missing there is no total, because it would be wrong.
  */
 export function oldVisitPaper(all: readonly OldLineView[]): OldVisitPaper {
-  const lines = all.filter((l) => l.description.trim());
-  const last = lines.at(-1);
-  const written = last?.description.trim() === OLD_TOTAL ? last.priceSatang : undefined;
-  const items = written === undefined ? lines : lines.slice(0, -1);
+  const { items, total } = oldVisitLines(all);
   const priced = items.length > 0 && items.every((l) => l.priceSatang !== undefined);
   return {
     lines: items.map((l) => ({
@@ -86,6 +80,7 @@ export function oldVisitPaper(all: readonly OldLineView[]): OldVisitPaper {
       amount: l.quantity ? [`×${l.quantity}`, l.unit].filter(Boolean).join(" ") : null,
       priceSatang: l.priceSatang ?? null,
     })),
-    totalSatang: written ?? (priced ? items.reduce((n, l) => n + l.priceSatang!, 0) : null),
+    totalSatang:
+      total?.priceSatang ?? (priced ? items.reduce((n, l) => n + l.priceSatang!, 0) : null),
   };
 }
