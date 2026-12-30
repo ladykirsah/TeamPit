@@ -142,12 +142,11 @@ export function payWord(method: string | null): Phrase | null {
 }
 
 export interface VisitCard {
+  /** The bill's or old visit's id: its card opens that visit's page. */
   key: string;
   at: number;
   /** The bill number; null for a visit from the old paper/Excel history. */
   number: string | null;
-  /** The bill to open; old visits have no bill page. */
-  billId: string | null;
   items: string[];
   /** Beside each item, the price an old visit wrote for it; null where it wrote none. */
   values?: (string | null)[];
@@ -177,6 +176,16 @@ const oldItem = (l: LegacyIn["lines"][number]) =>
     ? [l.description.trim(), "×", l.quantity, l.unit].filter(Boolean).join(" ")
     : l.description.trim();
 
+/** An old visit's page: every line, its price at the end where the old bill wrote one. */
+export function oldVisitRows(lines: LegacyIn["lines"]): { label: string; value?: string }[] {
+  return lines
+    .filter((l) => l.description.trim())
+    .map((l) => ({
+      label: oldItem(l),
+      ...(l.priceSatang === undefined ? {} : { value: formatBaht(l.priceSatang) }),
+    }));
+}
+
 /** ประวัติการใช้บริการ: one card per visit — Kira bills and old visits together, newest first. */
 export function visitCards(bills: readonly BillIn[], legacy: readonly LegacyIn[]): VisitCard[] {
   return [
@@ -184,19 +193,17 @@ export function visitCards(bills: readonly BillIn[], legacy: readonly LegacyIn[]
       key: b.id,
       at: b.createdAt,
       number: b.saleNumber,
-      billId: b.id,
       items: descriptions(b.lines),
       refunded: b.saleStatus === "refunded",
     })),
     ...legacy.map((e) => {
-      const lines = e.lines.filter((l) => l.description.trim());
+      const rows = oldVisitRows(e.lines);
       return {
         key: e.id,
         at: e.happenedAt,
         number: null,
-        billId: null,
-        items: lines.map(oldItem),
-        values: lines.map((l) => (l.priceSatang === undefined ? null : formatBaht(l.priceSatang))),
+        items: rows.map((l) => l.label),
+        values: rows.map((l) => l.value ?? null),
         refunded: false,
       };
     }),

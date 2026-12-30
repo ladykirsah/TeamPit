@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { reprintBill } from "@/lib/billReprint";
-import { carPath, lineSub, longDate, payWord } from "@/lib/customerPage";
+import { carPath, lineSub, longDate, oldVisitRows, payWord } from "@/lib/customerPage";
 import { formatBaht } from "@/lib/money";
 import { useLang, useTheme } from "../AppProviders";
 import { Group, Row, SectionTitle, SmallButton } from "../orders/parts";
@@ -13,7 +13,10 @@ import { useScreenChrome } from "../ScreenChrome";
 import { SPACE, TYPE } from "../theme";
 import { useCarPage } from "./useCarPage";
 
-/** หน้าบิล (canvas v151): one visit's items with brand, price × quantity and total; พิมพ์ซ้ำ / ส่ง. */
+/**
+ * หน้าบิล (canvas v151): one visit's items with brand, price × quantity and total; พิมพ์ซ้ำ / ส่ง.
+ * A visit from the old history has no bill: its date and every line, nothing to reprint or send.
+ */
 export function BillScreen() {
   const { t, lang } = useLang();
   const { theme } = useTheme();
@@ -28,6 +31,7 @@ export function BillScreen() {
   const node = useRef<ComponentRef<typeof View>>(null);
   const [toast, setToast] = useState<{ title: string; detail: string } | null>(null);
   const sale = page.detail?.history.find((s) => s.id === bill) ?? null;
+  const old = page.detail?.legacy.find((e) => e.id === bill) ?? null;
   const shownPlate = page.detail?.customer?.licensePlate ?? plate;
 
   const send = () => {
@@ -51,6 +55,20 @@ export function BillScreen() {
     },
   );
 
+  if (old) {
+    const rows = oldVisitRows(old.lines);
+    return (
+      <View>
+        <VisitTitle at={old.happenedAt} sub={t({ th: "ประวัติเก่า", en: "Old record" })} />
+        <SectionTitle text={t({ th: "รายการ", en: "Items" })} />
+        <Group>
+          {rows.map((r, i) => (
+            <Row key={`${i}-${r.label}`} {...r} last={i === rows.length - 1} />
+          ))}
+        </Group>
+      </View>
+    );
+  }
   if (!sale) {
     if (page.failed && !page.detail) {
       return (
@@ -76,17 +94,7 @@ export function BillScreen() {
   const paid = payWord(sale.paymentMethod);
   return (
     <View>
-      <Text
-        style={[TYPE.largeTitle, styles.title, { color: theme.text }]}
-        accessibilityRole="header"
-      >
-        {t(longDate(sale.createdAt))}
-      </Text>
-      {sale.saleNumber && (
-        <Text style={[TYPE.subhead, styles.sub, { color: theme.textMuted }]}>
-          {sale.saleNumber}
-        </Text>
-      )}
+      <VisitTitle at={sale.createdAt} sub={sale.saleNumber} />
       <SectionTitle text={t({ th: "รายการ", en: "Items" })} />
       <Group>
         {sale.lines.map((l, i) => (
@@ -140,6 +148,23 @@ export function BillScreen() {
         />
       </View>
     </View>
+  );
+}
+
+/** The visit's date, and under it the bill number (or ประวัติเก่า). */
+function VisitTitle({ at, sub }: { at: number; sub: string | null }) {
+  const { t } = useLang();
+  const { theme } = useTheme();
+  return (
+    <>
+      <Text
+        style={[TYPE.largeTitle, styles.title, { color: theme.text }]}
+        accessibilityRole="header"
+      >
+        {t(longDate(at))}
+      </Text>
+      {sub && <Text style={[TYPE.subhead, styles.sub, { color: theme.textMuted }]}>{sub}</Text>}
+    </>
   );
 }
 

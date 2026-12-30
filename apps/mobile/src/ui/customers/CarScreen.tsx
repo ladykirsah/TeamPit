@@ -262,17 +262,8 @@ function History({ page, plate }: { page: CarPage; plate: string }) {
             <ItemCard
               items={c.items}
               values={c.values}
-              onPress={
-                c.billId
-                  ? () =>
-                      router.push(
-                        carPath(
-                          plate,
-                          page.detail?.customer?.plateProvince ?? null,
-                          c.billId!,
-                        ) as never,
-                      )
-                  : undefined
+              onPress={() =>
+                router.push(carPath(plate, d.customer?.plateProvince ?? null, c.key) as never)
               }
               head={
                 <>
