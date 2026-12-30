@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SIDE_PANEL_WIDTH, sheetPlacement } from "@/lib/frame";
+import { SIDE_PANEL_WIDTH, sheetMaxHeight, sheetPlacement } from "@/lib/frame";
 import { RaisedLayer, useLang, useTheme } from "../AppProviders";
 import { LineIcon } from "../LineIcon";
 import { PressScale, useSheetMotion } from "../motion";
@@ -92,6 +92,7 @@ function SheetBody(props: SheetProps) {
         <Animated.View
           style={[
             styles.sheet,
+            { maxHeight: sheetMaxHeight(props.tall === true) },
             props.tall && styles.fill,
             side && [styles.side, { width: SIDE_PANEL_WIDTH }],
             { backgroundColor: theme.bg, paddingBottom: insets.bottom + SPACE.xl },
@@ -188,7 +189,6 @@ const styles = StyleSheet.create({
     boxShadow: "-12px 0 40px rgba(0,0,0,0.14)",
   },
   sheet: {
-    maxHeight: "92%",
     borderTopLeftRadius: RADIUS.sheet,
     borderTopRightRadius: RADIUS.sheet,
     paddingTop: 14,

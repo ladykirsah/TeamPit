@@ -96,6 +96,14 @@ export function sheetPlacement(windowWidth: number, phoneMax: number): "bottom" 
 }
 
 /**
+ * How much of the screen a phone sheet may take. A tall one already leaves its gap at the top, so
+ * a cap here would lift it off the bottom edge (owner, 30 Dec 2026: "if that gap is a bug please fix").
+ */
+export function sheetMaxHeight(tall: boolean): "92%" | "100%" {
+  return tall ? "100%" : "92%";
+}
+
+/**
  * How wide a computer page is (guide C · Mercury, 4 Nov 2026): settings and forms read as one
  * column, 880 wide and centred; a list page with a table takes the full width, up to 1280.
  */

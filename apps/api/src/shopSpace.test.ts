@@ -115,6 +115,9 @@ function twoShops() {
     async get() {
       return null;
     },
+    async list() {
+      return { objects: [], truncated: false };
+    },
   } as unknown as R2Bucket;
   const env = {
     DB: den.db,

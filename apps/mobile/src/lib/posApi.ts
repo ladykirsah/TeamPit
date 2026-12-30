@@ -1,3 +1,4 @@
+import { billShop, type BillShop } from "./billShop";
 import { canonicalPlate, parsePaymentMethods } from "@l-shopee/core";
 import { firstCarModel } from "./billName";
 import { carPath } from "./customerPage";
@@ -341,13 +342,13 @@ export async function sendBill(
   return (await res.json()) as SyncResult;
 }
 
-/** Den Air Service's name for the bill and every PromptPay account it can receive into. */
+/** Den Air Service as its bill shows it, and every PromptPay account it can receive into. */
 export async function readShopAccounts(
   fetchFn: FetchFn,
   base: string,
   token: string,
-): Promise<{ name: string; accounts: ReceiveAccount[] }> {
-  const body = await getJson<{ name?: string | null; paymentMethods?: string | null }>(
+): Promise<{ name: string; shop: BillShop; accounts: ReceiveAccount[] }> {
+  const body = await getJson<Partial<BillShop> & { paymentMethods?: string | null }>(
     fetchFn,
     `${base}/shop-info/denair`,
     token,
@@ -355,6 +356,7 @@ export async function readShopAccounts(
   );
   return {
     name: body.name ?? "",
+    shop: billShop(body),
     accounts: parsePaymentMethods(body.paymentMethods).map((m) => ({
       id: m.id,
       label: m.label,

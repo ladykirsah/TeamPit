@@ -169,11 +169,19 @@ export function cashBillLine(saleNumber: string): Phrase {
   return { th: `บิลเงินสด เลขที่ ${saleNumber}`, en: `Cash bill no. ${saleNumber}` };
 }
 
-/** The bill's date the Thai way — 26 ต.ค. 2569, Buddhist year — and its time, 14:32. */
-export function billDate(at: number): { date: string; time: string } {
+const ENGLISH_MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+
+/**
+ * The bill's date the Thai way — 26 ต.ค. 2569, Buddhist year — and its time, 14:32. An English
+ * bill says 26 Oct 2026.
+ */
+export function billDate(at: number, lang: "th" | "en" = "th"): { date: string; time: string } {
   const d = new Date(at);
   return {
-    date: `${d.getDate()} ${THAI_MONTHS[d.getMonth()]} ${d.getFullYear() + 543}`,
+    date:
+      lang === "en"
+        ? `${d.getDate()} ${ENGLISH_MONTHS[d.getMonth()]} ${d.getFullYear()}`
+        : `${d.getDate()} ${THAI_MONTHS[d.getMonth()]} ${d.getFullYear() + 543}`,
     time: `${pad(d.getHours(), 2)}:${pad(d.getMinutes(), 2)}`,
   };
 }

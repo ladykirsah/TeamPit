@@ -138,6 +138,8 @@ export interface Env {
   /** The shop this request (or this stock writer) works for; set by `shopEnv`, never by config. */
   SHOP?: Shop;
   STOCK_LEDGER: DurableObjectNamespace<StockLedger>;
+  /** The shop's one bill QR (billQr.ts). */
+  BILL_QR: DurableObjectNamespace<BillQr>;
   IMAGES: R2Bucket;
   /** Optional private bucket for daily DB backups (Phase 6). Falls back to IMAGES when unset. */
   BACKUPS?: R2Bucket;
@@ -264,6 +266,14 @@ import {
 import { addJobPhoto, getJobPhoto, removeJobPhoto } from "./jobPhotos";
 import { homeNumbersFor, type MoneyReads } from "./homeNumbers";
 import { jobPageFor, jobPagePhoto } from "./jobPage";
+import {
+  BillQr,
+  deletePicture,
+  keepPicture,
+  pageKey,
+  purgeBillPictures,
+  readPicture,
+} from "./billQr";
 import {
   consumeLineCards,
   customerLinksFor,
@@ -423,6 +433,11 @@ export function buildCorsHeaders(
 /** This request's shop's stock writer (plan 10.3). Den Air's keeps its old name, "default". */
 function ledgerOf(env: Env) {
   return env.STOCK_LEDGER.get(env.STOCK_LEDGER.idFromName((env.SHOP ?? DEN_AIR).ledger));
+}
+
+/** This request's shop's bill QR. */
+function billQrOf(env: Env) {
+  return env.BILL_QR.get(env.BILL_QR.idFromName((env.SHOP ?? DEN_AIR).id));
 }
 
 /** Per-request response headers (set at the top of fetch()). */
@@ -1292,6 +1307,9 @@ export async function applyOnlineSaleToDb(
   await db.batch(statements);
   return { applied: true, duplicate: false, conflicts: [] };
 }
+
+// The Worker must export every Durable Object class it runs.
+export { BillQr };
 
 /**
  * Stock-ledger Durable Object: the single serialized writer for stock-affecting operations. One
@@ -8420,6 +8438,29 @@ const worker = {
       if (!page) return json({ error: "not_found" }, 404);
       return Response.json(page, { headers: { ...responseHeaders, "cache-control": "no-store" } });
     }
+    // The customer's side of the bill QR (denair.formulal.cc/bill). Opening is a POST the page's own
+    // code makes, so a link preview or a scanner that only reads the address never takes a bill.
+    if (url.pathname === "/bill-qr/open" && request.method === "POST") {
+      const key = pageKey((await readJson<{ key?: unknown }>(request))?.key);
+      if (!key) return json({ error: "bad_key" }, 400);
+      return json({ bill: await billQrOf(env).open(key) });
+    }
+    const billPicture = url.pathname.match(/^\/bill-qr\/picture\/([^/]+)$/);
+    if (billPicture && request.method === "GET") {
+      const picture = await readPicture(env.IMAGES, billPicture[1]!, Date.now());
+      if (!picture) return json({ error: "not_found" }, 404);
+      return new Response(picture.body, {
+        headers: {
+          ...responseHeaders,
+          "content-type": "image/png",
+          "cache-control": "private, no-store",
+          "x-robots-tag": "noindex",
+          ...(url.searchParams.has("download")
+            ? { "content-disposition": `attachment; filename="${picture.name}"` }
+            : {}),
+        },
+      });
+    }
 
     // ── Staff logins ────────────────────────────────────────────────────────────────────────────
     // PUBLIC, and they have to be: a login endpoint you must already be logged in to reach is no
@@ -9059,6 +9100,25 @@ const worker = {
     }
 
     // งานซ่อม (plan 10.1). Reads straight from D1; every write through the StockLedger object.
+    // ให้ลูกค้าสแกน QR: staff put a paid bill's picture on the shop's bill QR, ask where it is, and
+    // take it off. Any role: whoever takes the money shows the bill.
+    if (url.pathname === "/bill-qr" && request.method === "POST") {
+      const q = url.searchParams;
+      const code = await keepPicture(env.IMAGES, await request.arrayBuffer(), q.get("name") ?? "");
+      if (!code) return json({ error: "wrong_picture" }, 400);
+      const id = crypto.randomUUID();
+      const label = (q.get("label") ?? "").trim().slice(0, 80);
+      const lang = q.get("lang") === "en" ? "en" : "th";
+      return json({ id, ...(await billQrOf(env).add({ id, label, code, lang })) });
+    }
+    const billOnQr = url.pathname.match(/^\/bill-qr\/([0-9a-f-]{36})$/);
+    if (billOnQr && request.method === "GET") return json(await billQrOf(env).ask(billOnQr[1]!));
+    if (billOnQr && request.method === "DELETE") {
+      const code = await billQrOf(env).drop(billOnQr[1]!);
+      if (code) await deletePicture(env.IMAGES, code);
+      return json({ ok: true });
+    }
+
     if (url.pathname === "/repair-jobs" && request.method === "GET") {
       const q = url.searchParams;
       return json(
@@ -11092,6 +11152,12 @@ async function nightlyJobs(env: Env, shop: Shop, at: number): Promise<void> {
   await job("wage slip clean-up", async () => {
     const slips = await purgeExpiredSalarySlips(env.DB, env.IMAGES, at);
     if (slips > 0) console.log(`[${shop.id}] purged ${slips} wage slips past their three months`);
+  });
+
+  // A customer's bill page lasts one day; so does the picture behind it (owner, 30 Dec 2026).
+  await job("bill picture clean-up", async () => {
+    const bills = await purgeBillPictures(env.IMAGES, at);
+    if (bills > 0) console.log(`[${shop.id}] deleted ${bills} bill pictures older than a day`);
   });
 
   if (failed.length > 0) throw new Error(`${failed.join(", ")} failed`);

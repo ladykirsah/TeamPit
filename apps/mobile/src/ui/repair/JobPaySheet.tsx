@@ -15,7 +15,7 @@ import { usePos } from "../pos/PosSessionProvider";
 import { QrView } from "../scan/QrView";
 import { Segmented } from "../Segmented";
 import { TYPE } from "../theme";
-import { JobAmount } from "./JobBillSheet";
+import { JobAmount } from "./JobAmount";
 import type { JobPage } from "./useJob";
 import { useSheetSave } from "./useSheetSave";
 

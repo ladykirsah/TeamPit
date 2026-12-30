@@ -1,3 +1,4 @@
+import type { BillShop } from "./billShop";
 import {
   JOB_STATUSES,
   isClosedJob,
@@ -476,12 +477,12 @@ export function jobBill(
   job: Job,
   customerName: string | null,
   phones: readonly string[],
-  shop: { shopName: string; lang: "th" | "en" },
+  paper: { shop: BillShop; lang: "th" | "en" },
 ): DocView {
   const lines = liveLines(job.lines);
   const w = job.warranty?.onBill ? job.warranty : null;
-  const period = w && warrantyText(w)[shop.lang];
-  const warranty = period && `${shop.lang === "th" ? "รับประกัน" : "Warranty"} ${period}`;
+  const period = w && warrantyText(w)[paper.lang];
+  const warranty = period && `${paper.lang === "th" ? "รับประกัน" : "Warranty"} ${period}`;
   const doc = reprintBill(
     {
       id: job.id,
@@ -507,9 +508,12 @@ export function jobBill(
       carModel: null,
       notes: null,
     },
-    shop,
+    paper,
   );
-  return job.status === "paid" ? doc : { ...doc, print: { ...doc.print, style: "invoice" } };
+  if (job.status !== "paid") return { ...doc, print: { ...doc.print, style: "invoice" } };
+  // ผู้รับเงิน on a cash bill: whoever marked it paid (owner, 30 Dec 2026).
+  const taker = job.events?.findLast((e) => e.kind === "paid")?.userName;
+  return { ...doc, receivedBy: (job.paymentMethod === "cash" && taker?.trim()) || "" };
 }
 
 // ── What a refusal says ──────────────────────────────────────────────────────

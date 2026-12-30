@@ -265,6 +265,13 @@ describe("billDate", () => {
       time: "09:05",
     });
   });
+
+  it("given an English bill > then the date in English (30 Dec 2026)", () => {
+    expect(billDate(new Date(2026, 11, 30, 6, 5).getTime(), "en")).toEqual({
+      date: "30 Dec 2026",
+      time: "06:05",
+    });
+  });
 });
 
 describe("deskPriceTag (the computer scan card, owner 5 Nov 2026)", () => {

@@ -74,12 +74,27 @@ export function asD1(raw: DatabaseSync): D1Database {
 
 /** Tests only: the slice of an R2 bucket the Worker uses, kept in memory. */
 export function memoryBucket() {
-  const objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
+  type Kept = {
+    bytes: Uint8Array;
+    contentType: string;
+    uploaded?: Date;
+    customMetadata?: Record<string, string>;
+  };
+  const objects = new Map<string, Kept>();
   const bucket = {
-    async put(key: string, value: ArrayBuffer, opts?: { httpMetadata?: { contentType?: string } }) {
+    async put(
+      key: string,
+      value: ArrayBuffer,
+      opts?: {
+        httpMetadata?: { contentType?: string };
+        customMetadata?: Record<string, string>;
+      },
+    ) {
       objects.set(key, {
         bytes: new Uint8Array(value),
         contentType: opts?.httpMetadata?.contentType ?? "application/octet-stream",
+        uploaded: new Date(),
+        ...(opts?.customMetadata ? { customMetadata: opts.customMetadata } : {}),
       });
     },
     async get(key: string) {
@@ -88,11 +103,20 @@ export function memoryBucket() {
       return {
         body: o.bytes,
         httpMetadata: { contentType: o.contentType },
+        customMetadata: o.customMetadata,
+        uploaded: o.uploaded ?? new Date(),
         arrayBuffer: async () => o.bytes.buffer,
       };
     },
-    async delete(key: string) {
-      objects.delete(key);
+    async delete(keys: string | string[]) {
+      for (const key of [keys].flat()) objects.delete(key);
+    },
+    async list({ prefix = "" }: { prefix?: string } = {}) {
+      const found = [...objects].filter(([key]) => key.startsWith(prefix));
+      return {
+        objects: found.map(([key, o]) => ({ key, uploaded: o.uploaded ?? new Date() })),
+        truncated: false,
+      };
     },
   };
   return { objects, bucket: bucket as unknown as R2Bucket };

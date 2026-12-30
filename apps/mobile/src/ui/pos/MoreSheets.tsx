@@ -513,7 +513,7 @@ export function PreviewSheet({ onClose }: { onClose: () => void }) {
           at: Date.now(),
           bill: pos.bill,
           print: pos.print,
-          shopName: pos.data.shopName,
+          shop: pos.data.shop,
           paymentMethod: null,
           receivedBy: "",
         }}

@@ -143,7 +143,7 @@ export function BillScreen() {
       {/* The paper พิมพ์ซ้ำ / ส่ง makes, drawn off screen (the drawing shows the details, not the paper). */}
       <View style={styles.offscreen} pointerEvents="none" aria-hidden>
         <BillDoc
-          doc={reprintBill(sale, page.detail!.customer, { shopName: pos.data.shopName, lang })}
+          doc={reprintBill(sale, page.detail!.customer, { shop: pos.data.shop, lang })}
           ref={node}
         />
       </View>
