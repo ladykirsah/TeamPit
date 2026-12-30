@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "../AppProviders";
+import { CodeCopy } from "../CodeCopy";
 import { LineIcon } from "../LineIcon";
 import { DESK, RADIUS, SPACE, TYPE, type Theme } from "../theme";
 import { ICON } from "./icons";
@@ -36,6 +37,8 @@ export interface RowProps {
   value?: string;
   /** A grey line under the label. */
   sub?: string;
+  /** The product's ID with its copy mark, under the label. */
+  code?: string;
   bold?: boolean;
   last?: boolean;
   /** The value is a link (a phone number to call). */
@@ -55,7 +58,7 @@ export function Row(props: RowProps) {
   const { theme } = useTheme();
   const s = rowStyles(theme);
   const body = (
-    <View style={[s.row, props.sub ? s.twoLine : null, !props.last && s.divider]}>
+    <View style={[s.row, props.sub || props.code ? s.twoLine : null, !props.last && s.divider]}>
       <View style={[s.labels, props.valueLines !== undefined && s.keepWidth]}>
         <Text
           style={[
@@ -66,6 +69,7 @@ export function Row(props: RowProps) {
         >
           {props.label}
         </Text>
+        {props.code ? <CodeCopy code={props.code} style={s.sub} /> : null}
         {props.sub ? <Text style={s.sub}>{props.sub}</Text> : null}
       </View>
       {props.value ? (

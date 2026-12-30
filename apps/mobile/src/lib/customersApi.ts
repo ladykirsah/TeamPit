@@ -88,6 +88,10 @@ export interface OldVisitLine {
   priceSatang?: number;
 }
 
+/** What an old visit's page and bill read of a line. */
+export type OldLineView = Pick<OldVisitLine, "description" | "quantity" | "unit" | "priceSatang"> &
+  Partial<Pick<OldVisitLine, "productRef">>;
+
 /** An AirPlus account on the list (GET /storefront-customers). */
 export interface AccountRow {
   id: string;

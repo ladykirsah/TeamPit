@@ -185,16 +185,24 @@ describe("oldVisitRows", () => {
       { description: "  " },
       { description: "F11", quantity: 5, unit: "ขวด", priceSatang: 1000_00 },
       { description: "โอริง", quantity: 6 },
-      { description: "ไดเออร์" },
-      { description: "ราคารวม", priceSatang: 3800_00 },
+      { description: "ไดเออร์", productRef: " 113440-00804D " },
+      { description: "ราคารวม", priceSatang: 3800_00, productRef: null },
     ]);
     expect(rows).toEqual([
       { label: "ตู้แอร์" },
       { label: "F11 × 5 ขวด", value: "฿1,000" },
       { label: "โอริง × 6" },
-      { label: "ไดเออร์" },
-      { label: "ราคารวม", value: "฿3,800" },
+      { label: "ไดเออร์", code: "113440-00804D" },
+      // The visit's total goes in its own frame.
+      { label: "ราคารวม", value: "฿3,800", total: true },
     ]);
+  });
+  it("given no ราคารวม with a price at the end > then no line is the total", () => {
+    const rows = oldVisitRows([
+      { description: "ราคารวม", priceSatang: 100_00 },
+      { description: "ราคารวม" },
+    ]);
+    expect(rows.some((r) => r.total)).toBe(false);
   });
 });
 

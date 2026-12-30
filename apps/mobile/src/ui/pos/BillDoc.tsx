@@ -5,6 +5,7 @@ import { Image, StyleSheet, Text, View } from "react-native";
 import { shopWords, type BillShop } from "@/lib/billShop";
 import { API_BASE } from "@/lib/config";
 import { formatBaht } from "@/lib/money";
+import type { OldVisitPaper } from "@/lib/billReprint";
 import { billPaperText, discountOf, lineTotal, subtotal, type BillState } from "@/lib/posBill";
 import { billDate } from "@/lib/scanSale";
 import { PaperImage } from "./PaperImage";
@@ -26,6 +27,7 @@ export interface DocView {
 const WORDS = {
   th: {
     bill: "บิลเงินสด",
+    oldBill: "บิล",
     invoice: "ใบแจ้งหนี้",
     quote: "ใบเสนอราคา",
     number: "เลขที่",
@@ -41,6 +43,7 @@ const WORDS = {
   },
   en: {
     bill: "Cash bill",
+    oldBill: "Bill",
     invoice: "Invoice",
     quote: "Quotation",
     number: "No.",
@@ -79,6 +82,20 @@ function Logo({ logoKey, name }: { logoKey: string; name: string }) {
     };
   }, [uri]);
   return size ? <PaperImage uri={uri} {...size} label={name} /> : null;
+}
+
+/** The top of every paper: the shop's logo, what the paper is, and the shop's name. */
+function Head({ shop, lang, title }: { shop: BillShop; lang: "th" | "en"; title: string }) {
+  const { name } = shopWords(shop, lang);
+  return (
+    <>
+      <View style={styles.head}>
+        <View>{shop.logoKey ? <Logo logoKey={shop.logoKey} name={name} /> : null}</View>
+        <Text style={styles.grey13}>{title}</Text>
+      </View>
+      <Text style={styles.shop}>{name}</Text>
+    </>
+  );
 }
 
 /** The foot of the paper: QR ติดต่อ with its two lines and the shop's phone (owner, 30 Dec 2026). */
@@ -126,7 +143,6 @@ export function BillDoc({ doc, ref }: { doc: DocView; ref?: Ref<ComponentRef<typ
   const carLine = [car, carWords(b.car).line[doc.print.lang]].filter(Boolean).join(" · ");
   // The name alone: a customer's phone number is not printed (owner, 30 Dec 2026).
   const who = customer ? b.customerName.trim() : b.mechanicName.trim();
-  const { name } = shopWords(doc.shop, doc.print.lang);
   const paid =
     doc.kind === "bill" && doc.paymentMethod
       ? doc.paymentMethod === "cash"
@@ -135,11 +151,7 @@ export function BillDoc({ doc, ref }: { doc: DocView; ref?: Ref<ComponentRef<typ
       : "";
   return (
     <View ref={ref} style={styles.paper} collapsable={false}>
-      <View style={styles.head}>
-        <View>{doc.shop.logoKey ? <Logo logoKey={doc.shop.logoKey} name={name} /> : null}</View>
-        <Text style={styles.grey13}>{title}</Text>
-      </View>
-      <Text style={styles.shop}>{name}</Text>
+      <Head shop={doc.shop} lang={doc.print.lang} title={title} />
       <Text style={styles.grey13}>
         {`${w.number} ${doc.number ?? w.noNumber} · ${at.date} · ${at.time}`}
       </Text>
@@ -175,6 +187,58 @@ export function BillDoc({ doc, ref }: { doc: DocView; ref?: Ref<ComponentRef<typ
   );
 }
 
+/**
+ * An old visit's bill, on the same paper. The old files kept no bill number, time or payment, so the
+ * paper names none; a line or a total without a price stays empty.
+ */
+export function OldBillDoc(props: {
+  paper: OldVisitPaper;
+  at: number;
+  car: { plate: string; province: string; model: string };
+  /** The name alone, as on every bill. */
+  who: string;
+  shop: BillShop;
+  lang: "th" | "en";
+  ref?: Ref<ComponentRef<typeof View>>;
+}) {
+  const carWords = useCarWords();
+  const { paper, car, lang } = props;
+  const w = WORDS[lang];
+  const plate = [car.plate.trim(), car.province.trim()].filter(Boolean).join(" ");
+  const carLine = [plate, carWords(car.model).line[lang]].filter(Boolean).join(" · ");
+  return (
+    <View ref={props.ref} style={styles.paper} collapsable={false}>
+      <Head shop={props.shop} lang={lang} title={w.oldBill} />
+      <Text style={styles.grey13}>{billDate(props.at, lang).date}</Text>
+      {carLine ? <Text style={styles.text15}>{carLine}</Text> : null}
+      {props.who ? <Text style={styles.grey15}>{props.who}</Text> : null}
+      <View style={styles.rule} />
+      {paper.lines.map((l, i) => (
+        <View key={`${i}-${l.name}`} style={styles.line}>
+          <View style={styles.grow}>
+            <Text style={styles.text15}>{l.name}</Text>
+            {l.code ? <Text style={styles.grey13}>{l.code}</Text> : null}
+          </View>
+          {l.amount ? <Text style={styles.grey15}>{l.amount}</Text> : null}
+          {l.priceSatang === null ? null : (
+            <Text style={[styles.text15, styles.amount]}>{plain(l.priceSatang)}</Text>
+          )}
+        </View>
+      ))}
+      {paper.totalSatang === null ? null : (
+        <>
+          <View style={styles.rule} />
+          <View style={styles.total}>
+            <Text style={styles.totalText}>{w.total}</Text>
+            <Text style={styles.totalText}>{formatBaht(paper.totalSatang)}</Text>
+          </View>
+        </>
+      )}
+      <Contact shop={props.shop} lang={lang} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   paper: {
     borderRadius: 20,
@@ -193,7 +257,8 @@ const styles = StyleSheet.create({
   rule: { height: 1, backgroundColor: "#E5E5EA", marginVertical: 6 },
   line: { flexDirection: "row", gap: 8 },
   grow: { flex: 1 },
-  amount: { width: 72, textAlign: "right", fontVariant: ["tabular-nums"] },
+  // No tabular-nums: the saved picture draws them at their plain width, off the right edge.
+  amount: { width: 72, textAlign: "right" },
   total: { flexDirection: "row", justifyContent: "space-between" },
   totalText: {
     ...APP_FONT_STYLE,

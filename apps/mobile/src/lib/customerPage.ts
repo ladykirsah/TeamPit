@@ -1,5 +1,5 @@
 import type { Phrase } from "@l-shopee/shared";
-import type { OldVisitLine } from "./customersApi";
+import type { OldLineView } from "./customersApi";
 import { formatBaht } from "./money";
 
 /**
@@ -164,7 +164,7 @@ interface BillIn {
 interface LegacyIn {
   id: string;
   happenedAt: number;
-  lines: readonly Pick<OldVisitLine, "description" | "quantity" | "unit" | "priceSatang">[];
+  lines: readonly OldLineView[];
 }
 
 const descriptions = (lines: readonly { description: string }[]) =>
@@ -176,14 +176,35 @@ const oldItem = (l: LegacyIn["lines"][number]) =>
     ? [l.description.trim(), "×", l.quantity, l.unit].filter(Boolean).join(" ")
     : l.description.trim();
 
-/** An old visit's page: every line, its price at the end where the old bill wrote one. */
-export function oldVisitRows(lines: LegacyIn["lines"]): { label: string; value?: string }[] {
-  return lines
-    .filter((l) => l.description.trim())
-    .map((l) => ({
-      label: oldItem(l),
-      ...(l.priceSatang === undefined ? {} : { value: formatBaht(l.priceSatang) }),
-    }));
+/** An old visit's lines, and its own total: the last line, when it is ราคารวม with a price. */
+export function oldVisitLines(all: readonly OldLineView[]): {
+  items: OldLineView[];
+  total: OldLineView | null;
+} {
+  const lines = all.filter((l) => l.description.trim());
+  const last = lines.at(-1);
+  // ราคารวม is the line the old files' import wrote for a bill with one price for the whole visit.
+  const written = last?.description.trim() === "ราคารวม" && last.priceSatang !== undefined;
+  return written ? { items: lines.slice(0, -1), total: last } : { items: lines, total: null };
+}
+
+export interface OldVisitRow {
+  label: string;
+  code?: string;
+  value?: string;
+  /** The visit's total: the page shows it in its own frame under the lines. */
+  total?: boolean;
+}
+
+/** An old visit's page: every line, with its product ID and price where the old bill has them. */
+export function oldVisitRows(lines: readonly OldLineView[]): OldVisitRow[] {
+  const row = (l: OldLineView): OldVisitRow => ({
+    label: oldItem(l),
+    ...(l.productRef?.trim() ? { code: l.productRef.trim() } : {}),
+    ...(l.priceSatang === undefined ? {} : { value: formatBaht(l.priceSatang) }),
+  });
+  const { items, total } = oldVisitLines(lines);
+  return [...items.map(row), ...(total ? [{ ...row(total), total: true }] : [])];
 }
 
 /** ประวัติการใช้บริการ: one card per visit — Kira bills and old visits together, newest first. */

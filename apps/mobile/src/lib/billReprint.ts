@@ -1,7 +1,7 @@
 import type { DocView } from "@/ui/pos/BillDoc";
 import type { BillShop } from "./billShop";
-import { phonesOf } from "./customerPage";
-import type { CarDetail, CarSale } from "./customersApi";
+import { oldVisitLines, phonesOf } from "./customerPage";
+import type { CarDetail, CarSale, OldLineView } from "./customersApi";
 import type { PosLine } from "./posBill";
 
 /**
@@ -71,5 +71,30 @@ export function reprintBill(
       discount: { kind: "thb", value: String(sale.discountTotalSatang / 100) },
       note,
     },
+  };
+}
+
+export interface OldVisitPaper {
+  /** Null where the old bill wrote no amount or price: the paper leaves it empty, never ฿0. */
+  lines: { name: string; code: string | null; amount: string | null; priceSatang: number | null }[];
+  totalSatang: number | null;
+}
+
+/**
+ * An old visit's lines as a bill. The total is the old bill's own ราคารวม, else the sum when every
+ * line has a price; with a price missing there is no total, because it would be wrong.
+ */
+export function oldVisitPaper(all: readonly OldLineView[]): OldVisitPaper {
+  const { items, total } = oldVisitLines(all);
+  const priced = items.length > 0 && items.every((l) => l.priceSatang !== undefined);
+  return {
+    lines: items.map((l) => ({
+      name: l.description.trim(),
+      code: l.productRef?.trim() || null,
+      amount: l.quantity ? [`×${l.quantity}`, l.unit].filter(Boolean).join(" ") : null,
+      priceSatang: l.priceSatang ?? null,
+    })),
+    totalSatang:
+      total?.priceSatang ?? (priced ? items.reduce((n, l) => n + l.priceSatang!, 0) : null),
   };
 }

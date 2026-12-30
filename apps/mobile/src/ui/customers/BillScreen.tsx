@@ -1,21 +1,24 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { reprintBill } from "@/lib/billReprint";
+import { oldVisitPaper, reprintBill } from "@/lib/billReprint";
 import { carPath, lineSub, longDate, oldVisitRows, payWord } from "@/lib/customerPage";
 import { formatBaht } from "@/lib/money";
 import { useLang, useTheme } from "../AppProviders";
+import { BigButton } from "../BigButton";
 import { Group, Row, SectionTitle, SmallButton } from "../orders/parts";
-import { BillDoc } from "../pos/BillDoc";
+import { BillDoc, OldBillDoc } from "../pos/BillDoc";
 import { usePos } from "../pos/PosSessionProvider";
-import { shareDoc } from "../pos/saveDoc";
+import { saveDoc, shareDoc } from "../pos/saveDoc";
 import { useScreenChrome } from "../ScreenChrome";
-import { SPACE, TYPE } from "../theme";
+import { RADIUS, SPACE, TYPE } from "../theme";
 import { useCarPage } from "./useCarPage";
+
+const OUTLINE = 2;
 
 /**
  * หน้าบิล (canvas v151): one visit's items with brand, price × quantity and total; พิมพ์ซ้ำ / ส่ง.
- * A visit from the old history has no bill: its date and every line, nothing to reprint or send.
+ * A visit from the old history: its date and every line, saved as a bill in PDF or PNG.
  */
 export function BillScreen() {
   const { t, lang } = useLang();
@@ -41,6 +44,24 @@ export function BillScreen() {
     );
   };
 
+  const saving = useRef(false);
+  const save = async (kind: "pdf" | "png") => {
+    if (saving.current || !node.current || !old) return; // two quick taps save one file
+    saving.current = true;
+    setToast(null);
+    const day = new Date(old.happenedAt).toLocaleDateString("en-CA");
+    try {
+      await saveDoc(kind, node.current, `${shownPlate} ${day}.${kind}`);
+    } catch {
+      setToast({
+        title: t({ th: "บันทึกไม่สำเร็จ", en: "Not saved" }),
+        detail: t({ th: "ลองอีกครั้ง", en: "Try again" }),
+      });
+    } finally {
+      saving.current = false;
+    }
+  };
+
   useScreenChrome(
     null,
     sale ? [{ label: t({ th: "พิมพ์ซ้ำ / ส่ง", en: "Reprint / send" }), onPress: send }] : [],
@@ -56,16 +77,69 @@ export function BillScreen() {
   );
 
   if (old) {
-    const rows = oldVisitRows(old.lines);
+    const all = oldVisitRows(old.lines);
+    const rows = all.filter((r) => !r.total);
+    const total = all.find((r) => r.total);
+    const c = page.detail!.customer;
     return (
       <View>
         <VisitTitle at={old.happenedAt} sub={t({ th: "ประวัติเก่า", en: "Old record" })} />
         <SectionTitle text={t({ th: "รายการ", en: "Items" })} />
-        <Group>
-          {rows.map((r, i) => (
-            <Row key={`${i}-${r.label}`} {...r} last={i === rows.length - 1} />
-          ))}
-        </Group>
+        {rows.length > 0 && (
+          <Group>
+            {rows.map(({ label, code, value }, i) => (
+              <Row
+                key={`${i}-${label}`}
+                label={label}
+                code={code}
+                value={value}
+                last={i === rows.length - 1}
+              />
+            ))}
+          </Group>
+        )}
+        {total && (
+          // The total pops: its own frame with an orange outline (owner, 30 Dec 2026).
+          <View
+            style={[styles.total, { backgroundColor: theme.surface, borderColor: theme.button }]}
+          >
+            <Text style={[TYPE.headline, styles.totalLabel, { color: theme.text }]}>
+              {total.label}
+            </Text>
+            <Text style={[TYPE.title2, styles.money, { color: theme.text }]}>{total.value}</Text>
+          </View>
+        )}
+        <View style={styles.saves}>
+          <View style={styles.half}>
+            <BigButton
+              label={t({ th: "บันทึกบิล PDF", en: "Save bill PDF" })}
+              kind="grey"
+              onPress={() => void save("pdf")}
+            />
+          </View>
+          <View style={styles.half}>
+            <BigButton
+              label={t({ th: "บันทึกบิล PNG", en: "Save bill PNG" })}
+              kind="grey"
+              onPress={() => void save("png")}
+            />
+          </View>
+        </View>
+        <View style={styles.offscreen} pointerEvents="none" aria-hidden>
+          <OldBillDoc
+            paper={oldVisitPaper(old.lines)}
+            at={old.happenedAt}
+            car={{
+              plate: shownPlate,
+              province: c?.plateProvince ?? province,
+              model: c?.carModel ?? "",
+            }}
+            who={c?.customerName?.trim() ?? ""}
+            shop={pos.data.shop}
+            lang={lang}
+            ref={node}
+          />
+        </View>
       </View>
     );
   }
@@ -173,5 +247,22 @@ const styles = StyleSheet.create({
   title: { marginTop: SPACE.s, marginHorizontal: 2 },
   sub: { marginHorizontal: 2 },
   gone: { marginTop: SPACE.xxl, textAlign: "center" },
+  /** Side by side; one under the other on a phone too narrow for both labels. */
+  saves: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.s, marginTop: SPACE.xxl },
+  half: { flexGrow: 1, flexBasis: 160 },
+  total: {
+    marginTop: SPACE.m,
+    borderRadius: RADIUS.card,
+    borderWidth: OUTLINE,
+    minHeight: 60,
+    // Its words line up with the list's above.
+    paddingHorizontal: SPACE.l - OUTLINE,
+    paddingVertical: SPACE.m,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACE.m,
+  },
+  totalLabel: { flex: 1 },
+  money: { fontVariant: ["tabular-nums"] },
   offscreen: { position: "absolute", left: -10000, top: 0, width: 380 },
 });
