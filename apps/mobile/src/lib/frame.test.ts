@@ -6,6 +6,7 @@ import {
   deskColumns,
   pageWidth,
   phoneBottoms,
+  sheetMaxHeight,
   sheetPlacement,
   SIDE_PANEL_WIDTH,
 } from "./frame";
@@ -100,6 +101,16 @@ describe("sheetPlacement", () => {
   it("given a computer window > then the sheet opens as a panel on the right (computer guide, 4 Nov)", () => {
     expect(sheetPlacement(1440, 741)).toBe("side");
     expect(SIDE_PANEL_WIDTH).toBe(440);
+  });
+});
+
+describe("sheetMaxHeight", () => {
+  it("given a tall sheet > then nothing caps it, so it reaches the bottom edge (owner, 30 Dec)", () => {
+    expect(sheetMaxHeight(true)).toBe("100%");
+  });
+
+  it("given a short sheet > then the page stays in sight above it", () => {
+    expect(sheetMaxHeight(false)).toBe("92%");
   });
 });
 

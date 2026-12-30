@@ -1,7 +1,20 @@
 import type { DocView } from "@/ui/pos/BillDoc";
+import type { BillShop } from "./billShop";
 import { phonesOf } from "./customerPage";
 import type { CarDetail, CarSale } from "./customersApi";
 import type { PosLine } from "./posBill";
+
+/**
+ * ทำบิล keeps who took the cash at the end of the bill's note (buildBillSale); the paper prints it
+ * on the payment line, as ผู้รับเงิน.
+ */
+function receiverIn(sale: CarSale): { receivedBy: string; note: string } {
+  const notes = sale.notes ?? "";
+  const kept = sale.paymentMethod === "cash" && /(?:^| · )รับเงินโดย ([^·]+)$/.exec(notes);
+  return kept
+    ? { receivedBy: kept[1]!.trim(), note: notes.slice(0, kept.index) }
+    : { receivedBy: "", note: notes };
+}
 
 /**
  * พิมพ์ซ้ำ / ส่ง on a saved bill: the same paper ทำบิล printed, rebuilt from what the bill stored.
@@ -10,7 +23,7 @@ import type { PosLine } from "./posBill";
 export function reprintBill(
   sale: CarSale,
   customer: CarDetail["customer"],
-  shop: { shopName: string; lang: "th" | "en" },
+  paper: { shop: BillShop; lang: "th" | "en" },
 ): DocView {
   // A line's discount is its share of the bill's discount (ทำบิล spreads it), so the paper shows
   // list prices and takes the bill's discount off once.
@@ -31,18 +44,19 @@ export function reprintBill(
     costSatang: 0,
     onHand: null,
   }));
+  const { receivedBy, note } = receiverIn(sale);
   const mechanic = sale.buyerName?.trim() || null;
   return {
     kind: "bill",
     number: sale.saleNumber,
     at: sale.createdAt,
-    print: { style: "receipt", lang: shop.lang, date: null },
-    shopName: shop.shopName,
+    print: { style: "receipt", lang: paper.lang, date: null },
+    shop: paper.shop,
     paymentMethod:
       sale.paymentMethod === "cash" || sale.paymentMethod === "promptpay"
         ? sale.paymentMethod
         : null,
-    receivedBy: "",
+    receivedBy,
     bill: {
       doc: "bill",
       buyer: mechanic ? "mechanic" : "customer",
@@ -55,7 +69,7 @@ export function reprintBill(
       mechanicName: mechanic ?? "",
       lines,
       discount: { kind: "thb", value: String(sale.discountTotalSatang / 100) },
-      note: sale.notes ?? "",
+      note,
     },
   };
 }

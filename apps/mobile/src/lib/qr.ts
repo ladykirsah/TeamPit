@@ -13,8 +13,13 @@ export function payQr(promptpayId: string, amountSatang: number): boolean[][] | 
   } catch {
     return null;
   }
-  const qr = qrcode(0, "M"); // auto size, error correction M (the EMVCo recommendation)
-  qr.addData(payload);
+  return linkQr(payload);
+}
+
+/** Any words or link as a grid of dark squares: auto size, error correction M (EMVCo's choice). */
+export function linkQr(text: string): boolean[][] {
+  const qr = qrcode(0, "M");
+  qr.addData(text);
   qr.make();
   const n = qr.getModuleCount();
   return Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => qr.isDark(r, c)));

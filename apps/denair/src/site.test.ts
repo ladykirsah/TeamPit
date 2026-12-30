@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { JOBS } from "./jobs.ts";
 import { QUESTIONS, SHOP } from "./shop.ts";
@@ -154,6 +155,83 @@ describe("Den Air page > the owner's rules", () => {
     const html = page("index.html");
     expect(html).toContain("prefers-reduced-motion: reduce");
     expect(html).toMatch(/prefers-reduced-motion: no-preference\) \{\s*@view-transition/);
+  });
+});
+
+describe("Den Air page > /bill, what the bill QR opens (owner, 30 Dec 2026)", () => {
+  const KEY = "11111111-1111-4111-8111-111111111111";
+  /** Runs bill.js in a page that only has what it uses, and lists what it asked the server. */
+  async function open(hash: string, { visible = true, bill = null as object | null } = {}) {
+    const asked: string[] = [];
+    const parts: Record<string, Record<string, unknown>> = {};
+    const part = (id: string) => (parts[id] ??= { hidden: id !== "wait", addEventListener() {} });
+    const location = { hostname: "denair.formulal.cc", pathname: "/bill", hash };
+    const fetch = async (at: string, init?: { method?: string }) => {
+      asked.push(`${init?.method ?? "GET"} ${new URL(at).pathname}`);
+      const lost = at.endsWith("/gone");
+      return { ok: !lost, json: async () => ({ bill }), blob: async () => new Blob(["x"]) };
+    };
+    runInNewContext(page("bill.js"), {
+      location,
+      fetch,
+      File,
+      Date,
+      crypto: { randomUUID: () => KEY },
+      history: { replaceState: (_: null, __: string, to: string) => (location.hash = to) },
+      navigator: { userAgent: "Android" },
+      setInterval: () => 1,
+      clearInterval() {},
+      setTimeout() {},
+      document: {
+        getElementById: part,
+        addEventListener() {},
+        documentElement: {},
+        visibilityState: visible ? "visible" : "hidden",
+      },
+    });
+    await new Promise((done) => setTimeout(done, 5));
+    const shown = ["wait", "bill", "closed"].filter((id) => !part(id).hidden);
+    return { asked, shown, hash: location.hash, parts };
+  }
+
+  it("is a page of its own: served, not in Google, not in the sitemap", () => {
+    expect(page("bill.html")).toContain('name="robots" content="noindex"');
+    expect(page("bill.html")).toContain("กำลังรอบิลจากร้าน");
+    expect(page("sitemap.xml")).not.toContain("bill");
+  });
+
+  it("given a scan > then it takes the bill, keeps it in its address and offers the picture", async () => {
+    const got = await open("", { bill: { code: "abc", lang: "en" } });
+    expect(got.asked).toEqual(["POST /bill-qr/open", "GET /bill-qr/picture/abc"]);
+    expect(got.shown).toEqual(["bill"]);
+    expect(got.hash).toBe("/bill#b.abc.en");
+    expect(got.parts.save).toMatchObject({
+      textContent: "Save picture",
+      href: "https://api.airplusauto.com/bill-qr/picture/abc?download",
+    });
+  });
+
+  it("given no bill is on the QR yet > then it waits with the same key after a refresh", async () => {
+    const got = await open("");
+    expect(got.shown).toEqual(["wait"]);
+    expect(got.hash).toMatch(new RegExp(`^/bill#w\\.\\d+\\.${KEY}$`));
+  });
+
+  it("given its bill > then a refresh shows it again and never asks for another", async () => {
+    const got = await open("#b.abc.th");
+    expect(got.asked).toEqual(["GET /bill-qr/picture/abc"]);
+    expect(got.parts.save!.textContent).toBe("บันทึกรูปภาพ");
+  });
+
+  it("given an old tab or a closed bill > then it says so and takes nobody else's bill", async () => {
+    const old = await open(`#w.${Date.now() - 11 * 60_000}.${KEY}`);
+    expect([old.asked, old.shown]).toEqual([[], ["closed"]]);
+    const gone = await open("#b.gone.th");
+    expect([gone.asked, gone.shown]).toEqual([["GET /bill-qr/picture/gone"], ["closed"]]);
+  });
+
+  it("given nobody is looking at the page > then it does not take a bill", async () => {
+    expect((await open("", { visible: false })).asked).toEqual([]);
   });
 });
 

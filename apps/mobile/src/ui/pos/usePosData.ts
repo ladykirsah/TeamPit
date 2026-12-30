@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { NO_SHOP, type BillShop } from "@/lib/billShop";
 import { API_BASE } from "@/lib/config";
 import {
   fetchCars,
@@ -20,7 +21,8 @@ export interface PosData {
   products: ProductRow[];
   services: ServiceRow[];
   cars: CarBrand[];
-  shopName: string;
+  /** The shop as its bills show it, from ข้อมูลร้าน. */
+  shop: BillShop;
   accounts: ReceiveAccount[];
   drafts: OpenDraft[];
   /** Bill numbers the server has issued, so a new one follows today's highest. */
@@ -41,7 +43,7 @@ export function usePosData(): PosData {
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [services, setServices] = useState<ServiceRow[]>([]);
   const [cars, setCars] = useState<CarBrand[]>([]);
-  const [shopName, setShopName] = useState("");
+  const [shop, setShop] = useState(NO_SHOP);
   const [accounts, setAccounts] = useState<ReceiveAccount[]>([]);
   const [drafts, setDrafts] = useState<OpenDraft[]>([]);
   const [issuedNumbers, setIssuedNumbers] = useState<(string | null)[]>([]);
@@ -75,7 +77,7 @@ export function usePosData(): PosData {
       fetchServices(fetch, API_BASE, token).then(setServices),
       fetchCars(fetch, API_BASE, token).then(setCars),
       readShopAccounts(fetch, API_BASE, token).then((s) => {
-        setShopName(s.name);
+        setShop(s.shop);
         setAccounts(s.accounts);
       }),
       fetchDrafts(fetch, API_BASE, token).then(setDrafts),
@@ -93,7 +95,7 @@ export function usePosData(): PosData {
     products,
     services,
     cars,
-    shopName,
+    shop,
     accounts,
     drafts,
     issuedNumbers,

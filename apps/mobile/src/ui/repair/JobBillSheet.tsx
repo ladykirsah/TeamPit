@@ -1,42 +1,26 @@
+import type { Phrase } from "@l-shopee/shared/lang";
 import { useRef, useState, type ComponentRef } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { phonesOf, plateLine } from "@/lib/customerPage";
 import type { CarDetail } from "@/lib/customersApi";
-import { formatBaht } from "@/lib/money";
 import type { Job } from "@/lib/repairApi";
-import { jobBill, liveLines } from "@/lib/repairPage";
-import { useLang, useTheme } from "../AppProviders";
-import { APP_FONT_STYLE } from "../appFont";
+import { jobBill } from "@/lib/repairPage";
+import { useLang } from "../AppProviders";
 import { BigButton } from "../BigButton";
 import { Sheet } from "../orders/Sheet";
 import { FieldError } from "../pos/fields";
 import { BillDoc } from "../pos/BillDoc";
 import { usePos } from "../pos/PosSessionProvider";
-import { saveDoc } from "../pos/saveDoc";
-import { SPACE, TYPE } from "../theme";
+import { docPicture, saveDoc } from "../pos/saveDoc";
+import { SPACE } from "../theme";
+import { BillQrSheet } from "./BillQrSheet";
+import { JobAmount } from "./JobAmount";
+import { useBillQr } from "./useBillQr";
 
-/** The job's total, large, over the car and how many items: the bill's and the payment's heading. */
-export function JobAmount({ job }: { job: Job }) {
-  const { t } = useLang();
-  const { theme } = useTheme();
-  const items = liveLines(job.lines).length;
-  return (
-    <View style={styles.amount}>
-      <Text style={[TYPE.subhead, { color: theme.textMuted }]}>
-        {job.status === "paid"
-          ? t({ th: "ชำระเงินแล้ว", en: "Paid" })
-          : t({ th: "ยอดที่ต้องชำระ", en: "To pay" })}
-      </Text>
-      <Text style={[styles.big, { color: theme.text }]}>{formatBaht(job.totalSatang)}</Text>
-      <Text style={[TYPE.subhead, { color: theme.textMuted }]}>
-        {plateLine(job.licensePlate, job.plateProvince)} ·{" "}
-        {t({ th: `${items} รายการ`, en: `${items} items` })}
-      </Text>
-    </View>
-  );
-}
-
-/** บิล: opens when the repair is done; saved as PDF or PNG, then ชำระเงิน goes on to the payment. */
+/**
+ * บิล: opens when the repair is done; saved as PDF or PNG, then ชำระเงิน goes on to the payment. Once
+ * paid, ให้ลูกค้าสแกน QR puts it on the shop's bill QR for the customer to save.
+ */
 export function JobBillSheet(props: {
   job: Job;
   car: CarDetail | null;
@@ -45,27 +29,46 @@ export function JobBillSheet(props: {
 }) {
   const { job, car } = props;
   const { t, lang } = useLang();
-  const { shopName } = usePos().data;
+  const { shop } = usePos().data;
   const paper = useRef<ComponentRef<typeof View>>(null);
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<Phrase | null>(null);
+  const qr = useBillQr();
   const customer = car?.customer;
   const doc = jobBill(job, customer?.customerName ?? null, phonesOf(customer?.phone ?? null), {
-    shopName,
+    shop,
     lang,
   });
 
-  const save = async (kind: "pdf" | "png") => {
+  const run = async (work: (node: ComponentRef<typeof View>) => Promise<void>, why: Phrase) => {
     if (saving || !paper.current) return;
     setSaving(true);
-    setFailed(false);
+    setFailed(null);
     try {
-      await saveDoc(kind, paper.current, `${job.jobNumber}.${kind}`);
+      await work(paper.current);
     } catch {
-      setFailed(true);
+      setFailed(why);
     }
     setSaving(false);
   };
+  const save = (kind: "pdf" | "png") =>
+    run((node) => saveDoc(kind, node, `${job.jobNumber}.${kind}`), {
+      th: "บันทึกไม่สำเร็จ ลองอีกครั้ง",
+      en: "Not saved · try again",
+    });
+  const letScan = () =>
+    run(
+      async (node) =>
+        qr.put({
+          png: await docPicture(node),
+          label: plateLine(job.licensePlate, job.plateProvince),
+          lang,
+          fileName: `${job.jobNumber}.png`,
+        }),
+      { th: "ขึ้น QR ไม่สำเร็จ ลองอีกครั้ง", en: "Not on the QR · try again" },
+    );
+
+  if (qr.now) return <BillQrSheet job={job} now={qr.now} onClose={qr.close} />;
 
   return (
     <Sheet
@@ -76,20 +79,24 @@ export function JobBillSheet(props: {
     >
       <JobAmount job={job} />
       <BillDoc doc={doc} ref={paper} />
-      {failed && (
-        <FieldError text={t({ th: "บันทึกไม่สำเร็จ ลองอีกครั้ง", en: "Not saved · try again" })} />
+      {failed && <FieldError text={t(failed)} />}
+      {job.status === "paid" && (
+        <BigButton
+          label={t({ th: "ให้ลูกค้าสแกน QR", en: "Let the customer scan" })}
+          onPress={() => void letScan()}
+        />
       )}
       <View style={styles.saves}>
         <View style={styles.half}>
           <BigButton
-            label={t({ th: "บันทึก PDF", en: "Save PDF" })}
+            label={t({ th: "บันทึกบิล PDF", en: "Save bill PDF" })}
             kind="grey"
             onPress={() => void save("pdf")}
           />
         </View>
         <View style={styles.half}>
           <BigButton
-            label={t({ th: "บันทึก PNG", en: "Save PNG" })}
+            label={t({ th: "บันทึกบิล PNG", en: "Save bill PNG" })}
             kind="grey"
             onPress={() => void save("png")}
           />
@@ -103,8 +110,6 @@ export function JobBillSheet(props: {
 }
 
 const styles = StyleSheet.create({
-  amount: { alignItems: "center", gap: 2, paddingVertical: SPACE.s },
-  big: { ...APP_FONT_STYLE, fontSize: 44, lineHeight: 52, fontWeight: "700" },
   saves: { flexDirection: "row", gap: SPACE.s },
   half: { flex: 1 },
 });

@@ -26,8 +26,17 @@
   "compatibility_date": "2026-01-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
-  "durable_objects": { "bindings": [{ "name": "STOCK_LEDGER", "class_name": "StockLedger" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["StockLedger"] }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "STOCK_LEDGER", "class_name": "StockLedger" },
+      // The shop's one bill QR (30 Dec 2026). Holds nothing longer than ten minutes.
+      { "name": "BILL_QR", "class_name": "BillQr" },
+    ],
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["StockLedger"] },
+    { "tag": "v2", "new_sqlite_classes": ["BillQr"] },
+  ],
   // Production says NO to the practice-copy door, out loud, rather than leaving it unset.
   // `POST /staff/login-practice` hands out a super-admin session with no credential; it is correct
   // on a throwaway local database and a catastrophe anywhere else. An absent variable means "nobody

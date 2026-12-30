@@ -41,6 +41,8 @@ export interface Job extends Omit<JobSummary, "mechanics"> {
   lines: JobLine[];
   mechanics: { userId: string; name: string }[];
   photos: { id: string }[];
+  /** Its history, oldest first: each step and who took it. */
+  events?: { kind: string; userName: string | null }[];
   warranty: (Warranty & { endsOn: string | null }) | null;
 }
 

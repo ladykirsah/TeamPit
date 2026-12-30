@@ -14,8 +14,17 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "routes": [],
-  "durable_objects": { "bindings": [{ "name": "STOCK_LEDGER", "class_name": "StockLedger" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["StockLedger"] }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "STOCK_LEDGER", "class_name": "StockLedger" },
+      // The shop's one bill QR (30 Dec 2026). Holds nothing longer than ten minutes.
+      { "name": "BILL_QR", "class_name": "BillQr" },
+    ],
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["StockLedger"] },
+    { "tag": "v2", "new_sqlite_classes": ["BillQr"] },
+  ],
   "vars": {
     "PRACTICE_COPY": "0",
     "SHOPS": "[{\"id\":\"practice2\",\"name\":\"ร้านทดลอง 2\",\"db\":\"DB_PRACTICE2\",\"origins\":[\"http://localhost:8082\"],\"ownerEmails\":\"owner2@practice.local\"}]",

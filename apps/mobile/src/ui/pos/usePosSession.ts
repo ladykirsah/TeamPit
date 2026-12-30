@@ -1,3 +1,4 @@
+import type { BillShop } from "@/lib/billShop";
 import { splitFullPlate } from "@l-shopee/core";
 import type { Phrase } from "@l-shopee/shared/lang";
 import * as Crypto from "expo-crypto";
@@ -98,7 +99,7 @@ export interface IssuedDoc {
   at: number;
   bill: BillState;
   print: PrintSettings;
-  shopName: string;
+  shop: BillShop;
   paymentMethod: "cash" | "promptpay" | null;
   receivedBy: string;
   /** Issued with no internet: on this phone, waiting to go to the system. */
@@ -552,7 +553,7 @@ export function usePosSession() {
       at: Date.now(),
       bill: live.current.bill,
       print,
-      shopName: data.shopName,
+      shop: data.shop,
       paymentMethod: null,
       receivedBy: "",
       offline: false,
@@ -671,7 +672,7 @@ export function usePosSession() {
       at: now,
       bill: sold,
       print,
-      shopName: data.shopName,
+      shop: data.shop,
       paymentMethod: payMethod,
       receivedBy: payMethod === "cash" ? receiver.trim() : "",
       offline,

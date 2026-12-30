@@ -278,6 +278,22 @@ const lost = () => `<!DOCTYPE html>
 </html>
 `;
 
+/**
+ * /bill: what the shop's bill QR opens (owner, 30 Dec 2026: "customer scan QR code i get bill save").
+ * Kept out of Google and the sitemap; bill.js fills it.
+ */
+const billPage = () => `<!DOCTYPE html>
+<html lang="th">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#ebebeb"><title>รับบิล | เด่นแอร์ เซอร์วิส</title>
+<style>${read("./bill.css").trim()}</style></head>
+<body><main>
+<section id="wait"><img class="logo" src="/logo.webp" alt="เด่นแอร์ เซอร์วิส" width="149" height="48"><h1>กำลังรอบิลจากร้าน</h1><p>บิลจะขึ้นที่หน้านี้เอง</p></section>
+<section id="bill" hidden><img id="paper" alt=""><a id="save" class="save" href="/">บันทึกรูปภาพ</a><p id="hold" class="hold"></p></section>
+<section id="closed" hidden><img class="logo" src="/logo.webp" alt="เด่นแอร์ เซอร์วิส" width="149" height="48"><h1>หน้านี้ปิดแล้ว</h1><p>สแกน QR ที่ร้านอีกครั้ง</p></section>
+</main><script src="/bill.js"></script></body>
+</html>
+`;
+
 /** Every file of the site made from words (pictures are copied from ./public as they are). */
 export function buildSite(): Map<string, string> {
   const files = new Map<string, string>();
@@ -291,6 +307,8 @@ export function buildSite(): Map<string, string> {
     for (const job of JOBS) add(jobPath(lang, job), jobPage(job, lang));
   }
   files.set("404.html", lost());
+  files.set("bill.html", billPage());
+  files.set("bill.js", read("./bill.js"));
   files.set("motion.js", read("./motion.js"));
   files.set("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${SHOP.origin}/sitemap.xml\n`);
   files.set(
