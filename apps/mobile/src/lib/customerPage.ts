@@ -1,5 +1,5 @@
 import type { Phrase } from "@l-shopee/shared";
-import type { OldVisitLine } from "./customersApi";
+import type { OldLineView } from "./customersApi";
 import { formatBaht } from "./money";
 
 /**
@@ -164,7 +164,7 @@ interface BillIn {
 interface LegacyIn {
   id: string;
   happenedAt: number;
-  lines: readonly Pick<OldVisitLine, "description" | "quantity" | "unit" | "priceSatang">[];
+  lines: readonly OldLineView[];
 }
 
 const descriptions = (lines: readonly { description: string }[]) =>
@@ -176,12 +176,15 @@ const oldItem = (l: LegacyIn["lines"][number]) =>
     ? [l.description.trim(), "×", l.quantity, l.unit].filter(Boolean).join(" ")
     : l.description.trim();
 
-/** An old visit's page: every line, its price at the end where the old bill wrote one. */
-export function oldVisitRows(lines: LegacyIn["lines"]): { label: string; value?: string }[] {
+/** An old visit's page: every line, with its product ID and price where the old bill has them. */
+export function oldVisitRows(
+  lines: LegacyIn["lines"],
+): { label: string; code?: string; value?: string }[] {
   return lines
     .filter((l) => l.description.trim())
     .map((l) => ({
       label: oldItem(l),
+      ...(l.productRef?.trim() ? { code: l.productRef.trim() } : {}),
       ...(l.priceSatang === undefined ? {} : { value: formatBaht(l.priceSatang) }),
     }));
 }

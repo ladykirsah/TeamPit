@@ -160,7 +160,10 @@ export function OldBillDoc(props: {
       <View style={styles.rule} />
       {paper.lines.map((l, i) => (
         <View key={`${i}-${l.name}`} style={styles.line}>
-          <Text style={[styles.text15, styles.grow]}>{l.name}</Text>
+          <View style={styles.grow}>
+            <Text style={styles.text15}>{l.name}</Text>
+            {l.code ? <Text style={styles.grey13}>{l.code}</Text> : null}
+          </View>
           {l.amount ? <Text style={styles.grey15}>{l.amount}</Text> : null}
           {l.priceSatang === null ? null : (
             <Text style={[styles.text15, styles.amount]}>{plain(l.priceSatang)}</Text>

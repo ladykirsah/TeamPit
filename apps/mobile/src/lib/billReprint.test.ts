@@ -110,15 +110,15 @@ describe("oldVisitPaper", () => {
   it("given an old visit with its own ราคารวม > then every line, and that price as the total", () => {
     expect(
       oldVisitPaper([
-        { description: " ไดเออร์ " },
+        { description: " ไดเออร์ ", productRef: "113440-00804D" },
         { description: " " },
         { description: "F11", quantity: 5, unit: "ขวด", priceSatang: 1000_00 },
         { description: "ราคารวม", priceSatang: 3800_00 },
       ]),
     ).toEqual({
       lines: [
-        { name: "ไดเออร์", amount: null, priceSatang: null },
-        { name: "F11", amount: "×5 ขวด", priceSatang: 1000_00 },
+        { name: "ไดเออร์", code: "113440-00804D", amount: null, priceSatang: null },
+        { name: "F11", code: null, amount: "×5 ขวด", priceSatang: 1000_00 },
       ],
       totalSatang: 3800_00,
     });

@@ -185,14 +185,14 @@ describe("oldVisitRows", () => {
       { description: "  " },
       { description: "F11", quantity: 5, unit: "ขวด", priceSatang: 1000_00 },
       { description: "โอริง", quantity: 6 },
-      { description: "ไดเออร์" },
-      { description: "ราคารวม", priceSatang: 3800_00 },
+      { description: "ไดเออร์", productRef: " 113440-00804D " },
+      { description: "ราคารวม", priceSatang: 3800_00, productRef: null },
     ]);
     expect(rows).toEqual([
       { label: "ตู้แอร์" },
       { label: "F11 × 5 ขวด", value: "฿1,000" },
       { label: "โอริง × 6" },
-      { label: "ไดเออร์" },
+      { label: "ไดเออร์", code: "113440-00804D" },
       { label: "ราคารวม", value: "฿3,800" },
     ]);
   });
