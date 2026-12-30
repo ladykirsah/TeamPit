@@ -14,6 +14,8 @@ import { useScreenChrome } from "../ScreenChrome";
 import { RADIUS, SPACE, TYPE } from "../theme";
 import { useCarPage } from "./useCarPage";
 
+const OUTLINE = 2;
+
 /**
  * หน้าบิล (canvas v151): one visit's items with brand, price × quantity and total; พิมพ์ซ้ำ / ส่ง.
  * A visit from the old history: its date and every line, saved as a bill in PDF or PNG.
@@ -97,14 +99,14 @@ export function BillScreen() {
           </Group>
         )}
         {total && (
-          // The total pops: its own frame, filled orange (owner, 30 Dec 2026).
-          <View style={[styles.total, { backgroundColor: theme.button }]}>
-            <Text style={[TYPE.headline, styles.totalLabel, { color: theme.onPrimary }]}>
+          // The total pops: its own frame with an orange outline (owner, 30 Dec 2026).
+          <View
+            style={[styles.total, { backgroundColor: theme.surface, borderColor: theme.button }]}
+          >
+            <Text style={[TYPE.headline, styles.totalLabel, { color: theme.text }]}>
               {total.label}
             </Text>
-            <Text style={[TYPE.title2, styles.money, { color: theme.onPrimary }]}>
-              {total.value}
-            </Text>
+            <Text style={[TYPE.title2, styles.money, { color: theme.text }]}>{total.value}</Text>
           </View>
         )}
         <View style={styles.saves}>
@@ -253,8 +255,10 @@ const styles = StyleSheet.create({
   total: {
     marginTop: SPACE.m,
     borderRadius: RADIUS.card,
+    borderWidth: OUTLINE,
     minHeight: 60,
-    paddingHorizontal: SPACE.l,
+    // Its words line up with the list's above.
+    paddingHorizontal: SPACE.l - OUTLINE,
     paddingVertical: SPACE.m,
     flexDirection: "row",
     alignItems: "center",
