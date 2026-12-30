@@ -257,7 +257,8 @@ const styles = StyleSheet.create({
   rule: { height: 1, backgroundColor: "#E5E5EA", marginVertical: 6 },
   line: { flexDirection: "row", gap: 8 },
   grow: { flex: 1 },
-  amount: { width: 72, textAlign: "right", fontVariant: ["tabular-nums"] },
+  // No tabular-nums: the saved picture draws them at their plain width, off the right edge.
+  amount: { width: 72, textAlign: "right" },
   total: { flexDirection: "row", justifyContent: "space-between" },
   totalText: {
     ...APP_FONT_STYLE,
