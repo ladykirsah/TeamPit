@@ -10,6 +10,10 @@ export async function saveDoc(
   throw new Error("Saving the bill works in the web version for now");
 }
 
+export async function docPicture(_node: unknown): Promise<Blob> {
+  throw new Error("The bill QR works in the web version for now");
+}
+
 export async function shareDoc(_node: unknown, _fileName: string): Promise<"shared" | "saved"> {
   throw new Error("Sending the bill works in the web version for now");
 }

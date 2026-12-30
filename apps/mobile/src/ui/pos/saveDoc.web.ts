@@ -31,6 +31,11 @@ async function pngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   return blob;
 }
 
+/** The bill on screen as a PNG, for the bill QR. */
+export async function docPicture(node: unknown): Promise<Blob> {
+  return pngBlob(await picture(node));
+}
+
 /**
  * The bill on screen as a file — the Orders label's way (owner, 29 Oct: PDF and PNG are saving): the
  * browser draws the Thai text, and that picture becomes a PNG or one PDF page as long as the bill.
@@ -64,7 +69,7 @@ export async function saveDoc(kind: "pdf" | "png", node: unknown, fileName: stri
  * that cannot share files saves the picture instead, so there is always a file to send.
  */
 export async function shareDoc(node: unknown, fileName: string): Promise<"shared" | "saved"> {
-  const blob = await pngBlob(await picture(node));
+  const blob = await docPicture(node);
   const file = new File([blob], fileName, { type: "image/png" });
   if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
     try {

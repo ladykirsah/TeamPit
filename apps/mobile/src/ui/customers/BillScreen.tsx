@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { oldVisitPaper, reprintBill } from "@/lib/billReprint";
+import { shopWords } from "@/lib/billShop";
 import { carPath, lineSub, longDate, oldVisitRows, payWord, phonesOf } from "@/lib/customerPage";
 import { formatBaht } from "@/lib/money";
 import { useLang, useTheme } from "../AppProviders";
@@ -137,7 +138,7 @@ export function BillScreen() {
             who={[c?.customerName?.trim(), phonesOf(c?.phone ?? null).join(", ")]
               .filter(Boolean)
               .join(" · ")}
-            shopName={pos.data.shopName}
+            shopName={shopWords(pos.data.shop, lang).name}
             lang={lang}
             ref={node}
           />
@@ -219,7 +220,7 @@ export function BillScreen() {
       {/* The paper พิมพ์ซ้ำ / ส่ง makes, drawn off screen (the drawing shows the details, not the paper). */}
       <View style={styles.offscreen} pointerEvents="none" aria-hidden>
         <BillDoc
-          doc={reprintBill(sale, page.detail!.customer, { shopName: pos.data.shopName, lang })}
+          doc={reprintBill(sale, page.detail!.customer, { shop: pos.data.shop, lang })}
           ref={node}
         />
       </View>

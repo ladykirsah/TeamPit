@@ -1,5 +1,6 @@
 import { JOB_STATUSES } from "@l-shopee/core";
 import { describe, expect, it } from "vitest";
+import { billShop } from "./billShop";
 import type { CarDetail } from "./customersApi";
 import type { ProductRow } from "./posApi";
 import type { Job, JobLine, JobSummary } from "./repairApi";
@@ -454,7 +455,7 @@ describe("the bill", () => {
     photos: [],
     warranty: { count: 6, unit: "month", note: "ค่าแรง", onBill: true, endsOn: null },
   };
-  const shop = { shopName: "Den Air", lang: "th" as const };
+  const shop = { shop: billShop({ name: "เด่นแอร์" }), lang: "th" as const };
 
   it("given a job not paid yet > then an invoice with its number, items, discount and warranty", () => {
     const doc = jobBill(ready, "ใจดี", ["081"], shop);
@@ -480,13 +481,20 @@ describe("the bill", () => {
       status: "paid" as const,
       closedAt: at(28),
       paymentMethod: "cash" as const,
+      events: [
+        { kind: "opened", userName: "ช่างบี" },
+        { kind: "paid", userName: "ช่างเอ" },
+      ],
     };
     expect(jobBill({ ...paid, warranty: null }, null, [], shop)).toMatchObject({
       at: at(28),
       print: { style: "receipt" },
       paymentMethod: "cash",
+      receivedBy: "ช่างเอ",
       bill: { note: "" },
     });
+    // PromptPay goes into the shop's account, so nobody took it.
+    expect(jobBill({ ...paid, paymentMethod: "promptpay" }, null, [], shop).receivedBy).toBe("");
   });
 });
 

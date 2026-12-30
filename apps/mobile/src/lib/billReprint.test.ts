@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { oldVisitPaper, reprintBill } from "./billReprint";
+import { billShop } from "./billShop";
 import type { CarDetail, CarSale } from "./customersApi";
 
+const shop = billShop({ name: "เด่นแอร์ เซอร์วิส" });
 const sale: CarSale = {
   id: "s1",
   saleNumber: "DAS202608-12003",
@@ -48,12 +50,12 @@ const customer: CarDetail["customer"] = {
 
 describe("reprintBill", () => {
   it("given a saved bill > then the same paper ทำบิล printed: lines, discount, car and payment", () => {
-    const doc = reprintBill(sale, customer, { shopName: "Den Air Service", lang: "th" });
+    const doc = reprintBill(sale, customer, { shop, lang: "th" });
     expect(doc).toMatchObject({
       kind: "bill",
       number: "DAS202608-12003",
       at: 1,
-      shopName: "Den Air Service",
+      shop,
       paymentMethod: "promptpay",
       print: { style: "receipt", lang: "th", date: null },
     });
@@ -76,6 +78,17 @@ describe("reprintBill", () => {
     ]);
   });
 
+  it("given a cash bill of ทำบิล > then who took the money is on the payment line, not in the note", () => {
+    const cash = (notes: string | null) =>
+      reprintBill({ ...sale, paymentMethod: "cash", notes }, customer, { shop, lang: "th" });
+    const both = cash("โทรก่อน · รับเงินโดย เก๋");
+    expect([both.receivedBy, both.bill.note]).toEqual(["เก๋", "โทรก่อน"]);
+    const only = cash("รับเงินโดย เก๋");
+    expect([only.receivedBy, only.bill.note]).toEqual(["เก๋", ""]);
+    const none = cash("โทรก่อน");
+    expect([none.receivedBy, none.bill.note]).toEqual(["", "โทรก่อน"]);
+  });
+
   it("given a bill whose discount is spread over its lines > then the discount is taken off once", () => {
     const shared: CarSale = {
       ...sale,
@@ -85,7 +98,7 @@ describe("reprintBill", () => {
         { ...sale.lines[1]!, quantity: 1, unitPriceSatang: 650_00, discountSatang: 50_00 },
       ],
     };
-    const doc = reprintBill(shared, customer, { shopName: "", lang: "th" });
+    const doc = reprintBill(shared, customer, { shop, lang: "th" });
     expect(doc.bill.lines.map((l) => l.priceSatang)).toEqual([3450_00, 650_00]);
     expect(doc.bill.discount).toEqual({ kind: "thb", value: "200" });
   });
@@ -94,7 +107,7 @@ describe("reprintBill", () => {
     const doc = reprintBill(
       { ...sale, buyerName: "ช่างเอ", paymentMethod: "transfer", mileageKm: null },
       null,
-      { shopName: "", lang: "en" },
+      { shop, lang: "en" },
     );
     expect(doc.bill).toMatchObject({
       buyer: "mechanic",
