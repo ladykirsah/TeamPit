@@ -11,7 +11,7 @@ import { BillDoc, OldBillDoc } from "../pos/BillDoc";
 import { usePos } from "../pos/PosSessionProvider";
 import { saveDoc, shareDoc } from "../pos/saveDoc";
 import { useScreenChrome } from "../ScreenChrome";
-import { SPACE, TYPE } from "../theme";
+import { RADIUS, SPACE, TYPE } from "../theme";
 import { useCarPage } from "./useCarPage";
 
 /**
@@ -75,17 +75,38 @@ export function BillScreen() {
   );
 
   if (old) {
-    const rows = oldVisitRows(old.lines);
+    const all = oldVisitRows(old.lines);
+    const rows = all.filter((r) => !r.total);
+    const total = all.find((r) => r.total);
     const c = page.detail!.customer;
     return (
       <View>
         <VisitTitle at={old.happenedAt} sub={t({ th: "ประวัติเก่า", en: "Old record" })} />
         <SectionTitle text={t({ th: "รายการ", en: "Items" })} />
-        <Group>
-          {rows.map((r, i) => (
-            <Row key={`${i}-${r.label}`} {...r} last={i === rows.length - 1} />
-          ))}
-        </Group>
+        {rows.length > 0 && (
+          <Group>
+            {rows.map(({ label, code, value }, i) => (
+              <Row
+                key={`${i}-${label}`}
+                label={label}
+                code={code}
+                value={value}
+                last={i === rows.length - 1}
+              />
+            ))}
+          </Group>
+        )}
+        {total && (
+          // The total pops: its own frame, filled orange (owner, 30 Dec 2026).
+          <View style={[styles.total, { backgroundColor: theme.button }]}>
+            <Text style={[TYPE.headline, styles.totalLabel, { color: theme.onPrimary }]}>
+              {total.label}
+            </Text>
+            <Text style={[TYPE.title2, styles.money, { color: theme.onPrimary }]}>
+              {total.value}
+            </Text>
+          </View>
+        )}
         <View style={styles.saves}>
           <View style={styles.half}>
             <BigButton
@@ -229,5 +250,17 @@ const styles = StyleSheet.create({
   /** Side by side; one under the other on a phone too narrow for both labels. */
   saves: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.s, marginTop: SPACE.xxl },
   half: { flexGrow: 1, flexBasis: 160 },
+  total: {
+    marginTop: SPACE.m,
+    borderRadius: RADIUS.card,
+    minHeight: 60,
+    paddingHorizontal: SPACE.l,
+    paddingVertical: SPACE.m,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACE.m,
+  },
+  totalLabel: { flex: 1 },
+  money: { fontVariant: ["tabular-nums"] },
   offscreen: { position: "absolute", left: -10000, top: 0, width: 380 },
 });

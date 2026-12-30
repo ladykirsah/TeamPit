@@ -192,8 +192,8 @@ export interface OldVisitRow {
   label: string;
   code?: string;
   value?: string;
-  /** The visit's total: it stands out like a TeamPit bill's. */
-  bold?: boolean;
+  /** The visit's total: the page shows it in its own frame under the lines. */
+  total?: boolean;
 }
 
 /** An old visit's page: every line, with its product ID and price where the old bill has them. */
@@ -204,7 +204,7 @@ export function oldVisitRows(lines: readonly OldLineView[]): OldVisitRow[] {
     ...(l.priceSatang === undefined ? {} : { value: formatBaht(l.priceSatang) }),
   });
   const { items, total } = oldVisitLines(lines);
-  return [...items.map(row), ...(total ? [{ ...row(total), bold: true }] : [])];
+  return [...items.map(row), ...(total ? [{ ...row(total), total: true }] : [])];
 }
 
 /** ประวัติการใช้บริการ: one card per visit — Kira bills and old visits together, newest first. */

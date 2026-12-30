@@ -193,16 +193,16 @@ describe("oldVisitRows", () => {
       { label: "F11 × 5 ขวด", value: "฿1,000" },
       { label: "โอริง × 6" },
       { label: "ไดเออร์", code: "113440-00804D" },
-      // The visit's total stands out, as on a TeamPit bill.
-      { label: "ราคารวม", value: "฿3,800", bold: true },
+      // The visit's total goes in its own frame.
+      { label: "ราคารวม", value: "฿3,800", total: true },
     ]);
   });
-  it("given no ราคารวม with a price at the end > then no line stands out", () => {
+  it("given no ราคารวม with a price at the end > then no line is the total", () => {
     const rows = oldVisitRows([
       { description: "ราคารวม", priceSatang: 100_00 },
       { description: "ราคารวม" },
     ]);
-    expect(rows.some((r) => r.bold)).toBe(false);
+    expect(rows.some((r) => r.total)).toBe(false);
   });
 });
 
