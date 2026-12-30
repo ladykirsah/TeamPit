@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scanCrop } from "./scanCrop";
+import { scanCrop, withSharpVideo } from "./scanCrop";
 
 describe("scanCrop: the band of the camera picture that is read", () => {
   it("an iPhone's upright 4K picture in the wide scan box: full width, the middle of what shows", () => {
@@ -18,5 +18,30 @@ describe("scanCrop: the band of the camera picture that is read", () => {
 
   it("before the box is measured it reads the middle of the whole picture", () => {
     expect(scanCrop(640, 480, 640, 480, 1)).toEqual({ x: 0, y: 0, width: 640, height: 480 });
+  });
+});
+
+describe("withSharpVideo: the first camera request asks for the sharp picture", () => {
+  it("adds the size to the back camera request", () => {
+    expect(
+      withSharpVideo({ audio: false, video: { facingMode: { ideal: "environment" } } }),
+    ).toEqual({
+      audio: false,
+      video: {
+        facingMode: { ideal: "environment" },
+        width: { ideal: 3840 },
+        height: { ideal: 2160 },
+      },
+    });
+  });
+  it("adds it to a plain video: true", () => {
+    expect(withSharpVideo({ video: true })).toEqual({
+      video: { width: { ideal: 3840 }, height: { ideal: 2160 } },
+    });
+  });
+  it("leaves sound-only requests and requests with their own size alone", () => {
+    expect(withSharpVideo({ audio: true })).toEqual({ audio: true });
+    const own = { video: { width: { ideal: 640 } } };
+    expect(withSharpVideo(own)).toBe(own);
   });
 });
